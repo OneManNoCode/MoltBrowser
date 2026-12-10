@@ -28,6 +28,13 @@ PROVIDER="github-actions"
 
 say() { printf '\n==> %s\n' "$*"; }
 
+if ! command -v gcloud >/dev/null; then
+  echo "gcloud isn't installed here. Run this in Google Cloud Shell instead:"
+  echo "open https://shell.cloud.google.com in your browser, sign in, and paste"
+  echo "the same command there."
+  exit 1
+fi
+
 say "Project $PROJECT"
 if ! gcloud projects describe "$PROJECT" >/dev/null 2>&1; then
   gcloud projects create "$PROJECT" --name="MoltBrowser release"
