@@ -1,0 +1,46 @@
+# The automatic Mac release from a claude/ branch, without publishing:
+# build, sign, notarize, launch check (mac-release-pipeline.yml). Started
+# by a push that changes .github/mac-release-test.json, whose
+# "from_scratch" field (true or false) is the pipeline's input.
+# Copyright 2026 GenEye AI Labs Inc.
+
+name: Mac release test
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/mac-release-test.json']
+
+# The pipeline's publish job asks for contents: write, which a caller must
+# grant even though this one never publishes (publish: false).
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: mac-release
+  cancel-in-progress: false
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      from_scratch: ${{ steps.c.outputs.from_scratch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: .github
+      - id: c
+        run: |
+          v="$(jq -r 'if .from_scratch == true then "true" else "false" end' .github/mac-release-test.json)"
+          echo "from_scratch=$v" >> "$GITHUB_OUTPUT"
+  release:
+    needs: config
+    uses: ./.github/workflows/mac-release-pipeline.yml
+    with:
+      publish: false
+      from_scratch: ${{ needs.config.outputs.from_scratch == 'true' }}
+    secrets: inherit

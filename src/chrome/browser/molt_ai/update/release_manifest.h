@@ -81,6 +81,16 @@ struct ReleaseManifest {
   std::vector<Asset> assets;
 };
 
+// The version this build reports for updates. Automatic releases
+// (docs/design/AUTO_RELEASE.md) are numbered <base>.<build>, e.g. 0.3.0.17:
+// |base| is kMoltBrowserVersion and |build| the release build number the
+// packaging step writes into the app's Info.plist (MoltReleaseBuild). A
+// missing or malformed build number (empty, non-digits, a leading zero, more
+// than 9 digits) leaves |base| unchanged, so local and older builds keep
+// reporting the plain version.
+std::string ReleaseVersionWithBuild(std::string_view base,
+                                    std::string_view build);
+
 // The exact bytes the release key signs for |manifest_bytes|.
 std::string ReleaseManifestSignedMessage(std::string_view manifest_bytes);
 

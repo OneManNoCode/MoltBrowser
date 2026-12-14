@@ -1,0 +1,216 @@
+# The automatic Mac release (docs/design/AUTO_RELEASE.md), called by
+# mac-release.yml (every push to main: build, sign, notarize, publish) and
+# mac-release-test.yml (a claude/ branch: everything but publishing).
+# Copyright 2026 GenEye AI Labs Inc.
+#
+#   config   the version (0.3.0.<run number>) and the run to resume from:
+#            the newest release run that saved an out dir, so a change
+#            rebuilds only what it touches
+#   stage-N  the build, in 6-hour stages (mac-release-stage.yml)
+#   package  helpers, Developer ID signing, a launch check, the DMG and
+#            notarization (tools/ci/molt_mac_package.sh)
+#   publish  the signed release manifest and the GitHub release, marked
+#            latest (tools/ci/molt_mac_publish.sh); main only
+#
+# Emergency stop: mark the release a pre-release (or delete it) on GitHub;
+# the updater only looks at the latest full release.
+
+name: Mac release pipeline
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+      from_scratch:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.config.outputs.version }}
+      build: ${{ steps.config.outputs.build }}
+      resume_run: ${{ steps.config.outputs.resume_run }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FROM_SCRATCH: ${{ inputs.from_scratch }}
+      RUN_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: src/chrome/common
+      - name: Version and the run to resume from
+        id: config
+        run: |
+          set -euo pipefail
+          BASE="$(sed -nE 's/.*kMoltBrowserVersion\[\] = "([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' \
+            src/chrome/common/webui_url_constants.h | head -1)"
+          [ -n "$BASE" ] || { echo "::error::no kMoltBrowserVersion"; exit 1; }
+          VERSION="$BASE.$RUN_NUMBER"
+          RESUME=""
+          if [ "$FROM_SCRATCH" != true ]; then
+            for wf in mac-release.yml mac-release-test.yml; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=15" \
+                -q '.workflow_runs[] | "\(.created_at) \(.id)"' 2>/dev/null || true
+            done | sort -r | while read -r _ id; do
+              [ "$id" = "$GITHUB_RUN_ID" ] && continue
+              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" \
+                  -q '.artifacts[] | select(.expired == false) | .name' \
+                  | grep -qE '^mac-s[0-9]+-meta$'; then
+                echo "$id"; break
+              fi
+            done > resume.txt
+            RESUME="$(head -1 resume.txt)"
+          fi
+          {
+            echo "version=$VERSION"
+            echo "build=$RUN_NUMBER"
+            echo "resume_run=$RESUME"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION; resume from run '${RESUME:-none}'"
+
+  stage-1:
+    needs: config
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 1
+      resume_run: ${{ needs.config.outputs.resume_run }}
+
+  stage-2:
+    needs: stage-1
+    if: needs.stage-1.outputs.status == 'partial'
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 2
+
+  stage-3:
+    needs: stage-2
+    if: needs.stage-2.outputs.status == 'partial'
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 3
+
+  stage-4:
+    needs: stage-3
+    if: needs.stage-3.outputs.status == 'partial'
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 4
+
+  stage-5:
+    needs: stage-4
+    if: needs.stage-4.outputs.status == 'partial'
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 5
+
+  stage-6:
+    needs: stage-5
+    if: needs.stage-5.outputs.status == 'partial'
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 6
+
+  stage-7:
+    needs: stage-6
+    if: needs.stage-6.outputs.status == 'partial'
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 7
+
+  stage-8:
+    needs: stage-7
+    if: needs.stage-7.outputs.status == 'partial'
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 8
+
+  stage-9:
+    needs: stage-8
+    if: needs.stage-8.outputs.status == 'partial'
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 9
+
+  stage-10:
+    needs: stage-9
+    if: needs.stage-9.outputs.status == 'partial'
+    uses: ./.github/workflows/mac-release-stage.yml
+    with:
+      stage: 10
+
+  package:
+    needs: [config, stage-1, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8, stage-9, stage-10]
+    if: >-
+      always() && !cancelled() && contains(needs.*.outputs.status, 'complete')
+    runs-on: macos-26
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: The built app
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name mac-app --dir "$RUNNER_TEMP/app"
+          ls -l "$RUNNER_TEMP/app"
+      - name: Helpers, signing, launch check, DMG, notarization
+        env:
+          MOLT_TEAM_ID: 83DA5U8N7Z
+          MAC_SIGNING_P12: ${{ secrets.MAC_SIGNING_P12 }}
+          MAC_SIGNING_P12_PASSWORD: ${{ secrets.MAC_SIGNING_P12_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          VERSION: ${{ needs.config.outputs.version }}
+          BUILD: ${{ needs.config.outputs.build }}
+        run: |
+          tools/ci/molt_mac_package.sh "$RUNNER_TEMP/app/molt-app.tar" \
+            "$VERSION" "$BUILD" "$RUNNER_TEMP/dist"
+      - name: Upload the DMG
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: mac-dmg
+          path: ${{ runner.temp }}/dist/MoltBrowser-macOS-arm64.dmg
+          compression-level: 0
+          retention-days: 30
+
+  publish:
+    needs: [config, package]
+    if: inputs.publish && needs.package.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: The DMG
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name mac-dmg --dir "$RUNNER_TEMP/assets"
+          ls -l "$RUNNER_TEMP/assets"
+      - name: Sign the manifest and publish
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          VERSION: ${{ needs.config.outputs.version }}
+        run: |
+          tools/ci/molt_mac_publish.sh "$RUNNER_TEMP/assets" "$VERSION" "$GITHUB_SHA"

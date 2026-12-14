@@ -143,6 +143,19 @@ if [[ "$TOR_VERSION" == "$PINNED_TOR_VERSION" ]]; then
   fi
 fi
 
+# No pin in this file: the automatic release workflow passes the digest it
+# read from Tor's own signed checksum list, after checking the list's
+# OpenPGP signature against the pinned Tor Browser signing key
+# (tools/ci/molt_tor_signed_sha256.sh). A pin here, when set, wins.
+if [[ -z "$EXPECTED_SHA" && -n "${MOLT_TOR_SIGNED_SHA256:-}" ]]; then
+  if [[ ! "$MOLT_TOR_SIGNED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "[bundle-tor] FATAL: MOLT_TOR_SIGNED_SHA256 is not a SHA-256 digest."
+    exit 1
+  fi
+  EXPECTED_SHA="$MOLT_TOR_SIGNED_SHA256"
+  echo "[bundle-tor] Using the digest from Tor's signed checksum list."
+fi
+
 # Refuse to bundle an unverified Tor. Developers can opt out for a local
 # build only, and the override is loud.
 ALLOW_UNPINNED=0

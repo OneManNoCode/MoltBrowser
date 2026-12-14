@@ -1,6 +1,6 @@
 # Automatic releases
 
-Status: **design**, December 2026. Owner decision (2026-12-08): every
+Status: **built**, December 2026 (first runs in progress). Owner decision (2026-12-08): every
 change merged into `main` that passes its tests is built, signed,
 notarized and published without anyone running a command or pressing a
 button, on GitHub's own Mac runners. This replaces the offline signing
@@ -9,7 +9,7 @@ Windows are out of scope (Mac only, owner decision 2026-11-14).
 
 ## What the runners offer
 
-Measured by `.github/workflows/mac-runner-probe.yml` (2026-12-08), free
+Measured by a probe workflow (2026-12-08, since removed), free
 and without a minute limit for this public repository:
 
 | Runner | CPUs | Memory | Free disk after cleanup | Xcode / SDK |
@@ -48,16 +48,39 @@ a ThinLTO link of the browser framework in 7 GB is not practical.
    The public key is built into the browser (`update_signing_keys.cc`). A
    cloud key service (Google Cloud KMS) was set up first and dropped on
    2026-12-14 for the project's $0 goal: KMS has no free tier.
-7. **Publish:** a numbered release (`0.3.N`), published at once.
+7. **Publish:** a numbered release, published at once and marked latest.
+   Releases are numbered `<kMoltBrowserVersion>.<run number>`, e.g.
+   `v0.3.0.17`, so the version constant (whose edit recompiles for hours)
+   never changes per release: the package step writes the run number into
+   the app's Info.plist (`MoltReleaseBuild`) and the updater appends it
+   (`ReleaseVersionWithBuild`, release_manifest.h).
+
+## Where it lives
+
+| Piece | File |
+|---|---|
+| Trigger: every push to `main` | `.github/workflows/mac-release.yml` |
+| Branch dry run (no publish): change `.github/mac-release-test.json` | `.github/workflows/mac-release-test.yml` |
+| Version, resume point, stages, package, publish | `.github/workflows/mac-release-pipeline.yml` |
+| One 6-hour build stage | `.github/workflows/mac-release-stage.yml`, `tools/ci/molt_mac_release.sh` |
+| Helpers, signing, launch check, DMG, notarization | `tools/ci/molt_mac_package.sh` |
+| Tor's digest from its signed list (pinned Tor Browser key) | `tools/ci/molt_tor_signed_sha256.sh` |
+| Manifest, update signature, GitHub release | `tools/ci/molt_mac_publish.sh` |
+
+Not in automatic releases yet: the speech helper, voice mode's voice and
+whisper (their pinned sources are not all reachable), and OCR when the
+runner's Homebrew tesseract needs a newer macOS than 13. The tests: the
+Linux test build still runs on request (`.github/molt-test-build.json`);
+each Mac release checks that the signed app starts and renders a page.
 
 ## Updates in the browser
 
 - **Check for updates** installs the newest release at once.
-- Background updates roll out in steps (a share of installs first, then
-  all) keyed on a per-install random number, so a bad release reaches few
-  people.
-- **Emergency stop:** a signed "hold" flag in the release manifest makes
-  browsers skip that release; publishing a newer release clears it.
+- Background updates check every 6 hours and install what they find.
+- **Emergency stop (now):** mark the release a pre-release, or delete it,
+  on GitHub: the updater reads only the latest full release.
+- Planned: background updates in steps (a share of installs first) keyed
+  on a per-install random number, and a signed "hold" flag in the manifest.
 
 ## Risks the owner accepted
 

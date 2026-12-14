@@ -41,6 +41,13 @@
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "url/gurl.h"
 
+#if BUILDFLAG(IS_MAC)
+#include <CoreFoundation/CoreFoundation.h>
+
+#include "base/apple/foundation_util.h"
+#include "base/strings/sys_string_conversions.h"
+#endif
+
 namespace molt_ai {
 
 namespace {
@@ -149,6 +156,24 @@ UpdateManager* UpdateManager::Get() {
   return instance.get();
 }
 
+namespace {
+
+// The automatic release pipeline writes its build number into the app's
+// Info.plist as MoltReleaseBuild (before signing). Empty elsewhere.
+std::string ReleaseBuildNumber() {
+#if BUILDFLAG(IS_MAC)
+  CFStringRef value = base::apple::CFCast<CFStringRef>(
+      CFBundleGetValueForInfoDictionaryKey(CFBundleGetMainBundle(),
+                                           CFSTR("MoltReleaseBuild")));
+  if (value) {
+    return base::SysCFStringRefToUTF8(value);
+  }
+#endif
+  return std::string();
+}
+
+}  // namespace
+
 UpdateManager::UpdateManager() = default;
 UpdateManager::~UpdateManager() = default;
 
@@ -159,7 +184,8 @@ void UpdateManager::Initialize(
   }
   initialized_ = true;
   factory_ = std::move(factory);
-  current_version_ = chrome::kMoltBrowserVersion;
+  current_version_ = ReleaseVersionWithBuild(chrome::kMoltBrowserVersion,
+                                             ReleaseBuildNumber());
 
   LOG(INFO) << "[MoltUpdate] Initialized. Current version " << current_version_
             << ", auto-update " << (auto_update_ ? "on" : "off");

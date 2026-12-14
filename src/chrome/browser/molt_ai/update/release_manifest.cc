@@ -90,6 +90,19 @@ const ReleaseManifest::Asset* ReleaseManifest::FindAsset(
   return nullptr;
 }
 
+std::string ReleaseVersionWithBuild(std::string_view base,
+                                    std::string_view build) {
+  if (build.empty() || build.size() > 9 || build[0] == '0') {
+    return std::string(base);
+  }
+  for (char ch : build) {
+    if (ch < '0' || ch > '9') {
+      return std::string(base);
+    }
+  }
+  return base::StrCat({base, ".", build});
+}
+
 std::string ReleaseManifestSignedMessage(std::string_view manifest_bytes) {
   return base::StrCat({kReleaseManifestSigningContext, manifest_bytes});
 }
