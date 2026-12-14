@@ -25,7 +25,7 @@ namespace {
 // Base64 of 32-byte Ed25519 public keys. Empty entries are ignored.
 // MOLT_UPDATE_SIGNING_KEYS_BEGIN
 constexpr std::string_view kTrustedUpdateSigningKeys[] = {
-    "",  // Set by tools/release_signing/mac_ci_secrets.sh's public half.
+    "+WCtDmWVa8xeYoIgpVo1cxUq/FZhWaN2rkp73Q49bmI=",  // key id 271b9dc23b0bfb50
 };
 // MOLT_UPDATE_SIGNING_KEYS_END
 
