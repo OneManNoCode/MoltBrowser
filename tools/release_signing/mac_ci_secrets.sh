@@ -9,8 +9,8 @@
 # App Store Connect API key (.p8). It asks for what it needs, never prints
 # a secret, and writes them straight into the repository's Actions secrets
 # with GitHub's own CLI (it installs it with Homebrew and signs you in
-# through the browser if needed). Nothing is written to disk but a
-# temporary .p12, which is deleted at the end.
+# through the browser if needed). The Developer ID certificate comes from a
+# .p12 you export in Keychain Access; delete that file afterwards.
 
 set -euo pipefail
 
@@ -41,31 +41,28 @@ P8="${P8//\\ / }"; P8="${P8%\"}"; P8="${P8#\"}"; P8="${P8% }"
 [ -f "$P8" ] || { echo "No file at $P8"; exit 1; }
 
 
-echo
-echo "Exporting the Developer ID certificate with its private key."
-echo "macOS will ask you to allow the export: enter your login password."
 TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP:?}"' EXIT
-PW="$(openssl rand -base64 24)"
-# A keychain holding only the Developer ID identity, so nothing else is
-# exported: copy the certificate's identity into it, then export that.
-security create-keychain -p "$PW" "$TMP/one.keychain"
-HASH="$(security find-identity -v -p codesigning | grep "$IDENTITY" | head -1 | awk '{print $2}')"
-security export -k login.keychain-db -t identities -f pkcs12 -P "$PW" -o "$TMP/all.p12"
-security import "$TMP/all.p12" -k "$TMP/one.keychain" -P "$PW" -T /usr/bin/codesign >/dev/null
-security find-identity -v -p codesigning "$TMP/one.keychain" | grep -q "$HASH"
-# Export the single matching identity from the temporary keychain.
-security unlock-keychain -p "$PW" "$TMP/one.keychain"
-for h in $(security find-identity "$TMP/one.keychain" | awk '/\)/{print $2}' | sort -u); do
-  [ "$h" = "$HASH" ] || security delete-identity -Z "$h" "$TMP/one.keychain" >/dev/null
-done
-# Never upload anything but the Developer ID identity.
-if [ "$(security find-identity "$TMP/one.keychain" | awk '/\)/{print $2}' | sort -u)" != "$HASH" ]; then
-  echo "Could not isolate the Developer ID identity; nothing was uploaded."
+
+echo
+echo "Export the certificate from Keychain Access first (see the steps you were given):"
+echo "My Certificates > right-click \"$IDENTITY ...\" > Export > .p12, with a password."
+P12=""
+while [ -z "$P12" ]; do read -r -u 3 -p "Path to the exported .p12 (drag the file here): " P12; done
+P12="${P12//\\ / }"; P12="${P12%\"}"; P12="${P12#\"}"; P12="${P12% }"
+[ -f "$P12" ] || { echo "No file at $P12"; exit 1; }
+PW=""
+while [ -z "$PW" ]; do read -r -s -u 3 -p "The password you gave the .p12 (not shown): " PW; echo; done
+# Check the file opens with that password and holds exactly one
+# certificate, the Developer ID one, before anything is uploaded.
+CERTS="$(/usr/bin/openssl pkcs12 -in "$P12" -passin fd:4 -nokeys 4<<<"$PW" 2>/dev/null | grep -c 'BEGIN CERTIFICATE' || true)"
+SUBJ="$(/usr/bin/openssl pkcs12 -in "$P12" -passin fd:4 -nokeys -clcerts 4<<<"$PW" 2>/dev/null | grep '^subject' || true)"
+if [ "$CERTS" != "1" ] || ! grep -q "Developer ID Application" <<<"$SUBJ"; then
+  echo "That .p12 doesn't open with that password, or holds more than the"
+  echo "Developer ID certificate. Export only that certificate and try again."
   exit 1
 fi
-security export -k "$TMP/one.keychain" -t identities -f pkcs12 -P "$PW" -o "$TMP/dev-id.p12"
-security delete-keychain "$TMP/one.keychain"
+cp "$P12" "$TMP/dev-id.p12"
 
 echo
 echo "Storing secrets in $REPO..."
