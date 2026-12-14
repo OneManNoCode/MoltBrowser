@@ -6,7 +6,8 @@
 # signed in with the account that will own the release key
 # (docs/design/AUTO_RELEASE.md). It creates:
 #   * a project, linked to your billing account (KMS needs one);
-#   * an HSM-backed Ed25519 signing key that can never be exported;
+#   * an Ed25519 signing key that can never be exported (Cloud KMS keeps
+#     Ed25519 keys at the SOFTWARE protection level: HSM has no Ed25519);
 #   * a GitHub OIDC trust that lets ONLY this repository's release workflow,
 #     on main, ask that key for signatures. No password or key file is
 #     created or stored anywhere.
@@ -60,13 +61,13 @@ say "APIs"
 gcloud services enable cloudkms.googleapis.com iam.googleapis.com \
   iamcredentials.googleapis.com sts.googleapis.com
 
-say "Key (HSM, Ed25519, not exportable)"
+say "Key (Ed25519, not exportable)"
 gcloud kms keyrings describe "$KEYRING" --location="$LOCATION" >/dev/null 2>&1 ||
   gcloud kms keyrings create "$KEYRING" --location="$LOCATION"
 gcloud kms keys describe "$KEY" --keyring="$KEYRING" --location="$LOCATION" >/dev/null 2>&1 ||
   gcloud kms keys create "$KEY" --keyring="$KEYRING" --location="$LOCATION" \
     --purpose=asymmetric-signing --default-algorithm=ec-sign-ed25519 \
-    --protection-level=hsm
+    --protection-level=software
 
 say "GitHub trust: only $REPO's $WORKFLOW on main"
 gcloud iam workload-identity-pools describe "$POOL" --location=global >/dev/null 2>&1 ||

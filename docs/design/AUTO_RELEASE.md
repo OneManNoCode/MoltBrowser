@@ -42,7 +42,8 @@ a ThinLTO link of the browser framework in 7 GB is not practical.
 5. **Sign and notarize:** Developer ID signing and notarization with an
    App Store Connect API key held in GitHub secrets.
 6. **Update signature:** the manifest and build provenance are signed by a
-   key in Google Cloud KMS (hardware-backed, not exportable). The workflow
+   key in Google Cloud KMS (Ed25519, which the updater verifies; KMS offers it
+   at the software protection level only, not in an HSM; not exportable either way). The workflow
    reaches KMS with GitHub's OIDC token, allowed only for this repository's
    `main` and this workflow; no long-lived cloud credential is stored. The
    public key is built into the browser (`update_signing_keys.cc`).
