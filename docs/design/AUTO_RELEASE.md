@@ -41,12 +41,13 @@ a ThinLTO link of the browser framework in 7 GB is not practical.
    pass on the commit (the Linux test build), or nothing is published.
 5. **Sign and notarize:** Developer ID signing and notarization with an
    App Store Connect API key held in GitHub secrets.
-6. **Update signature:** the manifest and build provenance are signed by a
-   key in Google Cloud KMS (Ed25519, which the updater verifies; KMS offers it
-   at the software protection level only, not in an HSM; not exportable either way). The workflow
-   reaches KMS with GitHub's OIDC token, allowed only for this repository's
-   `main` and this workflow; no long-lived cloud credential is stored. The
-   public key is built into the browser (`update_signing_keys.cc`).
+6. **Update signature:** the manifest and build provenance are signed with
+   an Ed25519 key held only as the encrypted Actions secret
+   `UPDATE_SIGNING_KEY` (created on the owner's Mac and stored straight
+   into GitHub by `tools/release_signing/mac_ci_secrets.sh`; no copy kept).
+   The public key is built into the browser (`update_signing_keys.cc`). A
+   cloud key service (Google Cloud KMS) was set up first and dropped on
+   2026-12-14 for the project's $0 goal: KMS has no free tier.
 7. **Publish:** a numbered release (`0.3.N`), published at once.
 
 ## Updates in the browser
@@ -62,8 +63,8 @@ a ThinLTO link of the browser framework in 7 GB is not practical.
 
 With no human in the loop, anyone who can push to `main`, or who takes
 over the GitHub account or the release workflow, can ship a signed update
-to every install. The KMS key cannot be copied, but it signs whatever the
-workflow asks. Branch protection, required checks and the rollout limit
+to every install, and could copy the signing key out of the workflow to
+sign later too (rotate it then: SIGNED_UPDATES.md, key rotation). Branch protection, required checks and the rollout limit
 the damage; they do not remove it.
 
 ## v0.2.5 → first automatic release

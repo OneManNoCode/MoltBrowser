@@ -1,6 +1,7 @@
 #!/bin/bash
-# MoltBrowser — store the Apple signing and notarization secrets for the
-# automatic Mac release workflow (docs/design/AUTO_RELEASE.md).
+# MoltBrowser — store the secrets of the automatic Mac release workflow
+# (docs/design/AUTO_RELEASE.md): Apple signing and notarization, and the
+# update-signing key, created here and stored straight into GitHub.
 # Copyright 2026 GenEye AI Labs Inc. Licensed under GPLv3.
 #
 # Run once, by the owner, on the Mac whose keychain holds
@@ -64,5 +65,29 @@ base64 -i "$TMP/dev-id.p12" | tr -d '\n' | gh secret set MAC_SIGNING_P12 --repo 
 printf '%s' "$PW" | gh secret set MAC_SIGNING_P12_PASSWORD --repo "$REPO"
 
 echo
-echo "Done: five secrets stored. You can delete the .p8 file now (keep a"
+echo "Creating the update-signing key (Ed25519). It goes straight into GitHub;"
+echo "no copy is kept, and only its public half is shown."
+python3 -m venv "$TMP/venv" >/dev/null
+"$TMP/venv/bin/pip" -q install cryptography
+"$TMP/venv/bin/python" - "$TMP/update.key" "$TMP/update.pub" <<'PY'
+import base64, hashlib, sys
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+k = Ed25519PrivateKey.generate()
+seed = k.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+                       serialization.NoEncryption())
+pub = k.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+open(sys.argv[1], "w").write(base64.b64encode(seed).decode())
+open(sys.argv[2], "w").write("MOLT_UPDATE_PUBLIC_KEY=%s\nMOLT_UPDATE_KEY_ID=%s\n" % (
+    base64.b64encode(pub).decode(), hashlib.sha256(pub).hexdigest()[:16]))
+PY
+gh secret set UPDATE_SIGNING_KEY --repo "$REPO" < "$TMP/update.key"
+rm -f "$TMP/update.key"
+
+echo
+echo "Done: six secrets stored. You can delete the .p8 file now (keep a"
 echo "copy in your password manager: Apple won't let you download it again)."
+echo
+echo "================ Send these lines to engineering (public) ================"
+cat "$TMP/update.pub"
+echo "=========================================================================="

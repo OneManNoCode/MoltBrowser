@@ -2,9 +2,9 @@
 // Licensed under GPLv3. See LICENSE file.
 //
 // Public keys trusted to sign MoltBrowser release manifests (see
-// release_manifest.h). The matching private key is a non-exportable Google
-// Cloud KMS key that only this repository's release workflow on main may
-// use (docs/design/AUTO_RELEASE.md); no copy of it exists anywhere else.
+// release_manifest.h). The matching private key exists only as the
+// encrypted GitHub Actions secret UPDATE_SIGNING_KEY, which the release
+// workflow on main uses (docs/design/AUTO_RELEASE.md).
 //
 // Add or rotate a key with:
 //   python3 tools/release_signing/molt_release_sign.py add-key <public key>
@@ -25,7 +25,7 @@ namespace {
 // Base64 of 32-byte Ed25519 public keys. Empty entries are ignored.
 // MOLT_UPDATE_SIGNING_KEYS_BEGIN
 constexpr std::string_view kTrustedUpdateSigningKeys[] = {
-    "rscSBQL/tiZZlguZW28qQA7umX5khCcsi/i4gfualLk=",  // key id dea23a80dc07244b
+    "",  // Set by tools/release_signing/mac_ci_secrets.sh's public half.
 };
 // MOLT_UPDATE_SIGNING_KEYS_END
 
