@@ -1,12 +1,12 @@
 {
- "resume_run": "46065990174",
+ "resume_run": "",
  "run_tests": true,
  "e2e_only": false,
  "e2e_runs": "typed",
  "e2e_speech_check": false,
  "e2e_field_trials": "",
  "e2e_model": "qwen3.5-4b",
- "request": "Eighty-fifth build (incremental on the eighty-fourth, run 46065990174): the vendored tree build 84 printed, committed (url 2.5.9, form_urlencoded 1.2.3); gnrt's output must now match it. Runs the unit and browser tests and the typed spoken suite.",
+ "request": "Eighty-sixth build (from scratch: build 85's out dir has expired): the updater's release build number (ReleaseVersionWithBuild, its unit test) and the automatic Mac release pipeline's changes. Runs the unit and browser tests and the typed spoken suite.",
  "e2e_scenarios": "",
  "vendor_dump": false
 }
