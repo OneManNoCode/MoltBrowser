@@ -17,18 +17,26 @@ set -euo pipefail
 REPO="OneManNoCode/MoltBrowser"
 IDENTITY="Developer ID Application: GenEye AI Labs Inc."
 
-command -v gh >/dev/null || { echo "Installing GitHub CLI..."; brew install gh; }
-gh auth status >/dev/null 2>&1 || gh auth login --web --git-protocol https
+# Run as `curl ... | bash`, stdin is this script: everything interactive
+# reads the terminal, and nothing else may read stdin.
+exec 3</dev/tty || { echo "Run this in Terminal."; exit 1; }
+
+security find-identity -v -p codesigning | grep -q "$IDENTITY" || {
+  echo "This Mac's keychain has no \"$IDENTITY\" certificate."
+  echo "Run this on the Mac that signs MoltBrowser releases."
+  exit 1
+}
+
+command -v gh >/dev/null || { echo "Installing GitHub CLI..."; brew install gh </dev/null; }
+gh auth status >/dev/null 2>&1 || gh auth login --web --git-protocol https <&3
 
 echo
-read -r -p "App Store Connect Key ID: " KEY_ID
-read -r -p "App Store Connect Issuer ID: " ISSUER_ID
-read -r -p "Path to the downloaded AuthKey_....p8 (drag the file here): " P8
+read -r -u 3 -p "App Store Connect Key ID: " KEY_ID
+read -r -u 3 -p "App Store Connect Issuer ID: " ISSUER_ID
+read -r -u 3 -p "Path to the downloaded AuthKey_....p8 (drag the file here): " P8
 P8="${P8//\\ / }"; P8="${P8%\"}"; P8="${P8#\"}"; P8="${P8% }"
 [ -f "$P8" ] || { echo "No file at $P8"; exit 1; }
 
-security find-identity -v -p codesigning | grep -q "$IDENTITY" ||
-  { echo "No \"$IDENTITY\" signing identity in this Mac's keychain."; exit 1; }
 
 echo
 echo "Exporting the Developer ID certificate with its private key."
@@ -67,8 +75,8 @@ printf '%s' "$PW" | gh secret set MAC_SIGNING_P12_PASSWORD --repo "$REPO"
 echo
 echo "Creating the update-signing key (Ed25519). It goes straight into GitHub;"
 echo "no copy is kept, and only its public half is shown."
-python3 -m venv "$TMP/venv" >/dev/null
-"$TMP/venv/bin/pip" -q install cryptography
+python3 -m venv "$TMP/venv" >/dev/null </dev/null
+"$TMP/venv/bin/pip" -q install cryptography </dev/null
 "$TMP/venv/bin/python" - "$TMP/update.key" "$TMP/update.pub" <<'PY'
 import base64, hashlib, sys
 from cryptography.hazmat.primitives import serialization
