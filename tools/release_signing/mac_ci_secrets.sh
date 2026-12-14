@@ -31,9 +31,12 @@ command -v gh >/dev/null || { echo "Installing GitHub CLI..."; brew install gh <
 gh auth status >/dev/null 2>&1 || gh auth login --web --git-protocol https <&3
 
 echo
-read -r -u 3 -p "App Store Connect Key ID: " KEY_ID
-read -r -u 3 -p "App Store Connect Issuer ID: " ISSUER_ID
-read -r -u 3 -p "Path to the downloaded AuthKey_....p8 (drag the file here): " P8
+KEY_ID=""
+while [ -z "$KEY_ID" ]; do read -r -u 3 -p "App Store Connect Key ID: " KEY_ID; KEY_ID="${KEY_ID//[[:space:]]/}"; done
+ISSUER_ID=""
+while [ -z "$ISSUER_ID" ]; do read -r -u 3 -p "App Store Connect Issuer ID: " ISSUER_ID; ISSUER_ID="${ISSUER_ID//[[:space:]]/}"; done
+P8=""
+while [ -z "$P8" ]; do read -r -u 3 -p "Path to the downloaded AuthKey_....p8 (drag the file here): " P8; done
 P8="${P8//\\ / }"; P8="${P8%\"}"; P8="${P8#\"}"; P8="${P8% }"
 [ -f "$P8" ] || { echo "No file at $P8"; exit 1; }
 
