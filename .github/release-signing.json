@@ -1,0 +1,7 @@
+{
+ "_comment": "Public settings of the automatic release signing (docs/design/AUTO_RELEASE.md), printed by tools/release_signing/gcp_kms_setup.sh on 2026-12-14. Nothing here is secret.",
+ "gcp_project_number": "674052160427",
+ "workload_identity_provider": "projects/674052160427/locations/global/workloadIdentityPools/github/providers/github-actions",
+ "kms_key_version": "projects/moltbrowser-release-8349906/locations/global/keyRings/molt-release/cryptoKeys/update-signing/cryptoKeyVersions/1",
+ "public_key_ed25519": "rscSBQL/tiZZlguZW28qQA7umX5khCcsi/i4gfualLk="
+}
