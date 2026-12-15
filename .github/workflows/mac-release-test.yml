@@ -1,7 +1,9 @@
 # The automatic Mac release from a claude/ branch, without publishing:
 # build, sign, notarize, launch check (mac-release-pipeline.yml). Started
-# by a push that changes .github/mac-release-test.json, whose
-# "from_scratch" field (true or false) is the pipeline's input.
+# by a push that changes .github/mac-release-test.json, whose fields are
+# the pipeline's inputs: "from_scratch" (true or false), and
+# "package_from_run" (a run id: package the app that run built, no build)
+# with "package_runner" (a macOS runner label, default macos-26).
 # Copyright 2026 GenEye AI Labs Inc.
 
 name: Mac release test
@@ -27,6 +29,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       from_scratch: ${{ steps.c.outputs.from_scratch }}
+      package_from_run: ${{ steps.c.outputs.package_from_run }}
+      package_runner: ${{ steps.c.outputs.package_runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -36,11 +40,21 @@ jobs:
       - id: c
         run: |
           v="$(jq -r 'if .from_scratch == true then "true" else "false" end' .github/mac-release-test.json)"
-          echo "from_scratch=$v" >> "$GITHUB_OUTPUT"
+          r="$(jq -r '.package_from_run // ""' .github/mac-release-test.json)"
+          m="$(jq -r '.package_runner // "macos-26"' .github/mac-release-test.json)"
+          [[ "$r" =~ ^[0-9]*$ ]] || { echo "::error::package_from_run must be a run id"; exit 1; }
+          [[ "$m" =~ ^macos-[0-9a-z.-]+$ ]] || { echo "::error::package_runner must be a macos label"; exit 1; }
+          {
+            echo "from_scratch=$v"
+            echo "package_from_run=$r"
+            echo "package_runner=$m"
+          } >> "$GITHUB_OUTPUT"
   release:
     needs: config
     uses: ./.github/workflows/mac-release-pipeline.yml
     with:
       publish: false
       from_scratch: ${{ needs.config.outputs.from_scratch == 'true' }}
+      package_from_run: ${{ needs.config.outputs.package_from_run }}
+      package_runner: ${{ needs.config.outputs.package_runner }}
     secrets: inherit

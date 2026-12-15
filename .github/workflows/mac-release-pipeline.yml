@@ -26,6 +26,14 @@ on:
       from_scratch:
         type: boolean
         default: false
+      package_from_run:
+        description: 'Skip the build: package the app this run saved (mac-app)'
+        type: string
+        default: ''
+      package_runner:
+        description: 'The runner label packaging uses'
+        type: string
+        default: macos-26
 
 permissions:
   contents: read
@@ -81,6 +89,7 @@ jobs:
 
   stage-1:
     needs: config
+    if: inputs.package_from_run == ''
     uses: ./.github/workflows/mac-release-stage.yml
     secrets: inherit
     with:
@@ -184,9 +193,11 @@ jobs:
     # Only when the stage that completed the build had no time left to
     # package it itself (each Mac job has to wait for a free runner).
     if: >-
-      always() && !cancelled() && contains(needs.*.outputs.status, 'complete') &&
-      !contains(needs.*.outputs.packaged, 'true')
-    runs-on: macos-26
+      always() && !cancelled() &&
+      ((contains(needs.*.outputs.status, 'complete') &&
+        !contains(needs.*.outputs.packaged, 'true')) ||
+       inputs.package_from_run != '')
+    runs-on: ${{ inputs.package_runner }}
     timeout-minutes: 240
     env:
       GH_TOKEN: ${{ github.token }}
@@ -196,8 +207,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: The built app
+        env:
+          FROM_RUN: ${{ inputs.package_from_run }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+          gh run download "${FROM_RUN:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY" \
             --name mac-app --dir "$RUNNER_TEMP/app"
           ls -l "$RUNNER_TEMP/app"
       - name: Helpers, signing, launch check, DMG, notarization
