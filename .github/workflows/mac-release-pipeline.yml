@@ -82,77 +82,110 @@ jobs:
   stage-1:
     needs: config
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 1
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
       resume_run: ${{ needs.config.outputs.resume_run }}
 
   stage-2:
-    needs: stage-1
+    needs: [config, stage-1]
     if: needs.stage-1.outputs.status == 'partial'
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 2
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
 
   stage-3:
-    needs: stage-2
+    needs: [config, stage-2]
     if: needs.stage-2.outputs.status == 'partial'
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 3
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
 
   stage-4:
-    needs: stage-3
+    needs: [config, stage-3]
     if: needs.stage-3.outputs.status == 'partial'
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 4
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
 
   stage-5:
-    needs: stage-4
+    needs: [config, stage-4]
     if: needs.stage-4.outputs.status == 'partial'
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 5
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
 
   stage-6:
-    needs: stage-5
+    needs: [config, stage-5]
     if: needs.stage-5.outputs.status == 'partial'
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 6
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
 
   stage-7:
-    needs: stage-6
+    needs: [config, stage-6]
     if: needs.stage-6.outputs.status == 'partial'
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 7
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
 
   stage-8:
-    needs: stage-7
+    needs: [config, stage-7]
     if: needs.stage-7.outputs.status == 'partial'
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 8
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
 
   stage-9:
-    needs: stage-8
+    needs: [config, stage-8]
     if: needs.stage-8.outputs.status == 'partial'
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 9
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
 
   stage-10:
-    needs: stage-9
+    needs: [config, stage-9]
     if: needs.stage-9.outputs.status == 'partial'
     uses: ./.github/workflows/mac-release-stage.yml
+    secrets: inherit
     with:
       stage: 10
+      version: ${{ needs.config.outputs.version }}
+      build: ${{ needs.config.outputs.build }}
 
   package:
     needs: [config, stage-1, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8, stage-9, stage-10]
+    # Only when the stage that completed the build had no time left to
+    # package it itself (each Mac job has to wait for a free runner).
     if: >-
-      always() && !cancelled() && contains(needs.*.outputs.status, 'complete')
+      always() && !cancelled() && contains(needs.*.outputs.status, 'complete') &&
+      !contains(needs.*.outputs.packaged, 'true')
     runs-on: macos-26
     timeout-minutes: 240
     env:
@@ -189,8 +222,10 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: [config, package]
-    if: inputs.publish && needs.package.result == 'success'
+    needs: [config, package, stage-1, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8, stage-9, stage-10]
+    if: >-
+      always() && !cancelled() && inputs.publish &&
+      (needs.package.result == 'success' || contains(needs.*.outputs.packaged, 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
