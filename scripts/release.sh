@@ -369,8 +369,14 @@ if [ -n "$SIGN_IDENTITY" ]; then
         *"(GPU)"*)      ENT="$ENT_DIR/helper-gpu-entitlements.plist" ;;
         *)              ENT="$ENT_DIR/helper-plugin-entitlements.plist" ;;
       esac
-      codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp \
-        --entitlements "$ENT" "$helper"
+      # Chromium 156 has no plugin-helper entitlements: then hardened
+      # runtime and no entitlements, as Chromium's own signing does.
+      if [ -f "$ENT" ]; then
+        codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp \
+          --entitlements "$ENT" "$helper"
+      else
+        codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp "$helper"
+      fi
     done
   fi
 

@@ -173,7 +173,14 @@ for helper in "$(dirname "$REN_HELPER")"/*.app; do
     *"(GPU)"*)      ent="$ENT_DIR/helper-gpu-entitlements.plist" ;;
     *)              ent="$ENT_DIR/helper-plugin-entitlements.plist" ;;
   esac
-  sign --entitlements "$ent" "$helper"
+  # Chromium 156 has no plugin-helper entitlements: the other helpers are
+  # signed with the hardened runtime and no entitlements, as Chromium's own
+  # signing does.
+  if [ -f "$ent" ]; then
+    sign --entitlements "$ent" "$helper"
+  else
+    sign "$helper"
+  fi
 done
 # 4. The framework, 5. the app: no --deep, so the helpers keep theirs.
 sign "$FRAMEWORK/Versions/Current"
@@ -193,7 +200,8 @@ say "Launch check"
 brew install coreutils >/dev/null
 profile="$WORK/profile"
 dom="$(gtimeout 180 "$APP/Contents/MacOS/MoltBrowser" --headless=new \
-  --no-first-run --no-default-browser-check --user-data-dir="$profile" \
+  --no-first-run --no-default-browser-check --use-mock-keychain \
+  --user-data-dir="$profile" \
   --dump-dom 'data:text/html,<p id=molt>molt-launch-ok</p>' 2>"$WORK/launch.log" || true)"
 if ! grep -q 'molt-launch-ok' <<< "$dom"; then
   echo "The signed app did not render a page:"
