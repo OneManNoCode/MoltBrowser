@@ -54,6 +54,10 @@ a ThinLTO link of the browser framework in 7 GB is not practical.
    never changes per release: the package step writes the run number into
    the app's Info.plist (`MoltReleaseBuild`) and the updater appends it
    (`ReleaseVersionWithBuild`, release_manifest.h).
+8. **Retry:** GitHub cancels a Mac job that waits too long for a free
+   runner ("not acquired by Runner"). The workflow then starts itself
+   again, up to 12 times, and the new run resumes from the saved out dir.
+   A failed job is never retried.
 
 ## Where it lives
 
@@ -66,6 +70,7 @@ a ThinLTO link of the browser framework in 7 GB is not practical.
 | Helpers, signing, launch check, DMG, notarization | `tools/ci/molt_mac_package.sh` |
 | Tor's digest from its signed list (pinned Tor Browser key) | `tools/ci/molt_tor_signed_sha256.sh` |
 | Manifest, update signature, GitHub release | `tools/ci/molt_mac_publish.sh` |
+| Retry when GitHub has no free Mac runner (up to 12 times) | `tools/ci/molt_mac_redispatch.sh` |
 
 Not in automatic releases yet: the speech helper, voice mode's voice and
 whisper (their pinned sources are not all reachable), and OCR when the

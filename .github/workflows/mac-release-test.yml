@@ -12,12 +12,22 @@ on:
   push:
     branches: ['claude/**']
     paths: ['.github/mac-release-test.json']
+  # Retries after a lost Mac runner (the inputs still come from the file).
+  workflow_dispatch:
+    inputs:
+      attempt:
+        type: string
+        default: '0'
+      from_scratch:
+        type: boolean
+        default: false
 
 # The pipeline's publish job asks for contents: write, which a caller must
 # grant even though this one never publishes (publish: false).
 permissions:
   contents: write
   actions: read
+  checks: read
 
 concurrency:
   group: mac-release
@@ -58,3 +68,24 @@ jobs:
       package_from_run: ${{ needs.config.outputs.package_from_run }}
       package_runner: ${{ needs.config.outputs.package_runner }}
     secrets: inherit
+  retry:
+    needs: release
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: tools/ci
+      - name: Retry after a lost Mac runner
+        env:
+          ATTEMPT: ${{ inputs.attempt || '0' }}
+          REF: ${{ github.ref_name }}
+        run: tools/ci/molt_mac_redispatch.sh mac-release-test.yml "$REF" "$ATTEMPT" 12 false
