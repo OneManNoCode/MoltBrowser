@@ -196,20 +196,49 @@ codesign -d --entitlements - "$REN_HELPER" 2>&1 | grep -q allow-jit ||
   { echo "the renderer helper lost allow-jit"; exit 1; }
 
 # ---- Launch check: the signed app renders a page ----
+# launch_check APP LOG [extra switches...]: prints the page, or nothing.
+# While it runs, the helper processes it started are listed into LOG.ps.
+launch_check() {
+  local app="$1" log="$2" profile out pid
+  shift 2
+  profile="$(mktemp -d)"
+  out="$(mktemp)"
+  gtimeout 180 "$app/Contents/MacOS/MoltBrowser" --headless=new \
+    --no-first-run --no-default-browser-check --use-mock-keychain \
+    --user-data-dir="$profile" "$@" \
+    --dump-dom 'data:text/html,<p id=molt>molt-launch-ok</p>' >"$out" 2>"$log" &
+  pid=$!
+  sleep 4
+  ps -axo pid,ppid,command | grep -F "$app" | grep -v grep > "$log.ps" || true
+  wait "$pid" || true
+  cat "$out"
+  rm -rf "${profile:?}" "$out"
+}
 say "Launch check"
 brew install coreutils >/dev/null
-profile="$WORK/profile"
-dom="$(gtimeout 180 "$APP/Contents/MacOS/MoltBrowser" --headless=new \
-  --no-first-run --no-default-browser-check --use-mock-keychain \
-  --user-data-dir="$profile" \
-  --dump-dom 'data:text/html,<p id=molt>molt-launch-ok</p>' 2>"$WORK/launch.log" || true)"
-if ! grep -q 'molt-launch-ok' <<< "$dom"; then
+if ! launch_check "$APP" "$WORK/launch.log" | grep -q 'molt-launch-ok'; then
   echo "The signed app did not render a page:"
-  tail -60 "$WORK/launch.log"
+  tail -30 "$WORK/launch.log"
+  echo "--- its processes:"
+  cut -c1-300 "$WORK/launch.log.ps"
+  echo "--- the helpers and their entitlements:"
+  for h in "$(dirname "$REN_HELPER")"/*; do
+    echo "== $h"
+    codesign -d --entitlements - "$h" 2>&1 | grep -vE '^(Executable|Identifier)=' | head -20
+  done
+  echo "--- the app's entitlements:"
+  codesign -d --entitlements - "$APP" 2>&1 | head -20
+  echo "--- with --js-flags=--jitless:"
+  launch_check "$APP" "$WORK/jitless.log" --js-flags=--jitless | grep -c 'molt-launch-ok' || true
+  tail -5 "$WORK/jitless.log"
+  echo "--- the unsigned build (ad-hoc copy from the tar):"
+  mkdir -p "$WORK/unsigned"
+  tar -xf "$APP_TAR" -C "$WORK/unsigned" MoltBrowser.app
+  launch_check "$WORK/unsigned/MoltBrowser.app" "$WORK/unsigned.log" | grep -c 'molt-launch-ok' || true
+  tail -5 "$WORK/unsigned.log"
   exit 1
 fi
 echo "The signed app renders pages."
-rm -rf "${profile:?}"
 
 # ---- DMG ----
 say "DMG"
