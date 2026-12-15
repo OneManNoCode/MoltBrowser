@@ -1,0 +1,71 @@
+# Automatic Mac releases: every push to main (a merged pull request) is
+# built, signed, notarized and published as the latest release, which
+# installed browsers pick up through their updater
+# (docs/design/AUTO_RELEASE.md; the work is in mac-release-pipeline.yml).
+# Copyright 2026 GenEye AI Labs Inc.
+#
+# One release run at a time: a push that lands while one is building waits,
+# and if several wait only the newest runs (GitHub keeps one pending run).
+# Actions > "Mac release" > Run workflow starts one by hand
+# (from_scratch: ignore the last release's out dir).
+
+name: Mac release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'website/**'
+      - '.github/molt-test-build.json'
+      - '.github/mac-release-test.json'
+  workflow_dispatch:
+    inputs:
+      from_scratch:
+        description: "Build from scratch (not from the last release's out dir)"
+        type: boolean
+        default: false
+      attempt:
+        description: "Retry count after lost Mac runners (set automatically)"
+        type: string
+        default: '0'
+
+permissions:
+  contents: write
+  actions: read
+  checks: read
+
+concurrency:
+  group: mac-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: ./.github/workflows/mac-release-pipeline.yml
+    with:
+      publish: true
+      from_scratch: ${{ inputs.from_scratch == true }}
+    secrets: inherit
+  # GitHub cancels a Mac job that waits too long for a free runner; start
+  # the release again (it resumes from the saved out dir).
+  retry:
+    needs: release
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: tools/ci
+      - name: Retry after a lost Mac runner
+        env:
+          ATTEMPT: ${{ inputs.attempt || '0' }}
+          FROM_SCRATCH: ${{ inputs.from_scratch == true }}
+        run: tools/ci/molt_mac_redispatch.sh mac-release.yml main "$ATTEMPT" 12 "$FROM_SCRATCH"

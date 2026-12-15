@@ -78,11 +78,15 @@ done < <(find "$STAGE/Contents/Frameworks/MoltBrowser Framework.framework/Versio
 REN=$(find "$STAGE/Contents/Frameworks" -type d -name "*Helper (Renderer).app" | head -1)
 for helper in "$(dirname "$REN")/"*.app; do
   case "$(basename "$helper")" in
-    *"(Renderer)"*) ENT="$ENT_DIR/helper-renderer-entitlements.plist" ;;
-    *"(GPU)"*)      ENT="$ENT_DIR/helper-gpu-entitlements.plist" ;;
+    *"Renderer).app") ENT="$ENT_DIR/helper-renderer-entitlements.plist" ;;
+    *"GPU).app")      ENT="$ENT_DIR/helper-gpu-entitlements.plist" ;;
     *)              ENT="$ENT_DIR/helper-plugin-entitlements.plist" ;;
   esac
-  codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp --entitlements "$ENT" "$helper" 2>/dev/null
+  if [ -f "$ENT" ]; then  # Chromium 156 has no plugin-helper entitlements
+    codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp --entitlements "$ENT" "$helper" 2>/dev/null
+  else
+    codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp "$helper" 2>/dev/null
+  fi
 done
 codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp "$STAGE/Contents/Frameworks/MoltBrowser Framework.framework/Versions/Current" 2>/dev/null
 codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp --entitlements "$ENT_DIR/app-entitlements.plist" "$STAGE" 2>/dev/null

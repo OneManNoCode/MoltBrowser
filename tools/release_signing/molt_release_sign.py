@@ -102,6 +102,19 @@ def decode_public_key(b64):
 
 
 def load_private_key(path):
+    # env:NAME: the key's raw 32-byte seed, base64, in that environment
+    # variable (the release workflow's UPDATE_SIGNING_KEY secret;
+    # docs/design/AUTO_RELEASE.md). No passphrase: the secret store is the
+    # protection.
+    if path.startswith('env:'):
+        b64 = os.environ.get(path[4:], '').strip()
+        try:
+            seed = base64.b64decode(b64, validate=True)
+        except ValueError as e:
+            raise Error(f'{path[4:]} is not base64') from e
+        if len(seed) != 32:
+            raise Error(f'{path[4:]} must hold a 32-byte Ed25519 seed')
+        return Ed25519PrivateKey.from_private_bytes(seed)
     with open(path, 'rb') as f:
         data = f.read()
     passphrase = getpass.getpass('Signing key passphrase: ').encode()

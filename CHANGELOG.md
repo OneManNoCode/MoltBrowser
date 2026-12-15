@@ -15,6 +15,13 @@ For longer narrative posts behind each entry see
 
 ## [Unreleased]
 
+### Added
+- Automatic Mac releases: every change merged into `main` is built on
+  GitHub's Mac runners, signed with the Developer ID, notarized, signed for
+  the in-app updater and published as the latest release, numbered
+  `0.3.0.<run>` (docs/design/AUTO_RELEASE.md). Installed browsers pick it up
+  through Check for updates or their 6-hourly check.
+
 ### Fixed
 
 - **A workflow address with a value after its site works below Trusted.**

@@ -11,6 +11,7 @@
 
 #include "base/base64.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/version.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace molt_ai {
@@ -137,6 +138,21 @@ TEST(ReleaseManifestTest, RejectsMalformedManifests) {
     std::string error;
     EXPECT_FALSE(ParseReleaseManifest(text, &error)) << text;
   }
+}
+
+TEST(ReleaseManifestTest, VersionWithBuild) {
+  EXPECT_EQ(ReleaseVersionWithBuild("0.3.0", "17"), "0.3.0.17");
+  EXPECT_EQ(ReleaseVersionWithBuild("0.3.0", "1"), "0.3.0.1");
+  EXPECT_EQ(ReleaseVersionWithBuild("0.3.0", "999999999"), "0.3.0.999999999");
+  for (std::string_view bad :
+       {"", "0", "017", "1234567890", "1.2", "x", "-1", " 1", "8078.114"}) {
+    EXPECT_EQ(ReleaseVersionWithBuild("0.3.0", bad), "0.3.0") << bad;
+  }
+  // A release build must sort after the plain version and its predecessors.
+  EXPECT_GT(base::Version(ReleaseVersionWithBuild("0.3.0", "2")),
+            base::Version("0.3.0"));
+  EXPECT_GT(base::Version(ReleaseVersionWithBuild("0.3.0", "10")),
+            base::Version(ReleaseVersionWithBuild("0.3.0", "9")));
 }
 
 TEST(ReleaseManifestTest, KeyHelpers) {
