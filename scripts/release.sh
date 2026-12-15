@@ -365,8 +365,8 @@ if [ -n "$SIGN_IDENTITY" ]; then
     for helper in "$HELPERS_DIR/"*.app; do
       [ -d "$helper" ] || continue
       case "$(basename "$helper")" in
-        *"(Renderer)"*) ENT="$ENT_DIR/helper-renderer-entitlements.plist" ;;
-        *"(GPU)"*)      ENT="$ENT_DIR/helper-gpu-entitlements.plist" ;;
+        *"Renderer).app") ENT="$ENT_DIR/helper-renderer-entitlements.plist" ;;
+        *"GPU).app")      ENT="$ENT_DIR/helper-gpu-entitlements.plist" ;;
         *)              ENT="$ENT_DIR/helper-plugin-entitlements.plist" ;;
       esac
       # Chromium 156 has no plugin-helper entitlements: then hardened

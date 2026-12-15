@@ -169,9 +169,11 @@ REN_HELPER="$(find "$APP/Contents/Frameworks" -type d -name '*Helper (Renderer).
 [ -n "$REN_HELPER" ] || { echo "no renderer helper"; exit 1; }
 for helper in "$(dirname "$REN_HELPER")"/*.app; do
   case "$(basename "$helper")" in
-    *"(Renderer)"*) ent="$ENT_DIR/helper-renderer-entitlements.plist" ;;
-    *"(GPU)"*)      ent="$ENT_DIR/helper-gpu-entitlements.plist" ;;
-    *)              ent="$ENT_DIR/helper-plugin-entitlements.plist" ;;
+    # "(Renderer)" and Chromium 156's "(Aperitif Renderer)": the browser
+    # starts renderers from the Aperitif one, so both need allow-jit.
+    *"Renderer).app") ent="$ENT_DIR/helper-renderer-entitlements.plist" ;;
+    *"GPU).app")      ent="$ENT_DIR/helper-gpu-entitlements.plist" ;;
+    *)                ent="$ENT_DIR/helper-plugin-entitlements.plist" ;;
   esac
   # Chromium 156 has no plugin-helper entitlements: the other helpers are
   # signed with the hardened runtime and no entitlements, as Chromium's own
@@ -192,8 +194,10 @@ while IFS= read -r -d '' f; do
   grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' <<< "$info" ||
     { echo "$f is not signed with the hardened runtime"; exit 1; }
 done < <(resource_helpers)
-codesign -d --entitlements - "$REN_HELPER" 2>&1 | grep -q allow-jit ||
-  { echo "the renderer helper lost allow-jit"; exit 1; }
+for h in "$(dirname "$REN_HELPER")"/*Renderer\).app; do
+  codesign -d --entitlements - "$h" 2>&1 | grep -q allow-jit ||
+    { echo "$h has no allow-jit"; exit 1; }
+done
 
 # ---- Launch check: the signed app renders a page ----
 # launch_check APP LOG [extra switches...]: prints the page, or nothing.
@@ -224,7 +228,7 @@ if ! launch_check "$APP" "$WORK/launch.log" | grep -q 'molt-launch-ok'; then
   echo "--- the helpers and their entitlements:"
   for h in "$(dirname "$REN_HELPER")"/*; do
     echo "== $h"
-    codesign -d --entitlements - "$h" 2>&1 | grep -vE '^(Executable|Identifier)=' | head -20
+    codesign -d --entitlements - "$h" 2>&1 | grep -vE '^(Executable|Identifier)=' | head -20 || true
   done
   echo "--- the app's entitlements:"
   codesign -d --entitlements - "$APP" 2>&1 | head -20
