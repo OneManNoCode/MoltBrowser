@@ -231,10 +231,34 @@ for cand in \
     SRC_PT="$cand"; break
   fi
 done
+# Snowflake: Tor Browser 16 dropped snowflake-client; lyrebird runs the
+# snowflake transport itself, and its pt_config.json says so
+# ("ClientTransportPlugin ...,snowflake,... exec ${pt_path}lyrebird").
+# MoltNet runs the file named snowflake-client for snowflake bridges, so
+# that file is then a copy of lyrebird; the bridge lines carry snowflake's
+# settings either way.
+lyrebird_runs_snowflake() {
+  python3 -I -c '
+import json, re, sys
+pts = json.load(open(sys.argv[1])).get("pluggableTransports", {})
+for line in pts.values():
+    m = re.match(r"ClientTransportPlugin\s+(\S+)\s+exec\s+\S*lyrebird(\s|$)", str(line))
+    if m and "snowflake" in m.group(1).split(","):
+        sys.exit(0)
+sys.exit(1)
+' "$1/pt_config.json" 2>/dev/null
+}
+SNOWFLAKE_SRC=""
+if [[ -n "$SRC_PT" && -x "$SRC_PT/snowflake-client" ]]; then
+  SNOWFLAKE_SRC="$SRC_PT/snowflake-client"
+elif [[ -n "$SRC_PT" && -x "$SRC_PT/lyrebird" && -f "$SRC_PT/pt_config.json" ]] &&
+     lyrebird_runs_snowflake "$SRC_PT"; then
+  SNOWFLAKE_SRC="$SRC_PT/lyrebird"
+  echo "[bundle-tor] This Tor's lyrebird runs snowflake: installed as snowflake-client too."
+fi
 PT_MISSING=""
-for _pt in lyrebird snowflake-client; do
-  [[ -n "$SRC_PT" && -x "$SRC_PT/$_pt" ]] || PT_MISSING="$PT_MISSING $_pt"
-done
+[[ -n "$SRC_PT" && -x "$SRC_PT/lyrebird" ]] || PT_MISSING="$PT_MISSING lyrebird"
+[[ -n "$SNOWFLAKE_SRC" ]] || PT_MISSING="$PT_MISSING snowflake-client"
 [[ -n "$SRC_PT" && -f "$SRC_PT/pt_config.json" ]] || PT_MISSING="$PT_MISSING pt_config.json"
 if [[ -n "$PT_MISSING" ]]; then
   if [[ "$ALLOW_UNPINNED" == "1" ]]; then
@@ -244,6 +268,7 @@ if [[ -n "$PT_MISSING" ]]; then
     echo "[bundle-tor] FATAL: missing pluggable transports:$PT_MISSING"
     echo "[bundle-tor]        Bundle layout changed? Extracted tree:"
     ls -lR "$EXTRACT_DIR" | head -80
+    [[ -n "$SRC_PT" && -f "$SRC_PT/pt_config.json" ]] && cat "$SRC_PT/pt_config.json"
     exit 1
   fi
 fi
@@ -272,9 +297,8 @@ done
 [[ -f "$SRC_GEOIP6" ]] && install -m 644 "$SRC_GEOIP6" "$TOR_DEST/geoip6"
 if [[ -n "$SRC_PT" ]]; then
   mkdir -p "$TOR_DEST/pluggable_transports"
-  for _pt in lyrebird snowflake-client; do
-    [[ -x "$SRC_PT/$_pt" ]] && install -m 755 "$SRC_PT/$_pt" "$TOR_DEST/pluggable_transports/$_pt"
-  done
+  [[ -x "$SRC_PT/lyrebird" ]] && install -m 755 "$SRC_PT/lyrebird" "$TOR_DEST/pluggable_transports/lyrebird"
+  [[ -n "$SNOWFLAKE_SRC" ]] && install -m 755 "$SNOWFLAKE_SRC" "$TOR_DEST/pluggable_transports/snowflake-client"
   [[ -f "$SRC_PT/pt_config.json" ]] && install -m 644 "$SRC_PT/pt_config.json" "$TOR_DEST/pluggable_transports/pt_config.json"
 fi
 
