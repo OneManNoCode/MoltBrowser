@@ -128,14 +128,23 @@ autoninja -C chromium/src/out/MoltBrowser chrome
   release: `tools/chromium/rebase.py` + `docs/REBASING.md` (target: Extended
   Stable; ship each Chrome security release within 7 days).
 
-### Releases are signed offline
+### Releases are signed in CI from a GitHub secret
+- Every push to `main` is released automatically for macOS
+  (`.github/workflows/mac-release.yml` → `mac-release-pipeline.yml`; design:
+  `docs/design/AUTO_RELEASE.md`): built on GitHub's Mac runners, Developer ID
+  signed, launch-checked, notarized, then published as the latest release
+  `v<kMoltBrowserVersion>.<run number>` (e.g. `v0.3.0.1`).
 - The updater installs only installers matching `molt-release-manifest.json`
   signed by a key in `src/chrome/browser/molt_ai/update/update_signing_keys.cc`.
-  Releases are created as drafts; the owner signs offline with
-  `tools/release_signing/molt_release_sign.py` and publishes via
-  `scripts/publish-release-signature.sh`. Never publish without the manifest
-  + `.sig`. Runbook: `docs/SIGNED_UPDATES.md`. The private key never touches
-  CI, a cloud machine or this repo.
+  The publish job signs the manifest with the Ed25519 private key held only as
+  the encrypted Actions secret `UPDATE_SIGNING_KEY`
+  (`tools/ci/molt_mac_publish.sh`, `molt_release_sign.py sign --key
+  env:UPDATE_SIGNING_KEY`) and verifies it before publishing. Never publish
+  without the manifest + `.sig`. The key is never printed, committed or copied
+  to any other machine; rotate with `molt_release_sign.py add-key` (keep both
+  keys for one release). Runbook: `docs/SIGNED_UPDATES.md`.
+- Emergency stop: mark the release a pre-release (or delete it); the updater
+  only looks at the latest full release.
 
 ### Checks that need no Chromium checkout
 - WebUI checks above; `molt_ai_unittests` targets can often be compiled
