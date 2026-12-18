@@ -253,7 +253,7 @@ jobs:
     # Only when the stage that completed the build had no time left to
     # package it itself (each Mac job has to wait for a free runner).
     if: >-
-      always() && !cancelled() &&
+      always() && !cancelled() && needs.helpers.result == 'success' &&
       ((contains(needs.*.outputs.status, 'complete') &&
         !contains(needs.*.outputs.packaged, 'true')) ||
        inputs.package_from_run != '')
