@@ -47,14 +47,16 @@ source "$SCRIPT_DIR/lib-bundle-verify.sh"
 # v1.7.5 resolves to this commit (git ls-remote of the tag, 2026-10-14).
 EXPECTED_COMMIT_WHISPER_V1_7_5="51c6961c7b64b406833f4b6a4a20e67142f69225"
 
-# Pinned SHA256 of ggml-tiny.en.bin from the official HuggingFace repo.
-# PLACEHOLDER: huggingface.co was unreachable when the pins were set, so
-# this is empty and bundling FAILS CLOSED until it is filled in. To fill:
-# download MODEL_URL (below) on a trusted machine, check its SHA-1 equals
-# c78c86eb1a8faa21b369bcd33207cc90d64ae9df (the value whisper.cpp
-# publishes in models/README.md) and that its SHA-256 matches the LFS
-# "SHA256" shown on the file's huggingface.co page, then paste the SHA-256.
-EXPECTED_SHA256_WHISPER_TINY_EN=""
+# Pinned SHA256 of ggml-tiny.en.bin from the official HuggingFace repo
+# (MODEL_URL below). Set 2026-12-18 from a download on a GitHub Actions
+# runner that matched whisper.cpp's published SHA-1 (models/README.md at
+# the pinned commit); both are checked on every run.
+EXPECTED_SHA256_WHISPER_TINY_EN="921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f"
+# whisper.cpp's own SHA-1 for ggml-tiny.en.bin (models/README.md at the
+# pinned commit). Checked as well as the SHA-256 pin; while that pin is
+# empty, the script prints the SHA-256 of a download that matches this,
+# so it can be pinned, and still stops.
+EXPECTED_SHA1_WHISPER_TINY_EN="c78c86eb1a8faa21b369bcd33207cc90d64ae9df"
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -153,8 +155,16 @@ BUILD_DIR="$SRC_DIR/build"
 BIN="$BUILD_DIR/bin/whisper-cli"
 if [[ ! -x "$BIN" ]]; then
   echo "[bundle-whisper] Building whisper.cpp (this takes ~2 min)"
+  mac_flags=()
+  # The oldest macOS the speech helpers and Chromium run on (without it the
+  # binary asks for the build machine's macOS), and every Apple silicon
+  # CPU: GGML_NATIVE tunes for the build machine's chip, whose features
+  # (int8 matrix multiply on M2 and later) an M1 lacks.
+  [[ "$(uname)" == "Darwin" ]] &&
+    mac_flags=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+               -DGGML_NATIVE=OFF)
   cmake -B "$BUILD_DIR" -S "$SRC_DIR" -DBUILD_SHARED_LIBS=OFF \
-        -DGGML_METAL=1 -DCMAKE_BUILD_TYPE=Release >/dev/null
+        -DGGML_METAL=1 -DCMAKE_BUILD_TYPE=Release ${mac_flags[@]+"${mac_flags[@]}"} >/dev/null
   cmake --build "$BUILD_DIR" --target whisper-cli -j 8 >/dev/null
 fi
 if [[ ! -x "$BIN" ]]; then
@@ -166,9 +176,30 @@ fi
 # for "press mic, speak a sentence" UX. Cached, verified, idempotent.
 MODEL_CACHE="$CACHE_DIR/ggml-tiny.en.bin"
 MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin"
+sha1_of() {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 1 "$1" | awk '{print $1}'
+  else sha1sum "$1" | awk '{print $1}'; fi
+}
+if [[ -z "$EXPECTED_SHA256_WHISPER_TINY_EN" ]]; then
+  # Help pin it: fetch, check whisper.cpp's SHA-1, print the SHA-256.
+  tmp_model="$CACHE_DIR/ggml-tiny.en.bin.unpinned"
+  if curl -fL --retry 2 -o "$tmp_model" "$MODEL_URL" &&
+     [[ "$(sha1_of "$tmp_model")" == "$EXPECTED_SHA1_WHISPER_TINY_EN" ]]; then
+    echo "[bundle-whisper] the download matches whisper.cpp's SHA-1; its SHA-256 to pin:"
+    echo "[bundle-whisper]   $(sha256_of "$tmp_model")"
+  else
+    echo "[bundle-whisper] the download does NOT match whisper.cpp's SHA-1"
+  fi
+  rm -f "$tmp_model"
+fi
 if ! verify_or_redownload "$MODEL_CACHE" \
         "$EXPECTED_SHA256_WHISPER_TINY_EN" "$MODEL_URL"; then
   echo "[bundle-whisper] FATAL: model verification failed"
+  exit 1
+fi
+
+if [[ "$(sha1_of "$MODEL_CACHE")" != "$EXPECTED_SHA1_WHISPER_TINY_EN" ]]; then
+  echo "[bundle-whisper] FATAL: the model does not match whisper.cpp's SHA-1"
   exit 1
 fi
 

@@ -67,14 +67,17 @@ a ThinLTO link of the browser framework in 7 GB is not practical.
 | Branch dry run (no publish): change `.github/mac-release-test.json` | `.github/workflows/mac-release-test.yml` |
 | Version, resume point, stages, package, publish | `.github/workflows/mac-release-pipeline.yml` |
 | One 6-hour build stage | `.github/workflows/mac-release-stage.yml`, `tools/ci/molt_mac_release.sh` |
+| Speech helper, voice, whisper (built from pinned sources, cached) | `helpers` job in `mac-release-pipeline.yml` |
 | Helpers, signing, launch check, DMG, notarization | `tools/ci/molt_mac_package.sh` |
 | Tor's digest from its signed list (pinned Tor Browser key) | `tools/ci/molt_tor_signed_sha256.sh` |
 | Manifest, update signature, GitHub release | `tools/ci/molt_mac_publish.sh` |
 | Retry when GitHub has no free Mac runner (up to 12 times) | `tools/ci/molt_mac_redispatch.sh` |
 
-Not in automatic releases yet: the speech helper, voice mode's voice and
-whisper (their pinned sources are not all reachable), and OCR when the
-runner's Homebrew tesseract needs a newer macOS than 13. The tests: the
+Voice mode's speech helper and voice and the chat's dictation (whisper)
+are built from their pinned sources by the pipeline's `helpers` job and
+cached until their scripts or sources change; a release without them is
+refused. Not in automatic releases yet: OCR when the runner's Homebrew
+tesseract needs a newer macOS than 13. The tests: the
 Linux test build still runs on request (`.github/molt-test-build.json`);
 each Mac release checks that the signed app starts and renders a page.
 

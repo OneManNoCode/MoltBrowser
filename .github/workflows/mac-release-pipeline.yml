@@ -6,6 +6,8 @@
 #   config   the version (0.3.0.<run number>) and the run to resume from:
 #            the newest release run that saved an out dir, so a change
 #            rebuilds only what it touches
+#   helpers  voice mode's speech helper and voice and whisper, built from
+#            their pinned sources (cached until those change)
 #   stage-N  the build, in 6-hour stages (mac-release-stage.yml)
 #   package  helpers, Developer ID signing, a launch check, the DMG and
 #            notarization (tools/ci/molt_mac_package.sh)
@@ -87,8 +89,66 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Version $VERSION; resume from run '${RESUME:-none}'"
 
+  # Voice mode's ears (molt-speech) and voice (molt-voice) and the chat's
+  # dictation (whisper), as scripts/build.sh bundles them on a Mac. Built
+  # once per change to their scripts or sources, then restored from the
+  # cache; the release is refused without them.
+  helpers:
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: The built helpers, if nothing changed
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .molt-helpers-out
+          key: mac-helpers-v1-${{ hashFiles('scripts/bundle-speech.sh', 'scripts/bundle-whisper.sh', 'scripts/lib-bundle-verify.sh', 'scripts/macho_bundle_deps.py', 'src/chrome/browser/molt_ai/voice/speech_helper/**', 'src/chrome/browser/molt_ai/voice/voice_helper/**') }}
+      - name: Tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        # GNU gzip: bundle-speech.sh's git fallback needs it for GitHub's
+        # archive bytes (mac-release-preflight.yml).
+        run: |
+          brew install ninja cmake gzip
+          cmake --version | head -1
+      - name: The pinned downloads
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .molt-speech-cache/downloads
+          key: mac-speech-downloads-${{ hashFiles('scripts/bundle-speech.sh') }}
+      - name: Whisper, the speech helper and the voice (release mode)
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          MOLT_RELEASE_BUILD: '1'
+        run: |
+          app="$RUNNER_TEMP/MoltBrowser.app"
+          res="$app/Contents/Resources"
+          mkdir -p "$res"
+          /bin/bash scripts/bundle-whisper.sh --app "$app"
+          /bin/bash scripts/bundle-speech.sh --app "$app" --parts speech,voice --jobs 3
+          /bin/bash scripts/bundle-speech.sh --verify "$res" --parts speech,voice
+          file "$res/speech/molt-speech" "$res/voice/molt-voice" "$res/whisper/whisper-cli"
+          mkdir -p .molt-helpers-out
+          tar -cf .molt-helpers-out/mac-helpers.tar -C "$res" speech voice whisper
+      - name: The speech helper's log on failure
+        if: failure()
+        run: |
+          find .molt-speech-cache/build -name '*.log' -newer scripts/bundle-speech.sh -print0 2>/dev/null |
+            while IFS= read -r -d '' f; do echo "== $f"; tail -60 "$f"; done
+      - name: Upload the helpers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: mac-helpers
+          path: .molt-helpers-out/mac-helpers.tar
+          compression-level: 0
+          retention-days: 7
+
   stage-1:
-    needs: config
+    needs: [config, helpers]
     if: inputs.package_from_run == ''
     uses: ./.github/workflows/mac-release-stage.yml
     secrets: inherit
@@ -189,11 +249,11 @@ jobs:
       build: ${{ needs.config.outputs.build }}
 
   package:
-    needs: [config, stage-1, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8, stage-9, stage-10]
+    needs: [config, helpers, stage-1, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8, stage-9, stage-10]
     # Only when the stage that completed the build had no time left to
     # package it itself (each Mac job has to wait for a free runner).
     if: >-
-      always() && !cancelled() &&
+      always() && !cancelled() && needs.helpers.result == 'success' &&
       ((contains(needs.*.outputs.status, 'complete') &&
         !contains(needs.*.outputs.packaged, 'true')) ||
        inputs.package_from_run != '')
@@ -213,6 +273,8 @@ jobs:
           gh run download "${FROM_RUN:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY" \
             --name mac-app --dir "$RUNNER_TEMP/app"
           ls -l "$RUNNER_TEMP/app"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name mac-helpers --dir "$RUNNER_TEMP/helpers"
       - name: Helpers, signing, launch check, DMG, notarization
         env:
           MOLT_TEAM_ID: 83DA5U8N7Z
@@ -223,6 +285,7 @@ jobs:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           VERSION: ${{ needs.config.outputs.version }}
           BUILD: ${{ needs.config.outputs.build }}
+          MOLT_HELPERS_TAR: ${{ runner.temp }}/helpers/mac-helpers.tar
         run: |
           tools/ci/molt_mac_package.sh "$RUNNER_TEMP/app/molt-app.tar" \
             "$VERSION" "$BUILD" "$RUNNER_TEMP/dist"
