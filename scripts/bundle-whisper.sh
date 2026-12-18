@@ -159,10 +159,13 @@ BIN="$BUILD_DIR/bin/whisper-cli"
 if [[ ! -x "$BIN" ]]; then
   echo "[bundle-whisper] Building whisper.cpp (this takes ~2 min)"
   mac_flags=()
-  # The oldest macOS the speech helpers and Chromium run on; without it the
-  # binary asks for the build machine's macOS.
+  # The oldest macOS the speech helpers and Chromium run on (without it the
+  # binary asks for the build machine's macOS), and every Apple silicon
+  # CPU: GGML_NATIVE tunes for the build machine's chip, whose features
+  # (int8 matrix multiply on M2 and later) an M1 lacks.
   [[ "$(uname)" == "Darwin" ]] &&
-    mac_flags=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)
+    mac_flags=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+               -DGGML_NATIVE=OFF)
   cmake -B "$BUILD_DIR" -S "$SRC_DIR" -DBUILD_SHARED_LIBS=OFF \
         -DGGML_METAL=1 -DCMAKE_BUILD_TYPE=Release ${mac_flags[@]+"${mac_flags[@]}"} >/dev/null
   cmake --build "$BUILD_DIR" --target whisper-cli -j 8 >/dev/null
