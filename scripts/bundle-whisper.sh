@@ -47,14 +47,11 @@ source "$SCRIPT_DIR/lib-bundle-verify.sh"
 # v1.7.5 resolves to this commit (git ls-remote of the tag, 2026-10-14).
 EXPECTED_COMMIT_WHISPER_V1_7_5="51c6961c7b64b406833f4b6a4a20e67142f69225"
 
-# Pinned SHA256 of ggml-tiny.en.bin from the official HuggingFace repo.
-# PLACEHOLDER: huggingface.co was unreachable when the pins were set, so
-# this is empty and bundling FAILS CLOSED until it is filled in. To fill:
-# download MODEL_URL (below) on a trusted machine, check its SHA-1 equals
-# c78c86eb1a8faa21b369bcd33207cc90d64ae9df (the value whisper.cpp
-# publishes in models/README.md) and that its SHA-256 matches the LFS
-# "SHA256" shown on the file's huggingface.co page, then paste the SHA-256.
-EXPECTED_SHA256_WHISPER_TINY_EN=""
+# Pinned SHA256 of ggml-tiny.en.bin from the official HuggingFace repo
+# (MODEL_URL below). Set 2026-12-18 from a download on a GitHub Actions
+# runner that matched whisper.cpp's published SHA-1 (models/README.md at
+# the pinned commit); both are checked on every run.
+EXPECTED_SHA256_WHISPER_TINY_EN="921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f"
 # whisper.cpp's own SHA-1 for ggml-tiny.en.bin (models/README.md at the
 # pinned commit). Checked as well as the SHA-256 pin; while that pin is
 # empty, the script prints the SHA-256 of a download that matches this,
