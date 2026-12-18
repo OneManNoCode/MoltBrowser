@@ -12,8 +12,10 @@
 #   * Tesseract is Homebrew's on the runner, kept only if it runs on
 #     macOS 13 (the oldest macOS Chromium 156 supports); otherwise OCR is
 #     left out of this release rather than break on older Macs.
-#   * The speech helper, voice mode's voice and whisper are not bundled yet
-#     (their pinned sources are not all reachable; the design doc lists it).
+#   * The speech helper, voice mode's voice and whisper come prebuilt from
+#     the pipeline's helpers job (MOLT_HELPERS_TAR), which builds them from
+#     their pinned sources with scripts/bundle-speech.sh and
+#     bundle-whisper.sh; a release without them is refused.
 #   * Signing uses a throwaway keychain with the Developer ID certificate
 #     from the MAC_SIGNING_P12 secret; notarization uses the App Store
 #     Connect API key (APPLE_API_KEY_*), never an Apple ID password.
@@ -23,7 +25,8 @@
 #   VERSION  e.g. 0.3.0.17   BUILD  e.g. 17
 # Environment: MAC_SIGNING_P12 (base64), MAC_SIGNING_P12_PASSWORD,
 #   APPLE_API_KEY_ID, APPLE_API_ISSUER_ID, APPLE_API_KEY_P8 (the .p8 text),
-#   MOLT_TEAM_ID.
+#   MOLT_TEAM_ID, MOLT_HELPERS_TAR (the helpers job's mac-helpers.tar:
+#   Resources/{speech,voice,whisper}).
 # Writes OUT_DIR/MoltBrowser-macOS-arm64.dmg, signed, notarized, stapled.
 
 set -euo pipefail
@@ -107,6 +110,23 @@ fi
 say "MoltNet's fonts"
 "$ROOT/scripts/bundle-fonts.sh" --app "$APP"
 "$ROOT/scripts/bundle-fonts.sh" --verify "$APP/Contents/Resources"
+
+say "Speech helper, voice and whisper (the helpers job's)"
+HELPERS_TAR="${MOLT_HELPERS_TAR:?MOLT_HELPERS_TAR is the helpers job mac-helpers.tar}"
+RES="$APP/Contents/Resources"
+rm -rf "${RES:?}/speech" "${RES:?}/voice" "${RES:?}/whisper"
+tar -xf "$HELPERS_TAR" -C "$RES" speech voice whisper
+"$ROOT/scripts/bundle-speech.sh" --verify "$RES" --parts speech,voice
+for f in whisper/whisper-cli whisper/ggml-tiny.en.bin; do
+  [ -s "$RES/$f" ] || { echo "no $f in the helpers"; exit 1; }
+done
+for d in speech voice whisper; do
+  need="$(newest_minos_major "$RES/$d")"
+  if [ "$need" -gt "$MIN_MACOS_MAJOR" ]; then
+    echo "Resources/$d needs macOS $need (the oldest supported is $MIN_MACOS_MAJOR)"
+    exit 1
+  fi
+done
 
 say "Metal shader library"
 if ! xcrun -f metal >/dev/null 2>&1; then

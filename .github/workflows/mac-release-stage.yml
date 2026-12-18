@@ -159,7 +159,10 @@ jobs:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.build }}
+          MOLT_HELPERS_TAR: ${{ runner.temp }}/helpers/mac-helpers.tar
         run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name mac-helpers --dir "$RUNNER_TEMP/helpers"
           tools/ci/molt_mac_package.sh "$RUNNER_TEMP/molt-app.tar" \
             "$VERSION" "$BUILD" "$RUNNER_TEMP/dist"
       - name: Upload the DMG
