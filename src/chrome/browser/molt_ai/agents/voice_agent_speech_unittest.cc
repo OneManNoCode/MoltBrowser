@@ -227,6 +227,24 @@ TEST(VoiceAgentSpeechTest, TheAgentsQuestionsInEveryLanguage) {
   }
 }
 
+TEST(VoiceAgentSpeechTest, ProfileFill) {
+  EXPECT_EQ(ProfileFillQuestion(3, "https://shop.example"),
+            "fill 3 fields on shop.example with your saved details");
+  EXPECT_EQ(ProfileFillQuestion(1, "https://shop.example"),
+            "fill 1 field on shop.example with your saved details");
+  ExpectSpeakable(NoProfileSpeech(false));
+  ExpectSpeakable(NoProfileSpeech(true));
+  EXPECT_NE(NoProfileSpeech(false), NoProfileSpeech(true));
+
+  constexpr voice::Language kEs = voice::Language::kSpanish;
+  EXPECT_EQ(voice::Relocalized(
+                kEs, ProfileFillQuestion(3, "https://shop.example")),
+            "rellenar 3 campos en shop.example con tus datos guardados");
+  EXPECT_EQ(voice::Relocalized(kEs, NoProfileSpeech(false)),
+            "Aún no tienes datos guardados. Añádelos en el chat de IA con "
+            "barra profile y vuelve a pedírmelo.");
+}
+
 }  // namespace
 }  // namespace voice_agent
 }  // namespace molt_ai

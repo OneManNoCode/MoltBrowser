@@ -247,7 +247,9 @@ void WebAgent::Start(const std::string& goal,
 
   // The planner: a plan is written after the first observation, before the
   // first action. Without it the run is what it always was.
-  planner_on_ = agent_features::AgentPlannerEnabled() && !replay_pick_;
+  planner_on_ = agent_features::AgentPlannerEnabled() && !replay_pick_ &&
+                user_data_.empty();
+  fill_allowed_ = false;
   plan_ = agent_plan::PlanTracker();
   plan_needed_ = planner_on_;
   earlier_plan_.clear();
@@ -867,6 +869,31 @@ void WebAgent::TypeNow() {
 }
 
 void WebAgent::DoFillForm() {
+  // A fill from the user's saved details always asks first, naming how
+  // many fields and where (the values are the user's own; they are not
+  // said aloud).
+  if (!user_data_.empty() && !fill_allowed_) {
+    int fields = 0;
+    for (const agent_actions::FormFieldValue& f : pending_action_.fields) {
+      const ObservedElement* element = observation_.Find(f.ref);
+      if (element && element->typeable) {
+        ++fields;
+      }
+    }
+    if (fields == 0) {
+      OnActionDone(false, "Filled 0 fields");
+      return;
+    }
+    RequestConfirmation(
+        "FILL_FORM",
+        "Fill " + base::NumberToString(fields) + " field(s) on " +
+            CurrentOriginText() + " with your saved details",
+        base::BindOnce(&WebAgent::DoFillFormAllowed,
+                       weak_factory_.GetWeakPtr()),
+        voice_agent::ProfileFillQuestion(fields, CurrentOriginText()));
+    return;
+  }
+  fill_allowed_ = false;
   if (observation_.from_page_map) {
     DoPageMapFillForm();
     return;
@@ -893,6 +920,11 @@ void WebAgent::DoFillForm() {
                      base::BindOnce(&WebAgent::OnFillFormProbed,
                                     weak_factory_.GetWeakPtr(),
                                     std::move(fields))));
+}
+
+void WebAgent::DoFillFormAllowed() {
+  fill_allowed_ = true;
+  DoFillForm();
 }
 
 void WebAgent::OnFillFormProbed(FieldList fields,
@@ -1661,8 +1693,16 @@ agent_prompt::PromptInput WebAgent::BuildPromptInput() const {
   input.steps_remaining = kMaxIterations - iteration_;
   input.retry_note = retry_note_;
   input.with_screenshot = screenshot_.has_value();
-  input.with_tools = !observation_.tools.empty();
-  input.with_select = observation_.HasSelectable();
+  // The rules describe CALL_TOOL and SELECT only when the run may take
+  // them (SetUserData() narrows the actions).
+  const agent_actions::ActionSet actions = ActionsForNextStep();
+  input.with_tools =
+      !observation_.tools.empty() &&
+      agent_actions::HasAction(actions, agent_actions::ActionType::kCallTool);
+  input.with_select =
+      observation_.HasSelectable() &&
+      agent_actions::HasAction(actions, agent_actions::ActionType::kSelect);
+  input.user_data = user_data_;
   if (plan_.has_plan()) {
     // Model output: agent_prompt fences it, apart from the GOAL.
     input.plan = agent_plan::DescribePlan(plan_.plan());
@@ -2284,8 +2324,9 @@ void WebAgent::ReportPlan(PlanEvent event, const std::string& note) {
 }
 
 agent_actions::ActionSet WebAgent::ActionsForNextStep() const {
-  return plan_.has_plan() ? agent_actions::kPlannedAgentActions
-                          : agent_actions::kAgentActions;
+  return (plan_.has_plan() ? agent_actions::kPlannedAgentActions
+                           : agent_actions::kAgentActions) &
+         allowed_actions_;
 }
 
 std::optional<agent_actions::PlanSteps> WebAgent::PlanStepsForNextStep()

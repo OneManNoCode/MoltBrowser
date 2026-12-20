@@ -110,6 +110,16 @@ std::string ClickQuestion(std::string_view label,
 std::string FieldQuestion(bool fill,
                           std::string_view field,
                           std::string_view origin);
+// A form fill from the saved profile (voice_form_fill.h): |fields| text
+// fields on |origin|. Every such fill asks, sensitive field or not.
+//   ProfileFillQuestion(3, "https://shop.example")
+//       -> "fill 3 fields on shop.example with your saved details"
+std::string ProfileFillQuestion(int fields, std::string_view origin);
+
+// Why a form can't be filled from the saved profile: there is none yet, or
+// it couldn't be read (the system keyring is locked).
+std::string NoProfileSpeech(bool unreadable);
+
 // A site's tool the page offers, called (its name is page text): of the
 // page, or of another site's frame on |origin|.
 std::string ToolQuestion(std::string_view name,

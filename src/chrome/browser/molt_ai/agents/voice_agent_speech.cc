@@ -3,6 +3,7 @@
 
 #include "chrome/browser/molt_ai/agents/voice_agent_speech.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -384,6 +385,29 @@ std::string FieldQuestion(bool fill,
                 : Said(kEn, "type into a form field on {0}", {where});
   }
   return said.empty() ? said : Spoken(said);
+}
+
+std::string ProfileFillQuestion(int fields, std::string_view origin) {
+  const std::string where = WithoutScheme(origin);
+  if (fields == 1) {
+    return Spoken(
+        Said(kEn, "fill 1 field on {0} with your saved details", {where}));
+  }
+  return Spoken(Said(kEn, "fill {0} fields on {1} with your saved details",
+                     {std::to_string(std::max(fields, 0)), where}));
+}
+
+std::string NoProfileSpeech(bool unreadable) {
+  return Spoken(
+      unreadable
+          ? Said(kEn,
+                 "I couldn't read your saved details: your system keyring "
+                 "may be locked. Unlock it and try again.",
+                 {})
+          : Said(kEn,
+                 "You have no saved details yet. Add them in the AI chat "
+                 "with slash profile, then ask me again.",
+                 {}));
 }
 
 std::string ToolQuestion(std::string_view name,

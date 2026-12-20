@@ -165,6 +165,14 @@ source_set("molt_ai_agents") {
     "//chrome/browser/molt_ai/web_ai:logic",
   ]
 
+  # "Fill this form with my details" by voice: the request, and the saved
+  # profile it fills from (read as the chat's /fill ai reads it).
+  deps += [
+    "//chrome/browser/molt_ai/agents:voice_form_fill",
+    "//chrome/browser/molt_ai/common",
+    "//chrome/browser/molt_ai/profile",
+  ]
+
   # web_agent.h exposes agent_safety types (navigation allowlist, element
   # probe, prompt fencing), the action format (agents/agent_actions.h), the
   # planner (agents/agent_plan.h), the prompt (agents/agent_prompt.h) and

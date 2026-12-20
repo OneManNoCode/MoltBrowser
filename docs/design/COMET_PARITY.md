@@ -1,0 +1,126 @@
+# MoltBrowser and Perplexity Comet: feature comparison and build order
+
+Checked December 2026. This compares what Perplexity's Comet browser offers
+with what MoltBrowser has in code today. Comet's list comes from its own
+product page and from reviews (sources at the end). Those disagree on some
+details, such as which plan includes what, so treat the Comet column as
+approximate.
+
+**Scope of "parity":** MoltBrowser matches what a feature lets a person do.
+It never copies code, text, design or names from Comet, which is closed
+source. Open-source projects are used only under licences compatible with
+MoltBrowser's GPLv3:
+
+- **MIT and Apache-2.0** (browser-use, Stagehand, sherpa-onnx): code may be
+  reused, with credit.
+- **AGPL-3.0** (BrowserOS): ideas only.
+
+**MoltBrowser's angle:** everything works by voice and runs on the device by
+default. A cloud model is something the user brings with their own key. Comet
+is the reverse: cloud first, with voice as one way to type.
+
+Legend:
+- **Have**: built and shipped.
+- **Partial**: some of it is built; the "Missing" column says what isn't.
+- **Missing**: not built.
+- **Voice**: whether it works hands-free in voice mode today.
+
+## Comparison
+
+| # | Comet feature | MoltBrowser | Voice | Where / what is missing |
+|---|---|---|---|---|
+| 1 | Assistant panel beside the page | Have | Yes ("open AI chat", "ask AI ...") | `molt_ai/side_panel/`, `ui/webui/molt_ai/molt_ai_chat_*` |
+| 2 | Summarize the page | Have | Yes ("summarize this page") | Chat `/summarize`, `/tldr`; voice `kAskPage` |
+| 3 | Ask about the page | Have | Yes | Questions about pictures are not built (TOUCHLESS_BROWSING.md §5.4) |
+| 4 | Ask across open tabs, compare tabs | Partial | No | Chat `/ask-tabs` sends every tab's text. Missing: structured comparison, and a voice path |
+| 5 | Agent clicks, types, fills forms on logged-in sites | Have | Yes | `WebAgent` (`agents/web_agent.h`); voice planner fallback with spoken "yes" before risky steps |
+| 6 | Multi-step, multi-site tasks | Have (basic) | Yes | `agents/agent_plan.h`. Missing: several tabs at once |
+| 7 | Background and parallel agent tasks | Partial | No | Only recorded workflows run in the background (`automation_background_browser`, `AgentInboxRegistry`). Missing: free-form and voice tasks in the background, more than one at a time |
+| 8 | Scheduled and recurring tasks | Have | No | `AutomationScheduler`, chat `/watch`. Routines taught by voice can't be scheduled yet |
+| 9 | Email (read, summarize, draft, send) | Missing | No | Only through the agent acting on the webmail page |
+| 10 | Calendar (schedule, create events, find time) | Missing | No | |
+| 11 | Other connectors (Drive, Slack, MCP) | Partial | No | Sites' own WebMCP tools (`agents/agent_tools.h`). Missing: account connectors and an MCP client |
+| 12 | Shopping: compare prices, deals, price tracking | Partial | No | Watcher workflows, `/watch`, `/receipt`. Missing: comparison across sites |
+| 13 | Memory and personalization | Partial | Partial | `MemoryService` (history with embeddings), voice learning. Missing: saved preferences given to the model |
+| 14 | AI answers with citations as search | Partial | No | Omnibox `@ai` (local model). Missing: web retrieval and citations |
+| 15 | Find past pages by meaning | Have | Partial | Omnibox `@memory`, chat `/history`. Voice matches titles only |
+| 16 | AI tab management | Partial | Partial | Chat `/triage`. Voice opens, closes and switches tabs. Missing: grouping |
+| 17 | Fill forms from saved details | **Have (Dec 2026)** | **Yes (Dec 2026)** | Chat `/fill ai`. Voice: "fill this form with my details" (below) |
+| 18 | Video summaries and transcripts | Partial | Partial | Chat `/chapters` needs the transcript panel open; voice controls the player fully |
+| 19 | Translate pages | Have | No | On-device `PageTranslationJob`, chat `/translate` |
+| 20 | Writing help in text fields | Partial | Partial | Web AI Writer/Rewriter APIs, voice dictation. Missing: "rewrite this" for the user |
+| 21 | Ad and tracker blocking | Have | n/a | MoltShield (`molt_ai/shield/`) |
+| 22 | Import from other browsers | Have | n/a | `molt_ai/import/` |
+| 23 | Mobile apps | Missing | n/a | Stubs only (`molt_ai/android`, `molt_ai/ios`) |
+| 24 | Voice requests and conversation | Have | Yes | Full on-device voice mode. Missing: follow-up questions about an answer |
+| 25 | Unsubscribe from mailing lists | Missing | No | |
+| 26 | Saved prompts and shortcuts | Partial | Partial | Built-in slash commands; voice routines record steps. Missing: the user's own saved prompts |
+| 27 | On-device or cloud model | Have | On-device only | `runtime/` (sandboxed), `cloud/` (bring your own key) |
+
+MoltBrowser features Comet doesn't list:
+- a sandboxed on-device model;
+- routines taught by voice;
+- MoltNet (Tor) windows;
+- signed automatic updates;
+- spoken confirmation words in place of clicks.
+
+## Build order
+
+The order follows two questions: what makes voice-only browsing work end to
+end, and what reuses code that already exists.
+
+1. **Fill forms from saved details by voice.** Done in this change; see below.
+2. **Voice access to existing features.** Translate this page, summarize this
+   video, tidy my tabs, find that article I read, rewrite this field. The
+   back ends exist; only voice commands and their handling are missing.
+3. **Ask and compare across tabs by voice.** "Compare these tabs", "what do my
+   tabs say about X". This is also the base for comparing prices across
+   sites.
+4. **Background tasks from voice.** "Do this in the background" runs the
+   agent in the background window and reports back by voice and
+   notification. Also: scheduling routines taught by voice.
+5. **Email and calendar by voice, first through the web pages.** Site skills
+   for webmail and web calendars: read and summarize the inbox, draft a reply
+   (sent only after a "yes"), list today's events, add an event, unsubscribe.
+   No account connector at first.
+6. **Saved preferences** ("remember I prefer aisle seats") given to the
+   agent, kept on the device.
+7. **Search answers with citations**, built on the on-device model with a
+   bounded fetch of the top results.
+8. **Mobile**, after the desktop voice loop is stable.
+
+## Done: "fill this form with my details" by voice
+
+Before this change, voice could fill a form only with words the user said
+("type ada at example dot com"). Saying "fill this form with my details"
+("rellena el formulario con mis datos" in Spanish) now runs the on-device
+agent in a **fill-only mode**:
+
+- **What it fills from:** the saved profile (the chat's `/profile`, stored
+  encrypted on the device). The browser reads it; a page never sends it.
+- **The goal:** the browser's own words, so the run stays on the page's site.
+- **What the model may do:** fill text fields, choose options, scroll and
+  stop. It may not open pages, click, submit or call a site's tool.
+- **Every fill asks first,** by count and site: "Say yes to fill 3 fields on
+  shop.example with your saved details". The values aren't read aloud.
+- **What it never touches:** password, card and one-time-code fields, and
+  fields that already hold text.
+- **Submitting stays with the user:** "submit" asks first, as every form
+  submit does.
+- **No saved profile:** the browser says so and tells the user how to add
+  one.
+
+Code:
+- `agents/voice_form_fill.h`: recognizing the request, and formatting the
+  profile as data.
+- `WebAgent::SetUserData()`: the fill-only mode.
+- `agent_prompt.h` `PromptInput::user_data`: the fenced MY SAVED DETAILS
+  section.
+- `voice_agent_speech.h`: `ProfileFillQuestion()` and `NoProfileSpeech()`.
+
+## Sources
+
+- [Comet: a personal AI assistant (Perplexity)](https://www.perplexity.ai/comet)
+- [Comet (browser), Wikipedia](https://en.wikipedia.org/wiki/Comet_(browser))
+- [Perplexity Comet: what it does, costs and risks](https://geotoolbox.ai/blog/perplexity-comet)
+- [Comet browser features explained](https://perplexityaimagazine.com/ai-tools/comet-browser-features-explained/)

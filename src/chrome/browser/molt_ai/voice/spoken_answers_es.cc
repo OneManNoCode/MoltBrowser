@@ -1332,6 +1332,18 @@ constexpr SpokenAnswer kAnswers[] = {
     {"fill a one-time code field on {0}",
      "rellenar un campo de código de un solo uso en {0}"},
     {"fill a form field on {0}", "rellenar un campo de formulario en {0}"},
+    {"fill 1 field on {0} with your saved details",
+     "rellenar 1 campo en {0} con tus datos guardados"},
+    {"fill {0} fields on {1} with your saved details",
+     "rellenar {0} campos en {1} con tus datos guardados"},
+    {"I couldn't read your saved details: your system keyring may be "
+     "locked. Unlock it and try again.",
+     "No he podido leer tus datos guardados: puede que el llavero del "
+     "sistema esté bloqueado. Desbloquéalo y vuelve a intentarlo."},
+    {"You have no saved details yet. Add them in the AI chat with slash "
+     "profile, then ask me again.",
+     "Aún no tienes datos guardados. Añádelos en el chat de IA con barra "
+     "profile y vuelve a pedírmelo."},
     {"use the page's {0} tool", "usar la herramienta {0} de la página"},
     {"use another site's {0} tool, in a frame on {1}",
      "usar la herramienta {0} de otro sitio, en un marco de {1}"},

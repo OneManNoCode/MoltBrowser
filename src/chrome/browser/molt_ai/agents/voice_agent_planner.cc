@@ -12,7 +12,10 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "chrome/browser/molt_ai/agents/frame_tools.h"
+#include "chrome/browser/molt_ai/agents/voice_form_fill.h"
 #include "chrome/browser/molt_ai/automation/agent_run_draft.h"
+#include "chrome/browser/molt_ai/common/molt_blocking_scope.h"
+#include "chrome/browser/molt_ai/profile/molt_profile_store.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
 #include "chrome/browser/molt_ai/voice/page_map.h"
 #include "chrome/browser/molt_ai/voice/page_map_text.h"
@@ -20,6 +23,43 @@
 #include "content/public/browser/web_contents.h"
 
 namespace molt_ai {
+
+namespace {
+
+// What a form fill from the saved profile may do (voice_form_fill.h): fill
+// text fields, choose options, scroll, look again and stop. No navigation,
+// click, submit or site tool.
+constexpr agent_actions::ActionSet kProfileFillActions =
+    agent_actions::ActionBit(agent_actions::ActionType::kFillForm) |
+    agent_actions::ActionBit(agent_actions::ActionType::kSelect) |
+    agent_actions::ActionBit(agent_actions::ActionType::kScroll) |
+    agent_actions::ActionBit(agent_actions::ActionType::kObserve) |
+    agent_actions::ActionBit(agent_actions::ActionType::kDone) |
+    agent_actions::ActionBit(agent_actions::ActionType::kError);
+
+// The saved profile as the run's DATA; "" with |*unreadable| set when it
+// couldn't be read, "" alone when there is none. A small file, read on the
+// UI thread as the chat's /fill ai reads it.
+std::string LoadProfileData(bool* unreadable) {
+  profile::ProfileLoadResult loaded;
+  {
+    ScopedAllowBlockingForMolt allow;
+    loaded = profile::MoltProfileStore().LoadWithStatus();
+  }
+  *unreadable = loaded.status == profile::ProfileReadStatus::kUnreadable;
+  if (loaded.status != profile::ProfileReadStatus::kOk) {
+    return std::string();
+  }
+  std::vector<std::pair<std::string, std::string>> entries;
+  for (const auto [key, value] : loaded.profile) {
+    if (value.is_string()) {
+      entries.emplace_back(key, value.GetString());
+    }
+  }
+  return voice_form_fill::FormatProfileData(std::move(entries));
+}
+
+}  // namespace
 
 namespace {
 
@@ -117,6 +157,19 @@ void VoiceAgentPlanner::Start(content::WebContents* contents,
     Finish();
     return;
   }
+  // "Fill this form with my details": a fill-only run with the saved
+  // profile as its DATA and the browser's own goal (voice_form_fill.h).
+  std::string user_data;
+  if (voice_form_fill::AsksToFillFromProfile(goal)) {
+    bool unreadable = false;
+    user_data = LoadProfileData(&unreadable);
+    if (user_data.empty()) {
+      SayOwnWords(voice_agent::NoProfileSpeech(unreadable));
+      Finish();
+      return;
+    }
+    goal = voice_form_fill::kProfileFillGoal;
+  }
   // The map the utterance was planned on is the page the agent starts
   // from; the agent maps it again before it acts (the model may take a
   // while to load, and the page can change meanwhile).
@@ -128,7 +181,7 @@ void VoiceAgentPlanner::Start(content::WebContents* contents,
     ModelCheck ready;
     ready.ready = true;
     OnModelChecked(run, contents->GetWeakPtr(), std::move(goal),
-                   std::move(ready));
+                   std::move(user_data), std::move(ready));
     return;
   }
   // The runtime is the process's (as the chat's): initialized on the UI
@@ -141,13 +194,14 @@ void VoiceAgentPlanner::Start(content::WebContents* contents,
       base::BindOnce(&VoiceAgentPlanner::EnsureModel),
       base::BindOnce(&VoiceAgentPlanner::OnModelChecked,
                      weak_factory_.GetWeakPtr(), run, contents->GetWeakPtr(),
-                     std::move(goal)));
+                     std::move(goal), std::move(user_data)));
 }
 
 void VoiceAgentPlanner::OnModelChecked(
     int run,
     base::WeakPtr<content::WebContents> contents,
     std::string goal,
+    std::string user_data,
     ModelCheck check) {
   if (run != run_ || !delegate_) {
     return;
@@ -177,6 +231,10 @@ void VoiceAgentPlanner::OnModelChecked(
   agent_->SetRefusedReplyCallback(base::BindRepeating(
       &VoiceAgentPlanner::OnRefusedReply, weak_factory_.GetWeakPtr()));
   agent_->SetUsePageMap(true);
+  profile_fill_ = !user_data.empty();
+  if (profile_fill_) {
+    agent_->SetUserData(std::move(user_data), kProfileFillActions);
+  }
   agent_->Start(goal,
                 base::BindRepeating(&VoiceAgentPlanner::OnStep,
                                     weak_factory_.GetWeakPtr()),
@@ -206,7 +264,9 @@ void VoiceAgentPlanner::OnStep(const WebAgent::Step& step) {
     tried.plan_step = step.plan_step;
     tried.action = step.action;
     tried.target = step.target;
-    tried.value = step.value;
+    // A fill from the saved profile: the user's details stay out of the
+    // test log.
+    tried.value = profile_fill_ ? std::string() : step.value;
     tried.ok = step.success;
     tried.note = step.note;
     tried.reason = step.reason;
@@ -214,6 +274,12 @@ void VoiceAgentPlanner::OnStep(const WebAgent::Step& step) {
     if (!self) {
       return;
     }
+  }
+  // Nor are they kept in a routine taught by voice ("remember this as
+  // ..."): a routine keeps the user's words and the sites, never the saved
+  // profile's values.
+  if (profile_fill_) {
+    return;
   }
   for (const voice::PlannerStep& carried :
        voice_agent::PlannerStepsFor(ToRunStep(step))) {
@@ -440,6 +506,7 @@ void VoiceAgentPlanner::Cancel() {
   }
   delegate_ = nullptr;
   has_plan_ = false;
+  profile_fill_ = false;
   question_ = 0;
   declined_ = false;
   ResetReplay();
@@ -467,6 +534,7 @@ void VoiceAgentPlanner::Finish() {
   }
   delegate_ = nullptr;
   has_plan_ = false;
+  profile_fill_ = false;
   question_ = 0;
   declined_ = false;
   ResetReplay();

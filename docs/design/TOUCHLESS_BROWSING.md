@@ -350,6 +350,13 @@ Five layers, tried in this order:
 - **Routines** (round 42): each step the planner carried out is reported to voice mode, which keeps it in "this"; a routine's planner step is replayed by the planner without the model (§6.8, "The planner's steps").
 - **Tests:** the speech, the questions' rule and its fuzzing are unit-tested; browser tests (`agents/agent_page_map_browsertest.cc`) run the loop with a stub planner and, through the web agent with a scripted model, an order that waits for "yes".
 
+**Implementation note (December 2026): filling a form with saved details.** "Fill this form with my details" ("rellena el formulario con mis datos") goes to the planner as any open request, and the planner recognizes it (`agents/voice_form_fill.h`, `AsksToFillFromProfile()`).
+- **The run:** fill-only (`WebAgent::SetUserData()`). The goal is the browser's own sentence, so the scope is the page's origin. The saved profile (`molt_ai/profile`, encrypted, the chat's `/profile`) is read by the browser and goes to the model as a fenced MY SAVED DETAILS section. The model may only FILL_FORM, SELECT, SCROLL, OBSERVE, DONE or ERROR: no navigation, click, submit or site tool, and no plan.
+- **Every fill asks:** "Say yes to fill 3 fields on shop.example with your saved details." The values are not said aloud. Password, card and one-time-code fields, and fields that already hold text, are never written (the agent's own rules).
+- **Submitting** stays the user's: "submit" asks first, as every form submit does.
+- **Without a profile,** or when it can't be read, the browser says so (`NoProfileSpeech()`) and nothing runs.
+- **Tests:** `voice_form_fill_unittest.cc`, the speech and its Spanish (`voice_agent_speech_unittest.cc`), and the prompt (`agent_prompt_unittest.cc`). Comparison with other AI browsers, and what comes next: [COMET_PARITY.md](COMET_PARITY.md).
+
 ### 6.3 Page map
 
 - **Source:** `WebContents::RequestAXTreeSnapshot()` gives the page's accessibility tree: roles, names, states, values, headings, landmarks, links and media, across frames and shadow DOM. This is the same structure screen readers use.
