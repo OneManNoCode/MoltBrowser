@@ -308,6 +308,8 @@ bool RepairableKind(VoiceCommandKind kind) {
     case K::kZoomIn:
     case K::kZoomOut:
     case K::kZoomReset:
+    case K::kTranslatePage:  // "show the original" brings it back
+    case K::kShowOriginal:
     case K::kPlay:
     case K::kPause:
     case K::kResume:

@@ -977,6 +977,11 @@ source_set("voice_controller") {
     "//components/sessions",
     "//content/public/common",
 
+    # The page translated on the device (translate/molt_translate_driver.h),
+    # through the tab's TranslateManager.
+    "//chrome/browser/translate",
+    "//components/translate/core/browser",
+
     # The default search engine, for names the browser doesn't know.
     "//chrome/browser/search_engines",
     "//chrome/browser/ui:browser_commands",

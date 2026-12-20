@@ -143,6 +143,8 @@ constexpr std::array<std::string_view, kVoiceCommandKindCount> kKindNames = {
     "show_browser_buttons",
     "open_menu",
     "close_menu",
+    "translate_page",
+    "show_original",
 };
 
 // --- Patterns ---------------------------------------------------------------
@@ -1260,6 +1262,8 @@ bool ActsOnTheBrowser(VoiceCommandKind kind) {
     case K::kShowBrowserButtons:
     case K::kOpenMenu:
     case K::kCloseMenu:
+    case K::kTranslatePage:
+    case K::kShowOriginal:
       return true;
     default:
       return false;

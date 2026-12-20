@@ -193,6 +193,9 @@ class VoiceBrowserActions {
   Result ReopenTab(const VoiceStep& step);
   Result Bookmark(const VoiceStep& step, bool add);
   Result OpenSettings(const VoiceStep& step);
+  // The page translated on the device, and back.
+  Result TranslatePage(const VoiceStep& step);
+  Result ShowOriginal();
   void SetAlwaysListening(bool on);
   Result NewWindow(const VoiceStep& step);
   Result CloseWindow();

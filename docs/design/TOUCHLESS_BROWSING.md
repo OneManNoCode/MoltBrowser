@@ -357,6 +357,8 @@ Five layers, tried in this order:
 - **Without a profile,** or when it can't be read, the browser says so (`NoProfileSpeech()`) and nothing runs.
 - **Tests:** `voice_form_fill_unittest.cc`, the speech and its Spanish (`voice_agent_speech_unittest.cc`), and the prompt (`agent_prompt_unittest.cc`). Comparison with other AI browsers, and what comes next: [COMET_PARITY.md](COMET_PARITY.md).
 
+**Implementation note (December 2026): translating by voice.** "Translate this page [to French]" and "show the original" (`kTranslatePage`, `kShowOriginal`; Spanish "traduce esta página al francés", "muestra el original") plan a browser step (`BrowserAction::kTranslatePage` with the language code, or `kShowOriginal`). `VoiceBrowserActions` runs it through the tab's `TranslateManager` as the menu's Translate does (`ShowTranslateUI(..., auto_translate=true)`, `RevertTranslation()`), which in MoltBrowser translates on the device. The browser environment says whether the page can be translated and into what it is now, so "already translated" and "this page isn't translated" are answered without a step. Both kinds act on the browser (`ActsOnTheBrowser()`): over the browser's own voice they need the wake phrase.
+
 ### 6.3 Page map
 
 - **Source:** `WebContents::RequestAXTreeSnapshot()` gives the page's accessibility tree: roles, names, states, values, headings, landmarks, links and media, across frames and shadow DOM. This is the same structure screen readers use.

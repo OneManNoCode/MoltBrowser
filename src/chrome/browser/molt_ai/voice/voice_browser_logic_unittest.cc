@@ -8,6 +8,7 @@
 
 #include "chrome/browser/molt_ai/voice/voice_browser_logic.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -392,6 +393,8 @@ TEST(VoiceBrowserGrammarTest, CommandWordsAndActsOnTheBrowser) {
   EXPECT_TRUE(ActsOnTheBrowser(CK::kNewWindow));
   EXPECT_TRUE(ActsOnTheBrowser(CK::kOpenDownload));
   EXPECT_TRUE(ActsOnTheBrowser(CK::kAskAI));
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kTranslatePage));
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kShowOriginal));
   EXPECT_FALSE(ActsOnTheBrowser(CK::kSetSpeed));
   EXPECT_FALSE(ActsOnTheBrowser(CK::kNextMatch));
   EXPECT_FALSE(ActsOnTheBrowser(CK::kPause));
@@ -1134,6 +1137,92 @@ TEST(VoiceBrowserLogicTest, InSpanish) {
   turn = c.Say("velocidad 1,5");
   ASSERT_TRUE(BrowserStep(turn));
   EXPECT_EQ(BrowserStep(turn)->index, 150);
+}
+
+
+TEST(VoiceTranslateTest, TheCommands) {
+  VoiceCommand c = Parse("translate this page to French");
+  EXPECT_EQ(c.kind, CK::kTranslatePage);
+  EXPECT_EQ(c.text, "French");
+  c = Parse("translate this page");
+  EXPECT_EQ(c.kind, CK::kTranslatePage);
+  EXPECT_EQ(c.text, "");
+  EXPECT_EQ(Parse("show the original").kind, CK::kShowOriginal);
+  EXPECT_EQ(Parse("undo the translation").kind, CK::kShowOriginal);
+  c = Parse("traduce esta página al francés", Language::kSpanish);
+  EXPECT_EQ(c.kind, CK::kTranslatePage);
+  EXPECT_EQ(c.text, "francés");
+  EXPECT_EQ(Parse("muestra el original", Language::kSpanish).kind,
+            CK::kShowOriginal);
+  // Not a translation.
+  EXPECT_NE(Parse("translate the cart to my address").kind,
+            CK::kTranslatePage);
+}
+
+TEST(VoiceTranslateTest, TheLanguages) {
+  std::optional<TranslationLanguage> found =
+      FindTranslationLanguage("French", Language::kEnglish);
+  ASSERT_TRUE(found);
+  EXPECT_EQ(found->code, "fr");
+  EXPECT_EQ(found->name, "French");
+  found = FindTranslationLanguage("the  Simplified Chinese language",
+                                  Language::kEnglish);
+  ASSERT_TRUE(found);
+  EXPECT_EQ(found->code, "zh-CN");
+  found = FindTranslationLanguage("Alemán", Language::kSpanish);
+  ASSERT_TRUE(found);
+  EXPECT_EQ(found->code, "de");
+  EXPECT_EQ(found->name, "alemán");
+  EXPECT_FALSE(FindTranslationLanguage("Klingon", Language::kEnglish));
+  EXPECT_FALSE(FindTranslationLanguage("", Language::kEnglish));
+}
+
+TEST(VoiceTranslateTest, TheTurns) {
+  Conversation c(BuildPageMap(TextPage()), Env());
+  VoiceTurn turn = c.Say("translate this page to German");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kTranslatePage);
+  EXPECT_EQ(BrowserStep(turn)->text, "de");
+  EXPECT_EQ(Said(turn), "Translating this page into German, on this computer.");
+
+  turn = c.Say("translate this page");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->text, "");
+
+  turn = c.Say("translate this page to Klingon");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "I don't know the language Klingon. Say translate this page to "
+            "French, for example.");
+
+  // Nothing to put back yet.
+  turn = c.Say("show the original");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "This page isn't translated.");
+
+  c.env().browser.translated = true;
+  c.env().browser.translated_to = "de";
+  turn = c.Say("translate this page to German");
+  EXPECT_FALSE(BrowserStep(turn));
+  turn = c.Say("translate this page to French");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->text, "fr");
+  turn = c.Say("show the original");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kShowOriginal);
+
+  c.env().browser.can_translate = false;
+  c.env().browser.translated = false;
+  EXPECT_EQ(Said(c.Say("translate this page")),
+            "This page can't be translated.");
+}
+
+TEST(VoiceTranslateTest, InSpanish) {
+  Conversation c(BuildPageMap(TextPage()), Env(Language::kSpanish));
+  VoiceTurn turn = c.Say("traduce esta página al inglés");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->text, "en");
+  EXPECT_EQ(Said(turn), "Traduciendo esta página al inglés, en este ordenador.");
 }
 
 TEST(VoiceBrowserLogicTest, NothingInMoltNet) {

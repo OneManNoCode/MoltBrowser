@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
+#include <string>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -29,6 +31,7 @@
 #include "chrome/browser/molt_ai/voice/voice_page_controller.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/sessions/tab_restore_service_factory.h"
+#include "chrome/browser/translate/chrome_translate_client.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_live_tab_context.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -51,6 +54,8 @@
 #include "components/sessions/core/live_tab_context.h"
 #include "components/sessions/core/tab_restore_service.h"
 #include "components/sessions/core/tab_restore_types.h"
+#include "components/translate/core/browser/language_state.h"
+#include "components/translate/core/browser/translate_manager.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_manager.h"
 #include "content/public/browser/navigation_controller.h"
@@ -120,6 +125,15 @@ MediaState MediaStateFrom(const base::Value& result) {
       std::clamp(dict->FindInt("tracks").value_or(0), 0, 1000);
   state.captions_showing = dict->FindBool("showing").value_or(false);
   return state;
+}
+
+// The tab's translate manager: on the device (MoltTranslateDriver), never a
+// web service.
+translate::TranslateManager* TranslateManagerOf(
+    content::WebContents* contents) {
+  ChromeTranslateClient* client =
+      contents ? ChromeTranslateClient::FromWebContents(contents) : nullptr;
+  return client ? client->GetTranslateManager() : nullptr;
 }
 
 bool IsVoiceWindow(BrowserWindowInterface* window) {
@@ -279,6 +293,10 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
         ui->CloseMenu(browser_);
       }
       return result;
+    case BrowserAction::kTranslatePage:
+      return TranslatePage(step);
+    case BrowserAction::kShowOriginal:
+      return ShowOriginal();
   }
   return result;
 }
@@ -1097,6 +1115,40 @@ VoiceBrowserActions::Result VoiceBrowserActions::AskAI(const VoiceStep& step,
   return result;
 }
 
+// ---- Translation ----------------------------------------------------------
+
+VoiceBrowserActions::Result VoiceBrowserActions::TranslatePage(
+    const VoiceStep& step) {
+  Result result;
+  content::WebContents* contents = delegate_->BrowserActionContents();
+  translate::TranslateManager* manager = TranslateManagerOf(contents);
+  if (!manager ||
+      !agent_safety::IsAllowedNavigationURL(contents->GetLastCommittedURL()) ||
+      !manager->CanManuallyTranslate(/*menu_logging=*/false)) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  // As the menu's Translate does, translating at once; into the usual
+  // language when none was said.
+  manager->ShowTranslateUI(
+      /*source_code=*/std::nullopt,
+      step.text.empty() ? std::nullopt : std::optional<std::string>(step.text),
+      /*auto_translate=*/true, /*triggered_from_menu=*/true);
+  return result;
+}
+
+VoiceBrowserActions::Result VoiceBrowserActions::ShowOriginal() {
+  Result result;
+  translate::TranslateManager* manager =
+      TranslateManagerOf(delegate_->BrowserActionContents());
+  if (!manager || !manager->GetLanguageState()->IsPageTranslated()) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  manager->RevertTranslation();
+  return result;
+}
+
 // ---- What the window can do
 // --------------------------------------------------
 
@@ -1118,6 +1170,17 @@ BrowserEnvironment VoiceBrowserActions::Environment() {
   }
   env.bookmarked =
       env.can_bookmark && bookmarks::IsBookmarkedByUser(model, url);
+  translate::TranslateManager* translate_manager =
+      url.SchemeIsHTTPOrHTTPS() ? TranslateManagerOf(contents) : nullptr;
+  env.can_translate =
+      translate_manager &&
+      translate_manager->CanManuallyTranslate(/*menu_logging=*/false);
+  if (translate_manager &&
+      translate_manager->GetLanguageState()->IsPageTranslated()) {
+    env.translated = true;
+    env.translated_to =
+        translate_manager->GetLanguageState()->current_language();
+  }
   env.private_window =
       profile->IsOffTheRecord() && !tor::IsMoltNetProfile(profile);
   env.other_windows = static_cast<int>(OtherWindows().size());

@@ -922,6 +922,8 @@ class Planner : public TurnPlanner {
       case K::kShowBrowserButtons:
       case K::kOpenMenu:
       case K::kCloseMenu:
+      case K::kTranslatePage:
+      case K::kShowOriginal:
         PlanBrowserCommand(command, *this);
         break;
     }

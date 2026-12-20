@@ -47,7 +47,7 @@ Legend:
 | 16 | AI tab management | Partial | Partial | Chat `/triage`. Voice opens, closes and switches tabs. Missing: grouping |
 | 17 | Fill forms from saved details | **Have (Dec 2026)** | **Yes (Dec 2026)** | Chat `/fill ai`. Voice: "fill this form with my details" (below) |
 | 18 | Video summaries and transcripts | Partial | Partial | Chat `/chapters` needs the transcript panel open; voice controls the player fully |
-| 19 | Translate pages | Have | No | On-device `PageTranslationJob`, chat `/translate` |
+| 19 | Translate pages | Have | Yes | On-device `PageTranslationJob`, chat `/translate`; "translate this page to French" by voice |
 | 20 | Writing help in text fields | Partial | Partial | Web AI Writer/Rewriter APIs, voice dictation. Missing: "rewrite this" for the user |
 | 21 | Ad and tracker blocking | Have | n/a | MoltShield (`molt_ai/shield/`) |
 | 22 | Import from other browsers | Have | n/a | `molt_ai/import/` |
@@ -70,9 +70,10 @@ The order follows two questions: what makes voice-only browsing work end to
 end, and what reuses code that already exists.
 
 1. **Fill forms from saved details by voice.** Done in this change; see below.
-2. **Voice access to existing features.** Translate this page, summarize this
-   video, tidy my tabs, find that article I read, rewrite this field. The
-   back ends exist; only voice commands and their handling are missing.
+2. **Voice access to existing features.** Translate this page (done, see
+   below), summarize this video, tidy my tabs, find that article I read,
+   rewrite this field. The back ends exist; only voice commands and their
+   handling are missing.
 3. **Ask and compare across tabs by voice.** "Compare these tabs", "what do my
    tabs say about X". This is also the base for comparing prices across
    sites.
@@ -117,6 +118,22 @@ Code:
 - `agent_prompt.h` `PromptInput::user_data`: the fenced MY SAVED DETAILS
   section.
 - `voice_agent_speech.h`: `ProfileFillQuestion()` and `NoProfileSpeech()`.
+
+## Done: "translate this page" by voice
+
+- **What to say:** "translate this page", "translate this page to French",
+  "show this page in German"; "show the original" or "undo the translation"
+  to go back. In Spanish: "traduce esta página al francés", "muestra el
+  original".
+- **Where it runs:** the browser's own Translate, which in MoltBrowser
+  translates on the device (`MoltTranslateDriver`). The page's text never
+  leaves the computer, and the answer says so.
+- **Languages:** 28 by name, in English or Spanish
+  (`FindTranslationLanguage()` in `voice_browser_logic.h`). An unknown name
+  gets an example of what to say. With no language named, the page goes into
+  the user's usual language.
+- **Safety:** both commands act on the browser, so heard over the browser's
+  own voice they need the wake phrase. Only web pages are translated.
 
 ## Sources
 

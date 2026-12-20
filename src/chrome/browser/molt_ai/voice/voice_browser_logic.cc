@@ -4,8 +4,11 @@
 #include "chrome/browser/molt_ai/voice/voice_browser_logic.h"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
@@ -454,6 +457,58 @@ void MoveMatch(bool next, TurnPlanner& p) {
 
 // ---- The browser itself --------------------------------------------------
 
+// Translation on the device (translate/molt_translate_driver.h): the page's
+// text never leaves the computer.
+void Translate(const VoiceCommand& command, TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  const BrowserEnvironment& b = env.browser;
+  if (!env.web_page) {
+    p.Say("I can only translate web pages.");
+    return;
+  }
+  if (b.known && !b.can_translate) {
+    p.Say("This page can't be translated.");
+    return;
+  }
+  std::optional<TranslationLanguage> into;
+  if (!command.text.empty()) {
+    into = FindTranslationLanguage(command.text, env.language);
+    if (!into) {
+      p.Say(Tr(p,
+               "I don't know the language {0}. Say translate this page to "
+               "French, for example.",
+               {PageText(command.text)}));
+      return;
+    }
+  }
+  if (b.known && b.translated && (!into || into->code == b.translated_to)) {
+    p.Say(
+        "This page is already translated. Say show the original to go "
+        "back.");
+    return;
+  }
+  VoiceStep step = BrowserStep(BrowserAction::kTranslatePage);
+  if (into) {
+    step.text = into->code;
+  }
+  p.Add(std::move(step));
+  p.Status("Translating");
+  p.Say(into ? Tr(p, "Translating this page into {0}, on this computer.",
+                  {into->name})
+             : std::string("Translating this page, on this computer."));
+}
+
+void ShowOriginal(TurnPlanner& p) {
+  const BrowserEnvironment& b = p.Env().browser;
+  if (!p.Env().web_page || (b.known && !b.translated)) {
+    p.Say("This page isn't translated.");
+    return;
+  }
+  p.Add(BrowserStep(BrowserAction::kShowOriginal));
+  p.Status("Showing the original");
+  p.Say("Showing the original.");
+}
+
 void Bookmark(bool add, TurnPlanner& p) {
   const VoiceEnvironment& env = p.Env();
   const BrowserEnvironment& b = env.browser;
@@ -809,6 +864,94 @@ bool PlanBrowserFirst(const VoiceCommand& command, TurnPlanner& p) {
   }
 }
 
+namespace {
+
+// The languages voice mode translates into by name: the code the page's
+// translation takes, the names said in English and Spanish, and the folded
+// words (spoken_text.h) that name it.
+struct TranslationName {
+  std::string_view code;
+  std::string_view english;
+  std::string_view spanish;
+  // Up to six names; the rest empty.
+  std::array<std::string_view, 6> said;
+};
+
+const TranslationName kTranslationNames[] = {
+    {"en", "English", "inglés", {"english", "ingles"}},
+    {"es", "Spanish", "español",
+     {"spanish", "castilian", "espanol", "castellano"}},
+    {"fr", "French", "francés", {"french", "frances"}},
+    {"de", "German", "alemán", {"german", "aleman"}},
+    {"it", "Italian", "italiano", {"italian", "italiano"}},
+    {"pt", "Portuguese", "portugués", {"portuguese", "portugues"}},
+    {"nl", "Dutch", "neerlandés", {"dutch", "holandes", "neerlandes"}},
+    {"ru", "Russian", "ruso", {"russian", "ruso"}},
+    {"zh-CN", "Chinese", "chino",
+     {"chinese", "mandarin", "simplified chinese", "chino", "mandarin chino",
+      "chino simplificado"}},
+    {"zh-TW", "traditional Chinese", "chino tradicional",
+     {"traditional chinese", "chino tradicional"}},
+    {"ja", "Japanese", "japonés", {"japanese", "japones"}},
+    {"ko", "Korean", "coreano", {"korean", "coreano"}},
+    {"hi", "Hindi", "hindi", {"hindi"}},
+    {"ar", "Arabic", "árabe", {"arabic", "arabe"}},
+    {"tr", "Turkish", "turco", {"turkish", "turco"}},
+    {"pl", "Polish", "polaco", {"polish", "polaco"}},
+    {"sv", "Swedish", "sueco", {"swedish", "sueco"}},
+    {"uk", "Ukrainian", "ucraniano", {"ukrainian", "ucraniano"}},
+    {"vi", "Vietnamese", "vietnamita", {"vietnamese", "vietnamita"}},
+    {"id", "Indonesian", "indonesio", {"indonesian", "indonesio"}},
+    {"el", "Greek", "griego", {"greek", "griego"}},
+    {"th", "Thai", "tailandés", {"thai", "tailandes"}},
+    {"bn", "Bengali", "bengalí", {"bengali", "bangla"}},
+    {"ta", "Tamil", "tamil", {"tamil"}},
+    {"te", "Telugu", "telugu", {"telugu"}},
+    {"mr", "Marathi", "maratí", {"marathi", "marati"}},
+    {"ur", "Urdu", "urdu", {"urdu"}},
+    {"fa", "Persian", "persa", {"persian", "farsi", "persa"}},
+};
+
+// "the French language", "el idioma francés": the name alone.
+std::string_view WithoutLanguageWords(std::string_view words) {
+  for (std::string_view prefix :
+       {"the ", "el idioma ", "la lengua ", "el ", "idioma ", "lengua "}) {
+    if (words.substr(0, prefix.size()) == prefix) {
+      words.remove_prefix(prefix.size());
+      break;
+    }
+  }
+  for (std::string_view suffix : {" language"}) {
+    if (words.size() > suffix.size() &&
+        words.substr(words.size() - suffix.size()) == suffix) {
+      words.remove_suffix(suffix.size());
+    }
+  }
+  return words;
+}
+
+}  // namespace
+
+std::optional<TranslationLanguage> FindTranslationLanguage(
+    std::string_view said,
+    Language language) {
+  const std::string folded = FoldForComparison(said);
+  const std::string_view words = WithoutLanguageWords(folded);
+  for (const TranslationName& entry : kTranslationNames) {
+    for (std::string_view name : entry.said) {
+      if (!name.empty() && words == name) {
+        TranslationLanguage found;
+        found.code = std::string(entry.code);
+        found.name = std::string(language == Language::kSpanish
+                                     ? entry.spanish
+                                     : entry.english);
+        return found;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
 void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
   switch (command.kind) {
     case K::kSetSpeed:
@@ -886,6 +1029,12 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
       return;
     case K::kOpenAIChat:
       OpenAIChat(p);
+      return;
+    case K::kTranslatePage:
+      Translate(command, p);
+      return;
+    case K::kShowOriginal:
+      ShowOriginal(p);
       return;
     case K::kShowBrowserButtons:
       ListBrowser(BrowserAction::kListBrowserUi, std::string(), p);

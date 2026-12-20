@@ -162,6 +162,23 @@ constexpr CommandPattern kPatterns[] = {
     {K::kBookmarkPage,
      "(guarda|guardar|anade|anadir|agrega|agregar) (esta pagina|la "
      "pagina|esto|este sitio) (en|a) [mis|los] favoritos"},
+    // Traducción: "traduce" solo es esta página; el idioma va tras "al",
+    // "a" o "en".
+    {K::kTranslatePage,
+     "(traduce|traducir|traduceme|traducime) [esta pagina|la pagina|esto|"
+     "este sitio|este articulo]"},
+    {K::kTranslatePage,
+     "(traduce|traducir|traduceme|traducime) [esta pagina|la pagina|esto|"
+     "este sitio|este articulo] (al|a|en) {text}"},
+    {K::kTranslatePage,
+     "(muestra|muestrame|pon|ponme|lee|leeme) (esta pagina|la pagina|esto) "
+     "en {text}"},
+    {K::kShowOriginal,
+     "(muestra|muestrame|ver|vuelve a|volver a|pon) [el|la] (original|pagina "
+     "original|texto original|version original)"},
+    {K::kShowOriginal,
+     "(deshaz|deshacer|quita|quitar|para|parar) [la] traduccion"},
+    {K::kShowOriginal, "deja de traducir [esta pagina|la pagina]"},
     {K::kListBookmarks,
      "(abre|abrir|muestra|muestrame|mostrar|lee|leeme|lista|dime) [todos] "
      "(mis|los) (marcadores|favoritos)"},
@@ -1002,6 +1019,11 @@ constexpr CommandInfo kInfos[] = {
     // The browser itself.
     {K::kBookmarkPage, "El navegador", "Añade esta página a los marcadores.",
      "añade esta página a mis marcadores"},
+    {K::kTranslatePage, "El navegador",
+     "Traduce esta página en este ordenador, a tu idioma o al que digas.",
+     "traduce esta página al francés"},
+    {K::kShowOriginal, "El navegador",
+     "Muestra una página traducida como era.", "muestra el original"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",
      "quita este marcador"},
     {K::kListBookmarks, "El navegador",

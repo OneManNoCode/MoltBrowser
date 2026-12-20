@@ -136,6 +136,22 @@ constexpr CommandPattern kPatterns[] = {
      "as) [a|my|the] (bookmarks|bookmark)"},
     {K::kBookmarkPage,
      "(add|make|create) a bookmark [for this page|for this site|here]"},
+    // Translation. "Translate" alone means this page; a language comes
+    // after "to", "into" or "in".
+    {K::kTranslatePage,
+     "translate [this|the|that|it|this page|the page|this site|this "
+     "article] [page]"},
+    {K::kTranslatePage,
+     "translate [this|the|that|it|this page|the page|this site|this "
+     "article] [page] (to|into|in) {text}"},
+    {K::kTranslatePage,
+     "(show|read|put) (this|the|this page|the page|it) in {text}"},
+    {K::kShowOriginal,
+     "(show|go back to|back to|see|switch to|show me) [the] original [page|"
+     "language|text|version]"},
+    {K::kShowOriginal,
+     "(undo|remove|turn off|stop) [the] translation"},
+    {K::kShowOriginal, "stop translating [this|the page|this page]"},
     {K::kListBookmarks,
      "(open|show|read|list|tell me) [me] [all] my bookmarks"},
     {K::kListBookmarks,
@@ -953,6 +969,12 @@ constexpr CommandInfo kInfos[] = {
     // The browser itself.
     {K::kBookmarkPage, "The browser itself", "Bookmark this page.",
      "bookmark this page"},
+    {K::kTranslatePage, "The browser itself",
+     "Translate this page on this computer, into your language or one you "
+     "name.",
+     "translate this page to French"},
+    {K::kShowOriginal, "The browser itself",
+     "Show a translated page as it was.", "show the original"},
     {K::kRemoveBookmark, "The browser itself", "Remove this page's bookmark.",
      "remove this bookmark"},
     {K::kListBookmarks, "The browser itself",

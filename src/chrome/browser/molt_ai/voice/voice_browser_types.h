@@ -66,6 +66,10 @@ enum class BrowserAction : uint8_t {
   kOpenAIChat,
   kOpenMenu,
   kCloseMenu,
+  // The active tab's page translated on the device into |text| (a language
+  // code; "": the user's usual language), or shown as it was.
+  kTranslatePage,
+  kShowOriginal,
 };
 
 // The browser's lists voice mode reads.
@@ -127,6 +131,11 @@ struct BrowserEnvironment {
   std::string page_title;
   bool can_bookmark = true;
   bool bookmarked = false;
+  // The page can be translated (on the device), and is now: |translated_to|
+  // its language code.
+  bool can_translate = true;
+  bool translated = false;
+  std::string translated_to;
   // An off-the-record window (a private window): no history.
   bool private_window = false;
   // The profile's other windows voice mode can move to (not MoltNet
