@@ -70,6 +70,9 @@ enum class BrowserAction : uint8_t {
   // code; "": the user's usual language), or shown as it was.
   kTranslatePage,
   kShowOriginal,
+  // The AI memory searched by meaning for |text|; read, then planned with
+  // PlanBrowserItems(). The reply's |flag|: the search couldn't run now.
+  kSearchMemory,
 };
 
 // The browser's lists voice mode reads.
@@ -79,6 +82,7 @@ enum class BrowserListKind : uint8_t {
   kHistory,
   kDownloads,
   kBrowserUi,  // the browser's buttons, or a menu's items
+  kMemory,     // pages from the AI memory, best first
 };
 
 // One entry of a browser list. Titles and names are the user's or a page's
@@ -136,6 +140,8 @@ struct BrowserEnvironment {
   bool can_translate = true;
   bool translated = false;
   std::string translated_to;
+  // The AI memory records and can be searched (opt-in; not paused).
+  bool memory_on = true;
   // An off-the-record window (a private window): no history.
   bool private_window = false;
   // The profile's other windows voice mode can move to (not MoltNet

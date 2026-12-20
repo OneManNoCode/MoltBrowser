@@ -1108,6 +1108,20 @@ constexpr SpokenAnswer kAnswers[] = {
     {"more options", "más opciones"},
     {"on", "activado"},
     {"turned off", "desactivado"},
+    {"I can't search your AI memory right now. Try again in a moment.",
+     "Ahora no puedo buscar en la memoria de la IA. Inténtalo de nuevo en un "
+     "momento."},
+    {"I found nothing about {0} in your AI memory.",
+     "No he encontrado nada sobre {0} en la memoria de la IA."},
+    {"Private windows don't use your AI memory.",
+     "Las ventanas privadas no usan la memoria de la IA."},
+    {"Your AI memory is off, so I have no pages to search. You can turn it on "
+     "in the memory settings.",
+     "La memoria de la IA está desactivada, así que no tengo páginas en las "
+     "que buscar. Puedes activarla en los ajustes de la memoria."},
+    {"Find what? Say find that article I read about, then the topic.",
+     "¿Buscar qué? Di busca el artículo que leí sobre, y luego el tema."},
+    {"Searching your AI memory", "Buscando en la memoria de la IA"},
     {"I can only translate web pages.", "Solo puedo traducir páginas web."},
     {"This page can't be translated.", "Esta página no se puede traducir."},
     {"I don't know the language {0}. Say translate this page to French, for "

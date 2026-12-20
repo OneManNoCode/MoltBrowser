@@ -179,6 +179,17 @@ constexpr CommandPattern kPatterns[] = {
     {K::kShowOriginal,
      "(deshaz|deshacer|quita|quitar|para|parar) [la] traduccion"},
     {K::kShowOriginal, "deja de traducir [esta pagina|la pagina]"},
+    // La memoria de la IA: una página leída antes, por su tema.
+    {K::kFindInMemory,
+     "(busca|buscame|encuentra|encuentrame|abre|muestrame) (ese|el|esa|la) "
+     "(articulo|pagina|post|noticia|receta|video) (que lei|que vi|que mire|"
+     "que estaba leyendo) (sobre|de|acerca de) {text}"},
+    {K::kFindInMemory,
+     "(busca|buscame|encuentra|encuentrame|abre|muestrame) (ese|el|esa|la) "
+     "(articulo|pagina|post|noticia|receta|video) (sobre|de|acerca de) {text} "
+     "que (lei|vi|mire)"},
+    {K::kFindInMemory,
+     "(busca|buscar|mira) en [mi] [la] memoria [de la ia] {text}"},
     {K::kListBookmarks,
      "(abre|abrir|muestra|muestrame|mostrar|lee|leeme|lista|dime) [todos] "
      "(mis|los) (marcadores|favoritos)"},
@@ -1022,8 +1033,12 @@ constexpr CommandInfo kInfos[] = {
     {K::kTranslatePage, "El navegador",
      "Traduce esta página en este ordenador, a tu idioma o al que digas.",
      "traduce esta página al francés"},
-    {K::kShowOriginal, "El navegador",
-     "Muestra una página traducida como era.", "muestra el original"},
+    {K::kShowOriginal, "El navegador", "Muestra una página traducida como era.",
+     "muestra el original"},
+    {K::kFindInMemory, "El navegador",
+     "Encuentra una página que leíste antes por su tema, en la memoria de la "
+     "IA.",
+     "busca el artículo que leí sobre placas solares"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",
      "quita este marcador"},
     {K::kListBookmarks, "El navegador",

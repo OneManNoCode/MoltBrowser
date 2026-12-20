@@ -149,9 +149,21 @@ constexpr CommandPattern kPatterns[] = {
     {K::kShowOriginal,
      "(show|go back to|back to|see|switch to|show me) [the] original [page|"
      "language|text|version]"},
-    {K::kShowOriginal,
-     "(undo|remove|turn off|stop) [the] translation"},
+    {K::kShowOriginal, "(undo|remove|turn off|stop) [the] translation"},
     {K::kShowOriginal, "stop translating [this|the page|this page]"},
+    // The AI memory: a page read before, found by what it was about.
+    {K::kFindInMemory,
+     "(find|show me|open|get) (that|the) (article|page|post|story|site|"
+     "recipe|video) i (read|saw|looked at|visited|found|was reading) "
+     "(about|on) {text}"},
+    {K::kFindInMemory,
+     "(find|show me|open|get) (that|the) (article|page|post|story|recipe) "
+     "(about|on) {text} (that|which) i (read|saw|looked at)"},
+    {K::kFindInMemory,
+     "what was (that|the) (article|page|post|story|site) (about|on) {text}"},
+    {K::kFindInMemory,
+     "(search|look in|look through|check) [my] [ai] memory for {text}"},
+    {K::kFindInMemory, "(find|look up) {text} in [my] [ai] memory"},
     {K::kListBookmarks,
      "(open|show|read|list|tell me) [me] [all] my bookmarks"},
     {K::kListBookmarks,
@@ -975,6 +987,9 @@ constexpr CommandInfo kInfos[] = {
      "translate this page to French"},
     {K::kShowOriginal, "The browser itself",
      "Show a translated page as it was.", "show the original"},
+    {K::kFindInMemory, "The browser itself",
+     "Find a page you read before by what it was about, in your AI memory.",
+     "find that article I read about solar panels"},
     {K::kRemoveBookmark, "The browser itself", "Remove this page's bookmark.",
      "remove this bookmark"},
     {K::kListBookmarks, "The browser itself",

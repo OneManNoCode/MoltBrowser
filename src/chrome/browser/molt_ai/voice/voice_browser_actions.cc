@@ -18,6 +18,9 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
+#include "chrome/browser/molt_ai/memory/memory_service.h"
+#include "chrome/browser/molt_ai/memory/memory_service_factory.h"
+#include "chrome/browser/molt_ai/memory/memory_types.h"
 #include "chrome/browser/molt_ai/security/agent_safety.h"
 #include "chrome/browser/molt_ai/tor/molt_net_profile_id.h"
 #include "chrome/browser/molt_ai/tor/molt_net_window.h"
@@ -78,6 +81,8 @@ constexpr size_t kMaxTitleChars = 160;
 // Bookmarks looked at, at most, and history entries asked for.
 constexpr size_t kMaxBookmarksScanned = 5000;
 constexpr int kMaxHistoryEntries = 50;
+// Pages the AI memory is asked for (one hit per page, best first).
+constexpr int kMaxMemoryPages = 5;
 // A menu's items are read once it has opened (a submenu opens from the
 // press that asked for it).
 constexpr base::TimeDelta kMenuSettle = base::Milliseconds(150);
@@ -134,6 +139,18 @@ translate::TranslateManager* TranslateManagerOf(
   ChromeTranslateClient* client =
       contents ? ChromeTranslateClient::FromWebContents(contents) : nullptr;
   return client ? client->GetTranslateManager() : nullptr;
+}
+
+// The profile's AI memory while it records and may be searched: opt-in,
+// not paused, never an off-the-record profile's.
+memory::MemoryService* SearchableMemory(Profile* profile) {
+  if (!profile || profile->IsOffTheRecord() || tor::IsMoltNetProfile(profile)) {
+    return nullptr;
+  }
+  memory::MemoryService* service =
+      memory::MemoryServiceFactory::GetForProfile(profile);
+  return service && service->IsEnabled() && !service->IsPaused() ? service
+                                                                 : nullptr;
 }
 
 bool IsVoiceWindow(BrowserWindowInterface* window) {
@@ -297,6 +314,11 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
       return TranslatePage(step);
     case BrowserAction::kShowOriginal:
       return ShowOriginal();
+    case BrowserAction::kSearchMemory:
+      pending_run_ = run;
+      SearchMemory(step, run);
+      result.outcome = Outcome::kPending;
+      return result;
   }
   return result;
 }
@@ -1115,6 +1137,51 @@ VoiceBrowserActions::Result VoiceBrowserActions::AskAI(const VoiceStep& step,
   return result;
 }
 
+// ---- The AI memory ----------------------------------------------------------
+
+void VoiceBrowserActions::SearchMemory(const VoiceStep& step, int run) {
+  memory::MemoryService* memory = SearchableMemory(GetProfile());
+  if (!memory || step.text.empty()) {
+    VoiceStep unavailable = step;
+    unavailable.flag = true;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&VoiceBrowserActions::Deliver,
+                       run_weak_factory_.GetWeakPtr(), run,
+                       std::move(unavailable), std::vector<BrowserItem>()));
+    return;
+  }
+  memory->SearchByMeaning(
+      step.text, kMaxMemoryPages,
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, VoiceStep step,
+             memory::SearchResult result) {
+            if (!self) {
+              return;
+            }
+            // The model couldn't embed the question now: said so, rather
+            // than "nothing found".
+            step.flag = !result.ok;
+            std::vector<BrowserItem> items;
+            for (const memory::QueryHit& hit : result.hits) {
+              const GURL url(hit.url);
+              if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+                continue;
+              }
+              BrowserItem item;
+              item.title = SpeechSafeText(hit.title, kMaxTitleChars);
+              item.host = HostOf(url);
+              item.url = url.spec();
+              if (item.title.empty()) {
+                item.title = item.host;
+              }
+              items.push_back(std::move(item));
+            }
+            self->Deliver(run, std::move(step), std::move(items));
+          },
+          run_weak_factory_.GetWeakPtr(), run, step));
+}
+
 // ---- Translation ----------------------------------------------------------
 
 VoiceBrowserActions::Result VoiceBrowserActions::TranslatePage(
@@ -1170,6 +1237,7 @@ BrowserEnvironment VoiceBrowserActions::Environment() {
   }
   env.bookmarked =
       env.can_bookmark && bookmarks::IsBookmarkedByUser(model, url);
+  env.memory_on = SearchableMemory(profile) != nullptr;
   translate::TranslateManager* translate_manager =
       url.SchemeIsHTTPOrHTTPS() ? TranslateManagerOf(contents) : nullptr;
   env.can_translate =

@@ -982,6 +982,10 @@ source_set("voice_controller") {
     "//chrome/browser/translate",
     "//components/translate/core/browser",
 
+    # "Find that article I read about ...": the AI memory, searched by
+    # meaning on the device (memory/memory_service.h).
+    "//chrome/browser/molt_ai/memory",
+
     # The default search engine, for names the browser doesn't know.
     "//chrome/browser/search_engines",
     "//chrome/browser/ui:browser_commands",

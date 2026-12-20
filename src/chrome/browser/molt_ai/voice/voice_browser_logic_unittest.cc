@@ -1225,6 +1225,85 @@ TEST(VoiceTranslateTest, InSpanish) {
   EXPECT_EQ(Said(turn), "Traduciendo esta página al inglés, en este ordenador.");
 }
 
+TEST(VoiceMemoryTest, TheCommands) {
+  for (std::string_view said :
+       {"find that article I read about solar panels",
+        "show me the page I saw about solar panels",
+        "find the article about solar panels that I read",
+        "what was that article about solar panels",
+        "search my memory for solar panels",
+        "look up solar panels in my AI memory"}) {
+    const VoiceCommand c = Parse(said);
+    EXPECT_EQ(c.kind, CK::kFindInMemory) << said;
+    EXPECT_EQ(c.text, "solar panels") << said;
+  }
+  for (std::string_view said :
+       {"busca el artículo que leí sobre placas solares",
+        "encuentra la página sobre placas solares que vi",
+        "busca en mi memoria placas solares"}) {
+    const VoiceCommand c = Parse(said, Language::kSpanish);
+    EXPECT_EQ(c.kind, CK::kFindInMemory) << said;
+    EXPECT_EQ(c.text, "placas solares") << said;
+  }
+  // It reads the user's own pages aloud: never over the browser's voice
+  // without the wake phrase.
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kFindInMemory));
+}
+
+TEST(VoiceMemoryTest, TheTurns) {
+  Conversation c(BuildPageMap(TextPage()), Env());
+  VoiceTurn turn = c.Say("find that article I read about solar panels");
+  const VoiceStep* asked = BrowserStep(turn);
+  ASSERT_TRUE(asked);
+  EXPECT_EQ(asked->browser_action, BA::kSearchMemory);
+  EXPECT_EQ(asked->text, "solar panels");
+  const VoiceStep asked_copy = *asked;
+
+  // The pages found, best first, read as a list to choose from.
+  turn = c.Items(asked_copy, {Item("Solar panels explained", "energy.example",
+                                   "https://energy.example/solar"),
+                              Item("Roof panels, a year on", "blog.example",
+                                   "https://blog.example/roof")});
+  EXPECT_EQ(Said(turn).rfind("2 pages.", 0), 0u) << Said(turn);
+  EXPECT_NE(Said(turn).find("1: Solar panels explained, energy.example"),
+            std::string::npos)
+      << Said(turn);
+  turn = c.Say("open number two");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kOpenUrl);
+  EXPECT_EQ(BrowserStep(turn)->url, "https://blog.example/roof");
+
+  // Nothing, or no search now.
+  EXPECT_EQ(Said(c.Items(asked_copy, {})),
+            "I found nothing about solar panels in your AI memory.");
+  VoiceStep unavailable = asked_copy;
+  unavailable.flag = true;
+  EXPECT_EQ(Said(c.Items(unavailable, {})),
+            "I can't search your AI memory right now. Try again in a moment.");
+
+  // A page without a web address isn't opened.
+  c.Items(asked_copy, {Item("Notes", "", "file:///home/notes.html")});
+  turn = c.Say("open number one");
+  EXPECT_FALSE(BrowserStep(turn));
+
+  c.env().browser.memory_on = false;
+  EXPECT_FALSE(BrowserStep(c.Say("search my memory for trains")));
+  c.env().browser.memory_on = true;
+  c.env().browser.private_window = true;
+  turn = c.Say("search my memory for trains");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "Private windows don't use your AI memory.");
+}
+
+TEST(VoiceMemoryTest, InSpanish) {
+  Conversation c(BuildPageMap(TextPage()), Env(Language::kSpanish));
+  VoiceTurn turn = c.Say("busca el artículo que leí sobre placas solares");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(Said(c.Items(*BrowserStep(turn), {})),
+            "No he encontrado nada sobre placas solares en la memoria de la "
+            "IA.");
+}
+
 TEST(VoiceBrowserLogicTest, NothingInMoltNet) {
   VoiceEnvironment env = Env();
   env.moltnet = true;

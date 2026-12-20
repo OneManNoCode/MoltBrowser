@@ -220,11 +220,13 @@ enum class VoiceCommandKind : uint8_t {
   // Page translation, on the device (translate/molt_translate_driver.h).
   kTranslatePage,  // |text|: the language to translate into ("": the usual)
   kShowOriginal,   // the page as it was before translation
+  // The AI memory (memory/memory_service.h), searched by meaning.
+  kFindInMemory,  // |text|: what the page was about
 };
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kShowOriginal;
+    VoiceCommandKind::kFindInMemory;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 

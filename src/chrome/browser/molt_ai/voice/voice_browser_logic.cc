@@ -93,6 +93,7 @@ std::pair<std::string_view, std::string_view> ListWords(BrowserListKind kind,
     case BrowserListKind::kBookmarks:
       return {"bookmark", "bookmarks"};
     case BrowserListKind::kHistory:
+    case BrowserListKind::kMemory:
       return {"page", "pages"};
     case BrowserListKind::kDownloads:
       return {"download", "downloads"};
@@ -117,6 +118,8 @@ BrowserListKind ListKindFor(BrowserAction action) {
       return BrowserListKind::kDownloads;
     case BrowserAction::kListBrowserUi:
       return BrowserListKind::kBrowserUi;
+    case BrowserAction::kSearchMemory:
+      return BrowserListKind::kMemory;
     default:
       return BrowserListKind::kNone;
   }
@@ -228,7 +231,8 @@ void ActOnItem(BrowserListKind kind,
   p.State().browser.offered.clear();
   switch (kind) {
     case BrowserListKind::kBookmarks:
-    case BrowserListKind::kHistory: {
+    case BrowserListKind::kHistory:
+    case BrowserListKind::kMemory: {
       // Only a web address (the browser gathers only those).
       if (!item.url.starts_with("https://") &&
           !item.url.starts_with("http://")) {
@@ -507,6 +511,31 @@ void ShowOriginal(TurnPlanner& p) {
   p.Add(BrowserStep(BrowserAction::kShowOriginal));
   p.Status("Showing the original");
   p.Say("Showing the original.");
+}
+
+// The AI memory (memory/memory_service.h): pages the user read, kept on
+// the device only when they turned memory on.
+void FindInMemory(const VoiceCommand& command, TurnPlanner& p) {
+  const BrowserEnvironment& b = p.Env().browser;
+  if (b.private_window) {
+    p.Say("Private windows don't use your AI memory.");
+    return;
+  }
+  if (b.known && !b.memory_on) {
+    p.Say(
+        "Your AI memory is off, so I have no pages to search. You can turn "
+        "it on in the memory settings.");
+    return;
+  }
+  const std::string what = PageText(command.text);
+  if (what.empty()) {
+    p.Say("Find what? Say find that article I read about, then the topic.");
+    return;
+  }
+  VoiceStep search = BrowserStep(BrowserAction::kSearchMemory);
+  search.text = what;
+  p.Add(std::move(search));
+  p.Status("Searching your AI memory");
 }
 
 void Bookmark(bool add, TurnPlanner& p) {
@@ -996,6 +1025,9 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
       ListBrowser(BrowserAction::kListHistory, what, p);
       return;
     }
+    case K::kFindInMemory:
+      FindInMemory(command, p);
+      return;
     case K::kReopenTab:
       p.Add(BrowserStep(BrowserAction::kReopenTab));
       p.Status("Reopening the closed tab");
@@ -1290,6 +1322,13 @@ void PlanBrowserItemsRead(const VoiceStep& asked,
       case BrowserListKind::kDownloads:
         p.Say("You have no downloads.");
         return;
+      case BrowserListKind::kMemory:
+        p.Say(asked.flag
+                  ? std::string("I can't search your AI memory right now. "
+                                "Try again in a moment.")
+                  : Tr(p, "I found nothing about {0} in your AI memory.",
+                       {PageText(asked.text)}));
+        return;
       case BrowserListKind::kBrowserUi:
         p.Say("I can't find any of the browser's buttons to press here.");
         return;
@@ -1307,8 +1346,9 @@ void PlanBrowserItemsRead(const VoiceStep& asked,
   s.browser.list_expires_ms = env.now_ms + kBrowserListHoldMs;
   s.browser.current = 0;
   s.browser.offered.clear();
-  // A name to find in it ("open the bookmark news").
-  if (!asked.text.empty()) {
+  // A name to find in it ("open the bookmark news"). The memory's pages
+  // are already what was asked for.
+  if (!asked.text.empty() && kind != BrowserListKind::kMemory) {
     std::optional<ChoiceRef> ref =
         ParseChoiceRef(asked.text, env.language, /*bare_numbers=*/false);
     if (ref && ChooseItem(kind, s.browser.items, *ref, p)) {

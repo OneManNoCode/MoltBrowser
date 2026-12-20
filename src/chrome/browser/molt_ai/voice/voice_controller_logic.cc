@@ -924,6 +924,7 @@ class Planner : public TurnPlanner {
       case K::kCloseMenu:
       case K::kTranslatePage:
       case K::kShowOriginal:
+      case K::kFindInMemory:
         PlanBrowserCommand(command, *this);
         break;
     }

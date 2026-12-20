@@ -48,6 +48,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <set>
 #include <string>
 #include <string_view>
@@ -678,18 +679,19 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     }
     if (utterance.size() >= 3 && utterance[0] == '&' && utterance[1] == ' ') {
       // The browser gathered its list (bookmarks, history, downloads, its
-      // own buttons) for a step that asked, with a name to find in it: the
-      // entries are the user's or a page's words.
+      // own buttons, the AI memory's pages) for a step that asked, with a
+      // name to find in it: the entries are the user's or a page's words.
       static constexpr molt_ai::voice::BrowserAction kLists[] = {
           molt_ai::voice::BrowserAction::kListBookmarks,
           molt_ai::voice::BrowserAction::kListHistory,
           molt_ai::voice::BrowserAction::kListDownloads,
           molt_ai::voice::BrowserAction::kListBrowserUi,
+          molt_ai::voice::BrowserAction::kSearchMemory,
       };
       VoiceStep asked;
       asked.kind = VoiceStepKind::kBrowserAction;
-      asked.browser_action =
-          kLists[static_cast<unsigned char>(utterance[2]) % 4];
+      asked.browser_action = kLists[static_cast<unsigned char>(utterance[2]) %
+                                    std::size(kLists)];
       asked.text =
           std::string(utterance.substr(std::min<size_t>(utterance.size(), 4)));
       asked.index =

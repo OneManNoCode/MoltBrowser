@@ -43,7 +43,7 @@ Legend:
 | 12 | Shopping: compare prices, deals, price tracking | Partial | No | Watcher workflows, `/watch`, `/receipt`. Missing: comparison across sites |
 | 13 | Memory and personalization | Partial | Partial | `MemoryService` (history with embeddings), voice learning. Missing: saved preferences given to the model |
 | 14 | AI answers with citations as search | Partial | No | Omnibox `@ai` (local model). Missing: web retrieval and citations |
-| 15 | Find past pages by meaning | Have | Partial | Omnibox `@memory`, chat `/history`. Voice matches titles only |
+| 15 | Find past pages by meaning | Have | Yes | Omnibox `@memory`, chat `/history`; "find that article I read about X" by voice |
 | 16 | AI tab management | Partial | Partial | Chat `/triage`. Voice opens, closes and switches tabs. Missing: grouping |
 | 17 | Fill forms from saved details | **Have (Dec 2026)** | **Yes (Dec 2026)** | Chat `/fill ai`. Voice: "fill this form with my details" (below) |
 | 18 | Video summaries and transcripts | Partial | Partial | Chat `/chapters` needs the transcript panel open; voice controls the player fully |
@@ -70,8 +70,8 @@ The order follows two questions: what makes voice-only browsing work end to
 end, and what reuses code that already exists.
 
 1. **Fill forms from saved details by voice.** Done in this change; see below.
-2. **Voice access to existing features.** Translate this page (done, see
-   below), summarize this video, tidy my tabs, find that article I read,
+2. **Voice access to existing features.** Translate this page and find that
+   article I read (both done, see below), summarize this video, tidy my tabs,
    rewrite this field. The back ends exist; only voice commands and their
    handling are missing.
 3. **Ask and compare across tabs by voice.** "Compare these tabs", "what do my
@@ -134,6 +134,20 @@ Code:
   the user's usual language.
 - **Safety:** both commands act on the browser, so heard over the browser's
   own voice they need the wake phrase. Only web pages are translated.
+
+## Done: "find that article I read about X" by voice
+
+- **What to say:** "find that article I read about solar panels", "what was
+  that page about solar panels", "search my memory for solar panels". In
+  Spanish: "busca el artículo que leí sobre placas solares".
+- **What it searches:** the AI memory (`MemoryService::SearchByMeaning()`),
+  ranked by meaning with the on-device embedding model when installed, else
+  by words. Up to five pages, best first, read as a list: "open number 2"
+  opens one. Only web addresses are opened.
+- **When it doesn't search:** memory is opt-in. While it is off or paused
+  the browser says so; private and MoltNet windows never search it.
+- **Safety:** it reads the user's own pages aloud, so heard over the
+  browser's own voice it needs the wake phrase.
 
 ## Sources
 

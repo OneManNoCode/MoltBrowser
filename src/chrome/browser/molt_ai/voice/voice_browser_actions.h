@@ -196,6 +196,8 @@ class VoiceBrowserActions {
   // The page translated on the device, and back.
   Result TranslatePage(const VoiceStep& step);
   Result ShowOriginal();
+  // The AI memory searched by meaning (memory/memory_service.h).
+  void SearchMemory(const VoiceStep& step, int run);
   void SetAlwaysListening(bool on);
   Result NewWindow(const VoiceStep& step);
   Result CloseWindow();
