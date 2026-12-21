@@ -453,9 +453,9 @@ source_set("voice_page_questions_browser_tests") {
 # The rest of the browser by voice through the whole loop, with a fake TTS
 # platform (chrome/test/data/molt_voice/player.html, frame_player*.html,
 # tool.bat): bookmarks, history and the closed tab, downloads, settings,
-# windows, the AI chat with a scripted model, undo, the app menu, the
-# player's speed, volume and captions, a player in a frame. Picked up by
-# :browser_tests.
+# windows, the AI chat with a scripted model, comparing tabs, undo, the app
+# menu, the player's speed, volume and captions, a player in a frame. Picked
+# up by :browser_tests.
 source_set("voice_browser_actions_browser_tests") {
   testonly = true
   defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
@@ -472,6 +472,7 @@ source_set("voice_browser_actions_browser_tests") {
     "//base/test:test_support",
     "//chrome/browser/bookmarks",
     "//chrome/browser/molt_ai:molt_ai_runtime",
+    "//chrome/browser/molt_ai/security:agent_safety",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui",
     "//chrome/browser/ui/browser_window",

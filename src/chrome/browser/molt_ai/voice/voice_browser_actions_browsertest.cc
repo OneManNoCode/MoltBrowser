@@ -17,6 +17,7 @@
 //   - the AI chat: "ask the AI ..." answered by a scripted model and read as
 //     its output, an answer holding the wake phrase never said, "open the AI
 //     chat";
+//   - "compare these tabs": each tab's text to the model, fenced;
 //   - undo of what was typed, and of a page opened;
 //   - the app menu by voice: open, read, a submenu, "click Settings";
 //   - the fixture player's speed, volume and captions, and a player in a
@@ -40,6 +41,7 @@
 #include "base/test/scoped_run_loop_timeout.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
+#include "chrome/browser/molt_ai/security/agent_safety.h"
 #include "chrome/browser/molt_ai/voice/voice_ai_answers.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_ui.h"
 #include "chrome/browser/molt_ai/voice/voice_controller.h"
@@ -474,6 +476,64 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, TheAIChat) {
   ASSERT_TRUE(side_panel);
   EXPECT_TRUE(side_panel->IsSidePanelEntryShowing(
       SidePanelEntryKey(SidePanelEntryId::kMoltAiChat)));
+}
+
+// "Compare these tabs on price": each web tab's text, read in an isolated
+// world, goes to the model labelled with its site and inside the fence;
+// the active tab first.
+IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, CompareTheTabs) {
+  std::string reply =
+      R"({"found":true,"answer":"One reviews a phone, the other is a cart )"
+      R"(with socks."})";
+  ChatPrompt asked;
+  int count = 0;
+  VoiceAiAnswers::SetModelForTesting(base::BindRepeating(
+      [](std::string* reply, ChatPrompt* asked, int* count,
+         const ChatPrompt& prompt, const PromptOptions& options) {
+        ++*count;
+        *asked = prompt;
+        GenerationResult result;
+        result.success = true;
+        result.text = *reply;
+        return result;
+      },
+      base::Unretained(&reply), base::Unretained(&asked),
+      base::Unretained(&count)));
+  Open(Url("/molt_voice/article.html"));
+  // One web page: nothing to compare.
+  Say("compare these tabs");
+  EXPECT_EQ(count, 0);
+  EXPECT_NE(tts_.TakeSpoken().find("Open at least two web pages"),
+            std::string::npos);
+
+  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+      browser(), Url("/molt_voice/shop.html", "shop.test"),
+      WindowOpenDisposition::NEW_FOREGROUND_TAB,
+      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+  Say("compare these tabs on price");
+  ASSERT_EQ(count, 1);
+  const std::string said = tts_.TakeSpoken();
+  EXPECT_NE(said.find("Across your tabs: One reviews a phone"),
+            std::string::npos)
+      << said;
+  const std::string& message = asked.user_message;
+  const size_t begin = message.find(agent_safety::kUntrustedBegin);
+  const size_t end = message.find(agent_safety::kUntrustedEnd);
+  ASSERT_NE(begin, std::string::npos) << message;
+  ASSERT_NE(end, std::string::npos) << message;
+  const std::string pages = message.substr(begin, end - begin);
+  const size_t shop = pages.find("Tab 1. Site: shop.test");
+  const size_t review = pages.find("Tab 2. Site: fixture.test");
+  ASSERT_NE(shop, std::string::npos) << pages;
+  ASSERT_NE(review, std::string::npos) << pages;
+  EXPECT_NE(pages.find("One pair of socks.", shop), std::string::npos) << pages;
+  EXPECT_NE(pages.find("Pixel Phone", review), std::string::npos) << pages;
+  // The topic is the question's, outside the fence.
+  EXPECT_NE(message.find("price", end), std::string::npos) << message;
+  // Nothing was acted on.
+  EXPECT_EQ(browser()->GetTabStripModel()->count(), 2);
+  EXPECT_EQ(web_contents()->GetLastCommittedURL().path(),
+            "/molt_voice/shop.html");
 }
 
 IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, Undo) {
