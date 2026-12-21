@@ -465,7 +465,7 @@ primera que encaja con todo lo que dijiste.
 
 ## Preguntas sobre la página
 
-**Pregunta por la página en la que estás: de qué trata, sus puntos principales, qué dice sobre algo, quién la escribió, el precio. La IA del dispositivo responde a partir del texto de la página, brevemente, y dice cuando la página no lo dice. "Cuéntame más" sigue con los pasajes siguientes.** Por ejemplo: "de qué trata esta página".
+**Pregunta por la página en la que estás: de qué trata, sus puntos principales, qué dice sobre algo, quién la escribió, el precio. La IA del dispositivo responde a partir del texto de la página, brevemente, y dice cuando la página no lo dice. "Cuéntame más" sigue con los pasajes siguientes. En un video, "resume este video" abre su transcripción y responde a partir de ella.** Por ejemplo: "de qué trata esta página".
 
 - `(cuentame mas | dime mas | que mas dice [la pagina | el articulo | el texto] | sigue contando)`
 - `(lee | leeme | dime | dame | di | resume) (los puntos | las ideas | los aspectos) (principales | clave | importantes | mas importantes)`
@@ -475,9 +475,13 @@ primera que encaja con todo lo que dijiste.
 - `(dice | menciona | cuenta) (algo | alguna cosa) (sobre | de | acerca de) {query}`
 - `(menciona | habla de | habla sobre | trata sobre | trata de) {query}`
 - `(dime | leeme) que dice (la pagina | esta pagina | el articulo | este articulo | el texto) (sobre | de | acerca de) {query}`
-- `de que (trata | va | habla) [esta pagina | la pagina | este articulo | el articulo | esto | este video | el video | esta web | el texto | este texto | la noticia | esta noticia]`
+- `(resume | resumir | resumeme) (el | este) (video | clip)`
+- `(haz | hazme | dame | dime) un resumen (del | de este) (video | clip)`
+- `de que (trata | va | habla) (este | el) (video | clip)`
+- `que dice (el | este) (video | clip)`
+- `de que (trata | va | habla) [esta pagina | la pagina | este articulo | el articulo | esto | esta web | el texto | este texto | la noticia | esta noticia]`
 - `que dice (la pagina | esta pagina | el articulo | este articulo | el texto | la noticia | esta noticia)`
-- `(resume | resumir | resumeme | haz un resumen de | hazme un resumen de) [esto | eso | la pagina | esta pagina | el articulo | este articulo | el texto | el video | este video]`
+- `(resume | resumir | resumeme | haz un resumen de | hazme un resumen de) [esto | eso | la pagina | esta pagina | el articulo | este articulo | el texto]`
 - `(dame | dime | leeme | hazme | haz) un resumen [de (esto | eso | la pagina | esta pagina | el articulo | este articulo | el texto)]`
 - `(resumen | un resumen)`
 - `quien (escribio | ha escrito | publico | firma) (esto | este articulo | el articulo | la pagina | esta pagina | la noticia | esta noticia)`

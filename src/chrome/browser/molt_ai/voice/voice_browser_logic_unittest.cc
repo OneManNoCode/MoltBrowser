@@ -1499,6 +1499,89 @@ TEST(VoiceRewriteTest, NotForEmptyFields) {
             "it.");
 }
 
+// "Summarize this video": a page question from the transcript, which a
+// "Show transcript" button opens first.
+TEST(VoiceVideoSummaryTest, TheCommands) {
+  for (std::string_view said :
+       {"summarize this video", "summarise the video", "sum up this clip",
+        "what is this video about", "whats the video about",
+        "give me a summary of this video", "what does the video say"}) {
+    const VoiceCommand command = Parse(said);
+    EXPECT_EQ(command.kind, CK::kAskPage) << said;
+    EXPECT_EQ(command.page_question, PageQuestionKind::kVideo) << said;
+  }
+  ParseContext spanish;
+  spanish.language = Language::kSpanish;
+  for (std::string_view said :
+       {"resume este video", "hazme un resumen del video",
+        "de qué trata este video", "qué dice el video"}) {
+    const VoiceCommand command = ParseVoiceCommand(said, spanish);
+    EXPECT_EQ(command.kind, CK::kAskPage) << said;
+    EXPECT_EQ(command.page_question, PageQuestionKind::kVideo) << said;
+  }
+  // The page's own questions stay the page's.
+  EXPECT_EQ(Parse("summarize this page").page_question,
+            PageQuestionKind::kAbout);
+  EXPECT_EQ(Parse("summarize this").page_question, PageQuestionKind::kAbout);
+  EXPECT_EQ(Parse("what is this article about").page_question,
+            PageQuestionKind::kAbout);
+}
+
+TEST(VoiceVideoSummaryTest, OpensTheTranscriptFirst) {
+  TreeBuilder b("A talk - Video");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "A talk", 0);
+  b.Heading(root, 1, "A talk");
+  b.Button(root, "Show transcript");
+  Conversation c(BuildPageMap(b.Take()), Env());
+  VoiceTurn turn = c.Say("summarize this video");
+  const VoiceStep* press = FindStep(turn, SK::kPress);
+  ASSERT_TRUE(press);
+  EXPECT_EQ(press->text, "Show transcript");
+  const VoiceStep* wait = FindStep(turn, SK::kWaitForPage);
+  ASSERT_TRUE(wait);
+  EXPECT_EQ(wait->follow_up, FollowUpKind::kSummarizeVideo);
+  EXPECT_FALSE(FindStep(turn, SK::kAskPage));
+
+  // Once the panel is there: the question.
+  const VoiceStep waited = *wait;
+  turn = c.Loaded(waited, c.map(), c.env().page_id);
+  const VoiceStep* ask = FindStep(turn, SK::kAskPage);
+  ASSERT_TRUE(ask);
+  EXPECT_EQ(ask->index, static_cast<int>(PageQuestionKind::kVideo));
+  EXPECT_FALSE(FindStep(turn, SK::kPress));
+}
+
+TEST(VoiceVideoSummaryTest, AsksStraightAwayWithoutAButton) {
+  Conversation c(BuildPageMap(VideoPage()), Env());
+  const VoiceTurn turn = c.Say("summarize this video");
+  EXPECT_FALSE(FindStep(turn, SK::kPress));
+  const VoiceStep* ask = FindStep(turn, SK::kAskPage);
+  ASSERT_TRUE(ask);
+  EXPECT_EQ(ask->index, static_cast<int>(PageQuestionKind::kVideo));
+
+  // Not on a page that isn't the web.
+  VoiceEnvironment env = Env();
+  env.web_page = false;
+  Conversation settings(BuildPageMap(VideoPage()), env);
+  const VoiceTurn refused = settings.Say("summarize this video");
+  EXPECT_FALSE(FindStep(refused, SK::kAskPage));
+  EXPECT_EQ(Said(refused), "I can only answer questions about web pages.");
+}
+
+TEST(VoiceVideoSummaryTest, ASpanishPagesButton) {
+  TreeBuilder b("Una charla");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Una charla", 0);
+  b.Button(root, "Mostrar transcripción");
+  b.Button(root, "Cerrar transcripción");
+  Conversation c(BuildPageMap(b.Take()), Env());
+  const VoiceTurn turn = c.Say("summarize this video");
+  const VoiceStep* press = FindStep(turn, SK::kPress);
+  ASSERT_TRUE(press);
+  EXPECT_EQ(press->text, "Mostrar transcripción");
+}
+
 TEST(VoiceBrowserLogicTest, NothingInMoltNet) {
   VoiceEnvironment env = Env();
   env.moltnet = true;

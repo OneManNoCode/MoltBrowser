@@ -84,6 +84,9 @@ struct PageQuestion {
   // model is asked to answer in it, and the browser's sentences around the
   // answer are said in it.
   Language language = Language::kEnglish;
+  // kVideo: the page's transcript is what the model is given
+  // (BuildVideoQuestionPrompt()); else the page's own text.
+  bool from_transcript = false;
 };
 
 // |kind| and |text| from the grammar (VoiceCommand::page_question and
@@ -203,6 +206,13 @@ std::string QuestionForModel(const PageQuestion& question, bool more);
 PageQuestionPrompt BuildPageQuestionPrompt(const PageQuestion& question,
                                            const PageExcerpt& excerpt,
                                            bool more);
+
+// "Summarize this video" from its transcript: the page's title and
+// |transcript| (TranscriptExcerpt()'s lines) inside the untrusted fence,
+// then the question.
+PageQuestionPrompt BuildVideoQuestionPrompt(const PageQuestion& question,
+                                            std::string_view title,
+                                            std::string_view transcript);
 
 // ---------------------------------------------------------------------------
 // The answer

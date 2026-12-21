@@ -296,11 +296,6 @@ source_set("page_reading") {
   ]
 }
 
-# Questions about the page (TOUCHLESS_BROWSING.md §5.4): the page's text
-# picked for a question and the model's budget, the prompt with that text
-# inside the untrusted fence, and the model's answer read as hostile.
-# base::Value (the reply) and std types: molt_ai_unittests and
-# molt_page_questions_fuzzer build the same code.
 # The style a rewrite is asked in ("make it shorter"): std-only, for the
 # planner (voice_loop) and the rewrite's prompt (page_questions).
 source_set("rewrite_style") {
@@ -311,6 +306,11 @@ source_set("rewrite_style") {
   deps = [ ":spoken_choice" ]
 }
 
+# Questions about the page (TOUCHLESS_BROWSING.md §5.4): the page's text
+# picked for a question and the model's budget, the prompt with that text
+# inside the untrusted fence, and the model's answer read as hostile.
+# base::Value (the reply) and std types: molt_ai_unittests and
+# molt_page_questions_fuzzer build the same code.
 source_set("page_questions") {
   sources = [
     # "Ask the AI ...": the same rules for a question of the user's own
@@ -319,6 +319,11 @@ source_set("page_questions") {
     "ai_questions.h",
     "page_questions.cc",
     "page_questions.h",
+
+    # "Summarize this video": the transcript the page shows
+    # (video_transcript.h).
+    "video_transcript.cc",
+    "video_transcript.h",
 
     # "Rewrite this", "make it shorter": the focused field's text rewritten
     # by the on-device model (voice_rewrite.h).
@@ -381,7 +386,10 @@ source_set("voice_page_questions") {
 # Picked up by :unit_tests.
 source_set("page_questions_unit_tests") {
   testonly = true
-  sources = [ "page_questions_unittest.cc" ]
+  sources = [
+    "page_questions_unittest.cc",
+    "video_transcript_unittest.cc",
+  ]
 
   deps = [
     ":page_map_test_support",
@@ -399,10 +407,10 @@ source_set("page_questions_unit_tests") {
 }
 
 # Questions about the page through the whole loop, with a scripted model
-# and a fake TTS platform (chrome/test/data/molt_voice/article.html and
-# injection.html): the fenced prompt, the answer said, a page that tells the
-# model to say a voice command, "stop", MoltNet. Picked up by
-# :browser_tests.
+# and a fake TTS platform (chrome/test/data/molt_voice/article.html,
+# injection.html and transcript.html): the fenced prompt, the answer said, a
+# page that tells the model to say a voice command, "stop", MoltNet, a
+# video summarized from its transcript. Picked up by :browser_tests.
 source_set("voice_page_questions_browser_tests") {
   testonly = true
   defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]

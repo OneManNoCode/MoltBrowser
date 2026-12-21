@@ -279,6 +279,8 @@ enum class PageQuestionKind : uint8_t {
   kTopic,       // "what does it say about the battery?"
   kQuestion,    // "who wrote this?", "what's the price?"
   kMore,        // "tell me more": the next passages for the last question
+  kVideo,       // "summarize this video": from its transcript when the page
+                // shows one (video_transcript.h)
 };
 
 enum class Verbosity : uint8_t {

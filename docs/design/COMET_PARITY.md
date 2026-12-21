@@ -46,7 +46,7 @@ Legend:
 | 15 | Find past pages by meaning | Have | Yes | Omnibox `@memory`, chat `/history`; "find that article I read about X" by voice |
 | 16 | AI tab management | Partial | Yes | Chat `/triage`. Voice opens, closes and switches tabs, and "tidy my tabs" groups them by site. Missing: grouping by topic |
 | 17 | Fill forms from saved details | **Have (Dec 2026)** | **Yes (Dec 2026)** | Chat `/fill ai`. Voice: "fill this form with my details" (below) |
-| 18 | Video summaries and transcripts | Partial | Partial | Chat `/chapters` needs the transcript panel open; voice controls the player fully |
+| 18 | Video summaries and transcripts | Have | Yes | Chat `/chapters` needs the transcript panel open; "summarize this video" by voice opens it and answers from it |
 | 19 | Translate pages | Have | Yes | On-device `PageTranslationJob`, chat `/translate`; "translate this page to French" by voice |
 | 20 | Writing help in text fields | Have | Yes | Web AI Writer/Rewriter APIs, voice dictation; "rewrite this", "make it shorter", "fix the spelling" by voice |
 | 21 | Ad and tracker blocking | Have | n/a | MoltShield (`molt_ai/shield/`) |
@@ -71,9 +71,8 @@ end, and what reuses code that already exists.
 
 1. **Fill forms from saved details by voice.** Done in this change; see below.
 2. **Voice access to existing features.** Translate this page, find that
-   article I read, tidy my tabs and rewrite this field (done, see below);
-   summarize this video is next. The back ends exist; only voice commands and their
-   handling are missing.
+   article I read, tidy my tabs, rewrite this field and summarize this video
+   (all done, see below).
 3. **Ask and compare across tabs by voice.** "Compare these tabs", "what do my
    tabs say about X". This is also the base for comparing prices across
    sites.
@@ -174,6 +173,26 @@ Code:
   text goes to the model fenced as data, so instructions written in it are
   not followed. The reply is parsed strictly, cleaned of invisible
   characters, capped, and dropped if it contains the wake phrase.
+
+## Done: "summarize this video" by voice
+
+- **What to say,** on a video page: "summarize this video", "what is this
+  video about", "what does the video say". In Spanish: "resume este video",
+  "de qué trata este video".
+- **How:** if the page has a "Show transcript" button (YouTube does), the
+  browser presses it and waits for the panel. It then reads the
+  timestamped lines from the page's tree; page reading skips them, because
+  each line is a button. The on-device model gets the whole transcript, or
+  evenly spaced stretches of a long one, so the summary covers the whole
+  video. Without a transcript, the browser says so and summarizes the
+  page's description instead.
+- **Safety:** only a long run of lines a few seconds apart counts as a
+  transcript, so a description's chapter list or a timestamp in a comment
+  doesn't. Frames (ads) and hidden text are skipped. The transcript goes to
+  the model fenced as data, and the answer is checked for the wake phrase
+  like any page answer.
+- **Not yet checked on youtube.com itself:** the tests use pages built the
+  way YouTube's panel is drawn. A check on the live site is still to come.
 
 ## Sources
 

@@ -404,7 +404,7 @@ void CheckTurn(const VoiceTurn& turn,
         CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
         CHECK_GE(step.index, 0);
         CHECK_LE(step.index,
-                 static_cast<int>(molt_ai::voice::PageQuestionKind::kMore));
+                 static_cast<int>(molt_ai::voice::PageQuestionKind::kVideo));
         CHECK(!step.target.valid());
         break;
       case VoiceStepKind::kRead:

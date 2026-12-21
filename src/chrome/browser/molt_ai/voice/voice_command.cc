@@ -1102,6 +1102,9 @@ void SetPageQuestion(PatternVariant variant,
     case PatternVariant::kAskMore:
       command.page_question = PageQuestionKind::kMore;
       break;
+    case PatternVariant::kAskVideo:
+      command.page_question = PageQuestionKind::kVideo;
+      break;
     default:
       command.page_question = PageQuestionKind::kAbout;
       break;
@@ -1460,6 +1463,7 @@ VoiceCommand ParseVoiceCommand(std::string_view utterance,
       case PatternVariant::kAskTopic:
       case PatternVariant::kAskQuestion:
       case PatternVariant::kAskMore:
+      case PatternVariant::kAskVideo:
         SetPageQuestion(pattern.variant, u, command);
         break;
       case PatternVariant::kSettingsPrivacy:

@@ -760,10 +760,16 @@ constexpr CommandPattern kPatterns[] = {
      "(dime|leeme) que dice (la pagina|esta pagina|el articulo|este "
      "articulo|el texto) (sobre|de|acerca de) {query}",
      C::kAlways, V::kAskTopic},
+    {K::kAskPage, "(resume|resumir|resumeme) (el|este) (video|clip)",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage, "(haz|hazme|dame|dime) un resumen (del|de este) (video|clip)",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage, "de que (trata|va|habla) (este|el) (video|clip)", C::kAlways,
+     V::kAskVideo},
+    {K::kAskPage, "que dice (el|este) (video|clip)", C::kAlways, V::kAskVideo},
     {K::kAskPage,
      "de que (trata|va|habla) [esta pagina|la pagina|este articulo|el "
-     "articulo|esto|este video|el video|esta web|el texto|este texto|la "
-     "noticia|esta noticia]",
+     "articulo|esto|esta web|el texto|este texto|la noticia|esta noticia]",
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "que dice (la pagina|esta pagina|el articulo|este articulo|el texto|"
@@ -771,8 +777,7 @@ constexpr CommandPattern kPatterns[] = {
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "(resume|resumir|resumeme|haz un resumen de|hazme un resumen de) "
-     "[esto|eso|la pagina|esta pagina|el articulo|este articulo|el texto|el "
-     "video|este video]",
+     "[esto|eso|la pagina|esta pagina|el articulo|este articulo|el texto]",
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "(dame|dime|leeme|hazme|haz) un resumen [de (esto|eso|la pagina|esta "
@@ -1010,7 +1015,8 @@ constexpr CommandInfo kInfos[] = {
      "principales, qué dice sobre algo, quién la escribió, el precio. La IA "
      "del dispositivo responde a partir del texto de la página, brevemente, "
      "y dice cuando la página no lo dice. \"Cuéntame más\" sigue con los "
-     "pasajes siguientes.",
+     "pasajes siguientes. En un video, \"resume este video\" abre su "
+     "transcripción y responde a partir de ella.",
      "de qué trata esta página"},
     // Choosing.
     {K::kChoose, "Elegir",

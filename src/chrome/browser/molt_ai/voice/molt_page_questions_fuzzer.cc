@@ -39,6 +39,7 @@
 #include "chrome/browser/molt_ai/voice/page_questions.h"
 #include "chrome/browser/molt_ai/voice/page_reading.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
+#include "chrome/browser/molt_ai/voice/video_transcript.h"
 
 namespace {
 
@@ -237,6 +238,30 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
       break;
     }
   }
+
+  // "Summarize this video": the page's transcript, if it shows one, in
+  // time order, each line speech-safe and capped; the excerpt within its
+  // budget; the prompt fenced.
+  const std::vector<molt_ai::voice::TranscriptLine> transcript =
+      molt_ai::voice::FindTranscript(tree);
+  CHECK(transcript.empty() ||
+        transcript.size() >= molt_ai::voice::kMinTranscriptLines);
+  CHECK_LE(transcript.size(), molt_ai::voice::kMaxTranscriptLines);
+  for (size_t i = 0; i < transcript.size(); ++i) {
+    CheckSpeakable(transcript[i].text,
+                   molt_ai::voice::kMaxTranscriptLineChars + 1);
+    CHECK(!transcript[i].text.empty());
+    if (i > 0) {
+      CHECK_GE(transcript[i].seconds, transcript[i - 1].seconds);
+    }
+  }
+  const std::string lines =
+      molt_ai::voice::TranscriptExcerpt(transcript, budget.max_bytes);
+  CHECK_LE(lines.size(), budget.max_bytes);
+  PageQuestion video = MakePageQuestion(PageQuestionKind::kVideo, "");
+  video.from_transcript = !transcript.empty();
+  CheckPrompt(
+      molt_ai::voice::BuildVideoQuestionPrompt(video, tree.title, lines));
 
   // The model's reply.
   std::string wrapped(reply);

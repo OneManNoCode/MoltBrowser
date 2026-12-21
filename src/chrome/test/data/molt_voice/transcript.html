@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How bread is made - Video</title>
+</head>
+<body>
+<!-- A video page whose transcript is behind a button, drawn as YouTube's
+     panel is: each line a button holding its timestamp and its words. Used
+     by voice_page_questions_browsertest.cc ("summarize this video"). -->
+<main>
+<h1>How bread is made</h1>
+<p>A short film about a small bakery. Comments below.</p>
+<button id="show">Show transcript</button>
+<p>Chapters: <a href="#t0">0:00</a> Morning <a href="#t1">4:00</a> Baking</p>
+<div id="panel" role="region" aria-label="Transcript" hidden>
+<div class="segment" role="button" tabindex="0" aria-label="0 seconds The baker starts work at four in the morning."><div class="segment-timestamp">0:00</div><div class="segment-text">The baker starts work at four in the morning.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="5 seconds First she weighs the flour and the water."><div class="segment-timestamp">0:05</div><div class="segment-text">First she weighs the flour and the water.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="10 seconds Then the salt and a little yeast go in."><div class="segment-timestamp">0:10</div><div class="segment-text">Then the salt and a little yeast go in.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="15 seconds The dough is mixed for ten minutes."><div class="segment-timestamp">0:15</div><div class="segment-text">The dough is mixed for ten minutes.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="20 seconds It rests in a warm corner for an hour."><div class="segment-timestamp">0:20</div><div class="segment-text">It rests in a warm corner for an hour.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="25 seconds She folds it to make it stronger."><div class="segment-timestamp">0:25</div><div class="segment-text">She folds it to make it stronger.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="30 seconds Each loaf is shaped by hand."><div class="segment-timestamp">0:30</div><div class="segment-text">Each loaf is shaped by hand.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="35 seconds The loaves rise again in baskets."><div class="segment-timestamp">0:35</div><div class="segment-text">The loaves rise again in baskets.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="40 seconds The oven is heated as hot as it goes."><div class="segment-timestamp">0:40</div><div class="segment-text">The oven is heated as hot as it goes.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="45 seconds Steam keeps the crust soft at first."><div class="segment-timestamp">0:45</div><div class="segment-text">Steam keeps the crust soft at first.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="50 seconds After forty minutes the bread is golden."><div class="segment-timestamp">0:50</div><div class="segment-text">After forty minutes the bread is golden.</div></div>
+<div class="segment" role="button" tabindex="0" aria-label="55 seconds It cools on racks before it is sold."><div class="segment-timestamp">0:55</div><div class="segment-text">It cools on racks before it is sold.</div></div>
+</div>
+</main>
+<script>
+document.getElementById('show').addEventListener('click', () => {
+  // The panel's lines come a moment later, as a site's request would.
+  setTimeout(() => { document.getElementById('panel').hidden = false; }, 300);
+});
+</script>
+</body>
+</html>

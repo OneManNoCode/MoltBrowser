@@ -20,6 +20,7 @@
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
 #include "chrome/browser/molt_ai/voice/spoken_phrases.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
+#include "chrome/browser/molt_ai/voice/video_transcript.h"
 #include "chrome/services/molt_ai/inference/engine/raw_ptr_exclusion.h"
 
 namespace molt_ai {
@@ -809,6 +810,14 @@ std::string QuestionForModel(const PageQuestion& question, bool more) {
         asked.push_back('?');
       }
       break;
+    case PageQuestionKind::kVideo:
+      asked = question.from_transcript
+                  ? "What is this video about, from its transcript? Say it "
+                    "in two or three sentences."
+                  : "What is the video on this page about? Its transcript "
+                    "isn't on the page: answer from the page's text (its "
+                    "title and description) in two or three sentences.";
+      break;
   }
   if (more) {
     asked =
@@ -856,6 +865,26 @@ PageQuestionPrompt BuildPageQuestionPrompt(const PageQuestion& question,
   prompt.system_prompt = PageQuestionInstruction(question.language);
   prompt.user_message = where + "\n" + agent_safety::FenceUntrustedText(page) +
                         "\n\nQuestion: " + QuestionForModel(question, more);
+  return prompt;
+}
+
+PageQuestionPrompt BuildVideoQuestionPrompt(const PageQuestion& question,
+                                            std::string_view title,
+                                            std::string_view transcript) {
+  std::string page;
+  const std::string clean_title =
+      SpeechSafeText(title, kMaxTranscriptLineChars);
+  if (!clean_title.empty()) {
+    page += "Title: " + clean_title + "\n\n";
+  }
+  page += transcript;
+  PageQuestionPrompt prompt;
+  prompt.system_prompt = PageQuestionInstruction(question.language);
+  prompt.user_message =
+      "The video's title and lines of its transcript, each with its time "
+      "(\"[...]\" marks lines left out):\n" +
+      agent_safety::FenceUntrustedText(page) +
+      "\n\nQuestion: " + QuestionForModel(question, /*more=*/false);
   return prompt;
 }
 
@@ -1106,7 +1135,12 @@ PageAnswer PageAnswerFromModel(std::string_view reply,
             ? SpeechSafeText(question.text, kMaxTopicSaidChars)
             : std::string();
     answer.text =
-        topic.empty()
+        question.from_transcript
+            ? Said(language,
+                   "I couldn't tell from the transcript what the video is "
+                   "about.",
+                   {})
+        : topic.empty()
             ? Said(language, "The page doesn't say.", {})
             : Said(language, "The page doesn't seem to say anything about {0}.",
                    {topic});
@@ -1133,7 +1167,9 @@ PageAnswer PageAnswerFromModel(std::string_view reply,
     return answer;
   }
   answer.kind = PageAnswer::Kind::kAnswer;
-  answer.text = Said(language, "The page says: {0}", {clean});
+  answer.text = question.from_transcript
+                    ? Said(language, "The video says: {0}", {clean})
+                    : Said(language, "The page says: {0}", {clean});
   return answer;
 }
 

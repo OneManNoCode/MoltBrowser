@@ -707,9 +707,21 @@ constexpr CommandPattern kPatterns[] = {
      "(tell me|read me) what (it|this|the page|this page|the article|this "
      "article) says (about|on|regarding) {query}",
      C::kAlways, V::kAskTopic},
+    {K::kAskPage, "(summarize|summarise|sum up|recap) (the|this) (video|clip)",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage,
+     "(what is|whats) (this|the|this whole|the whole) (video|clip) about",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage,
+     "(give me|read me|tell me) [a|the] (summary|short summary|quick "
+     "summary|gist|overview) of (the|this) (video|clip)",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage,
+     "(what does|what do) (the|this) (video|clip|speaker|presenter) say",
+     C::kAlways, V::kAskVideo},
     {K::kAskPage,
      "(what is|whats) (this|the|this whole|the whole) (page|article|story|"
-     "post|site|website|text|document|video|piece|essay|thread) about",
+     "post|site|website|text|document|piece|essay|thread) about",
      C::kAlways, V::kAskAbout},
     {K::kAskPage, "(what is|whats) (it|this|that) [all] about", C::kAlways,
      V::kAskAbout},
@@ -719,8 +731,8 @@ constexpr CommandPattern kPatterns[] = {
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "(summarize|summarise|sum up|recap) [it|this|that|the (page|article|"
-     "story|post|text|document|video)|this (page|article|story|post|text|"
-     "document|video)]",
+     "story|post|text|document)|this (page|article|story|post|text|"
+     "document)]",
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "(give me|read me|tell me) [a|the] (summary|short summary|quick "
@@ -961,7 +973,9 @@ constexpr CommandInfo kInfos[] = {
      "Ask about the page you are on: what it is about, its main points, "
      "what it says about something, who wrote it, the price. The on-device "
      "AI answers from the page's text, briefly, and says when the page "
-     "doesn't say. \"Tell me more\" goes on with the next passages.",
+     "doesn't say. \"Tell me more\" goes on with the next passages. On a "
+     "video, \"summarize this video\" opens its transcript and answers from "
+     "that.",
      "what is this page about"},
     // Choosing.
     {K::kChoose, "Choosing",

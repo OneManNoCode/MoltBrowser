@@ -789,7 +789,7 @@ said.
 
 ## Questions about the page
 
-**Ask about the page you are on: what it is about, its main points, what it says about something, who wrote it, the price. The on-device AI answers from the page's text, briefly, and says when the page doesn't say. "Tell me more" goes on with the next passages.** For example: "what is this page about".
+**Ask about the page you are on: what it is about, its main points, what it says about something, who wrote it, the price. The on-device AI answers from the page's text, briefly, and says when the page doesn't say. "Tell me more" goes on with the next passages. On a video, "summarize this video" opens its transcript and answers from that.** For example: "what is this page about".
 
 - `(tell me more | what else does (it | the page | this page | the article | this article) say)`
 - `(read | tell | give | list | say) [me | us] the (main | key | important | most important) (points | ideas | facts | takeaways | things)`
@@ -799,10 +799,14 @@ said.
 - `(does | do | did) (it | this | the page | this page | the article | this article | the story | this story | the post | this post | the text) (say | mention | tell me) (anything | something) (about | on | regarding) {query}`
 - `(does | do) (it | the page | this page | the article | this article | the text) (mention | talk about | cover | discuss) {query}`
 - `(tell me | read me) what (it | this | the page | this page | the article | this article) says (about | on | regarding) {query}`
-- `(what is | whats) (this | the | this whole | the whole) (page | article | story | post | site | website | text | document | video | piece | essay | thread) about`
+- `(summarize | summarise | sum up | recap) (the | this) (video | clip)`
+- `(what is | whats) (this | the | this whole | the whole) (video | clip) about`
+- `(give me | read me | tell me) [a | the] (summary | short summary | quick summary | gist | overview) of (the | this) (video | clip)`
+- `(what does | what do) (the | this) (video | clip | speaker | presenter) say`
+- `(what is | whats) (this | the | this whole | the whole) (page | article | story | post | site | website | text | document | piece | essay | thread) about`
 - `(what is | whats) (it | this | that) [all] about`
 - `what (does | do) (it | this | the page | this page | the article | this article | the story | this story | the post | this post | the text) say`
-- `(summarize | summarise | sum up | recap) [it | this | that | the (page | article | story | post | text | document | video) | this (page | article | story | post | text | document | video)]`
+- `(summarize | summarise | sum up | recap) [it | this | that | the (page | article | story | post | text | document) | this (page | article | story | post | text | document)]`
 - `(give me | read me | tell me) [a | the] (summary | short summary | quick summary | gist | overview) [of (it | this | that | the (page | article | story | post | text) | this (page | article | story | post | text))]`
 - `(whats | what is) the (gist | summary) [of (it | this | that | the (page | article | story | post | text) | this (page | article | story | post | text))]`
 - `(summary | tldr | tl dr)`

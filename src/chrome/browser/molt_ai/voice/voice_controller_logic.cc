@@ -1196,6 +1196,11 @@ class Planner : public TurnPlanner {
                             : Tr("{0} is open.", {title}));
         }
         break;
+      case FollowUpKind::kSummarizeVideo:
+        if (env_.web_page) {
+          AskVideo();
+        }
+        break;
     }
   }
 
@@ -2410,12 +2415,43 @@ class Planner : public TurnPlanner {
       Say("I can only answer questions about web pages.");
       return;
     }
+    if (command.page_question == PageQuestionKind::kVideo) {
+      SummarizeVideo();
+      return;
+    }
     VoiceStep ask = Step(VoiceStepKind::kAskPage);
     ask.text = SpeechSafeText(command.text, kMaxCommandTextBytes);
     ask.index = static_cast<int>(command.page_question);
     Status(command.page_question == PageQuestionKind::kMore
                ? "Looking for more on the page"
                : "Looking at the page");
+    Add(std::move(ask));
+  }
+
+  // "Summarize this video": from its transcript (video_transcript.h). A
+  // page whose transcript is behind a button (YouTube's "Show transcript")
+  // gets it pressed first, and the question is asked once the panel has
+  // come; a page without one is summarized from its own text, which the
+  // browser says.
+  void SummarizeVideo() {
+    const PageItem* button = ItemSaying(
+        map_, ItemKind::kButton,
+        {"show transcript", "open transcript", "mostrar transcripcion",
+         "ver transcripcion", "abrir transcripcion"});
+    if (button && !button->disabled) {
+      Add(NodeStep(VoiceStepKind::kPress, button->handle,
+                   PageText(button->label)));
+      Status("Opening the transcript");
+      Add(WaitStep(FollowUpKind::kSummarizeVideo, std::string()));
+      return;
+    }
+    AskVideo();
+  }
+
+  void AskVideo() {
+    VoiceStep ask = Step(VoiceStepKind::kAskPage);
+    ask.index = static_cast<int>(PageQuestionKind::kVideo);
+    Status("Looking at the video");
     Add(std::move(ask));
   }
 
