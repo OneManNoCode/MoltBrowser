@@ -213,12 +213,21 @@ std::string NoPlannerSpeech(NoPlanner reason, std::string_view detail) {
   const std::string why = WithoutFinalStop(Spoken(detail));
   switch (reason) {
     case NoPlanner::kNoModel:
-      return Spoken(Said(kEn,
-                         "I can't do that by myself yet: no on-device AI "
-                         "model is installed. You can add one in the AI "
-                         "settings. Say what can I say to hear the commands "
-                         "I know.",
-                         {}));
+      // |detail| is the model chosen for this computer; empty when none
+      // fits its memory.
+      return Spoken(
+          why.empty()
+              ? Said(kEn,
+                     "I can't do that by myself: this computer doesn't have "
+                     "enough memory for the on-device AI. Say what can I say "
+                     "to hear the commands I know.",
+                     {})
+              : Said(kEn,
+                     "I can't do that by myself yet: I need {0}, the model "
+                     "chosen for this computer. You can download it in the "
+                     "AI settings. Say what can I say to hear the commands I "
+                     "know.",
+                     {why}));
     case NoPlanner::kUnsupported:
       return Spoken(why.empty()
                         ? Said(kEn,

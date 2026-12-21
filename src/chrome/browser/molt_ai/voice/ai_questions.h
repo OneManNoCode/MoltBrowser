@@ -82,6 +82,12 @@ struct AiAnswer {
 // the browser says in |language|.
 AiAnswer AiAnswerFromModel(std::string_view reply, Language language);
 
+// What the browser says when the browsing model (web_ai/browsing_model.h)
+// isn't downloaded: |model_name| is the one chosen for this computer, empty
+// when none fits its memory.
+std::string NoBrowsingModelSpeech(Language language,
+                                  std::string_view model_name);
+
 }  // namespace voice
 }  // namespace molt_ai
 

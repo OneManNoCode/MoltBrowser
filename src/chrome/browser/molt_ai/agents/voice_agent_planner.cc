@@ -17,9 +17,9 @@
 #include "chrome/browser/molt_ai/common/molt_blocking_scope.h"
 #include "chrome/browser/molt_ai/profile/molt_profile_store.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
+#include "chrome/browser/molt_ai/runtime/browsing_model_loader.h"
 #include "chrome/browser/molt_ai/voice/page_map.h"
 #include "chrome/browser/molt_ai/voice/page_map_text.h"
-#include "chrome/browser/molt_ai/web_ai/web_ai_policy.h"
 #include "content/public/browser/web_contents.h"
 
 namespace molt_ai {
@@ -101,43 +101,28 @@ VoiceAgentPlanner::~VoiceAgentPlanner() {
 
 // static
 VoiceAgentPlanner::ModelCheck VoiceAgentPlanner::EnsureModel() {
+  // The browser's own browsing model (browsing_model_loader.h): the best
+  // model measured on these tasks that fits this computer.
   ModelCheck check;
-  BrowserAIRuntime& runtime = BrowserAIRuntime::GetInstance();
-  const std::string unsupported = runtime.GetLocalInferenceUnsupportedReason();
-  if (!unsupported.empty()) {
-    check.reason = voice_agent::NoPlanner::kUnsupported;
-    check.detail = unsupported;
-    return check;
+  const BrowsingModelLoad load =
+      EnsureBrowsingModel(BrowserAIRuntime::GetInstance());
+  switch (load.problem) {
+    case BrowsingModelLoad::Problem::kNone:
+      check.ready = true;
+      break;
+    case BrowsingModelLoad::Problem::kUnsupported:
+      check.reason = voice_agent::NoPlanner::kUnsupported;
+      check.detail = load.detail;
+      break;
+    case BrowsingModelLoad::Problem::kNoModel:
+      check.reason = voice_agent::NoPlanner::kNoModel;
+      check.detail = load.model_name;
+      break;
+    case BrowsingModelLoad::Problem::kLoadFailed:
+      check.reason = voice_agent::NoPlanner::kLoadFailed;
+      check.detail = load.detail;
+      break;
   }
-  if (!runtime.GetLoadedModelId().empty()) {
-    check.ready = true;
-    return check;
-  }
-  // The model pages would get (web_ai_policy.h): with none loaded, the
-  // smallest one downloaded.
-  runtime.RefreshModelStatus();
-  std::vector<web_ai::ModelCandidate> candidates;
-  for (const ModelInfo& info : runtime.GetAvailableModels()) {
-    web_ai::ModelCandidate candidate;
-    candidate.model_id = info.model_id;
-    candidate.downloaded = info.is_downloaded;
-    candidate.ram_required_bytes = info.ram_required_bytes;
-    candidates.push_back(std::move(candidate));
-  }
-  const std::string model_id = web_ai::PickWebModel(
-      /*loaded_model_id=*/std::string(), /*default_model_id=*/std::string(),
-      candidates);
-  if (model_id.empty()) {
-    check.reason = voice_agent::NoPlanner::kNoModel;
-    return check;
-  }
-  std::string error;
-  if (!runtime.LoadModel(model_id, &error)) {
-    check.reason = voice_agent::NoPlanner::kLoadFailed;
-    check.detail = error;
-    return check;
-  }
-  check.ready = true;
   return check;
 }
 

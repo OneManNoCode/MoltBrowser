@@ -381,7 +381,8 @@ source_set("voice_page_questions") {
     "//chrome/browser/molt_ai:molt_ai_runtime",
   ]
 
-  # Which model to load: the one pages get (web_ai_policy.h).
+  # Which model to load: the browser's browsing model
+  # (runtime/browsing_model_loader.h, in :molt_ai_runtime).
   deps = [ "//chrome/browser/molt_ai/web_ai:logic" ]
 }
 

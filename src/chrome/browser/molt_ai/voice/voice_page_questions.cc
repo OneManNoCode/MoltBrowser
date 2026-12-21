@@ -15,10 +15,11 @@
 #include "base/no_destructor.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "chrome/browser/molt_ai/runtime/browsing_model_loader.h"
+#include "chrome/browser/molt_ai/voice/ai_questions.h"
 #include "chrome/browser/molt_ai/voice/page_map_text.h"
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
 #include "chrome/browser/molt_ai/voice/video_transcript.h"
-#include "chrome/browser/molt_ai/web_ai/web_ai_policy.h"
 
 namespace molt_ai {
 namespace voice {
@@ -38,8 +39,6 @@ constexpr std::string_view kNoMoreVideo =
     SaidLater("That's all I can say about the video.");
 constexpr std::string_view kStillWorkingText =
     SaidLater("Still working on it.");
-constexpr std::string_view kNoModel = SaidLater(
-    "The on-device AI isn't set up. You can download a model in settings.");
 constexpr std::string_view kUnsupported = SaidLater(
     "The on-device AI can't run on this computer, so I can't answer "
     "questions about pages.");
@@ -87,6 +86,9 @@ struct VoicePageQuestions::ModelCheck {
   bool ready = false;
   // When not ready: the words the browser says.
   std::string problem;
+  // No browsing model downloaded: |model_name| is the one to download.
+  bool no_model = false;
+  std::string model_name;
 };
 
 // static
@@ -107,43 +109,26 @@ VoicePageQuestions::~VoicePageQuestions() {
 
 // static
 VoicePageQuestions::ModelCheck VoicePageQuestions::EnsureModel() {
-  // As the planner fallback does (agents/voice_agent_planner.cc): the
-  // model loaded, else the one pages would get (web_ai_policy.h).
+  // The browser's own browsing model (browsing_model_loader.h), as the
+  // planner and "ask the AI" use.
   ModelCheck check;
-  BrowserAIRuntime& runtime = BrowserAIRuntime::GetInstance();
-  if (!runtime.GetLocalInferenceUnsupportedReason().empty()) {
-    check.problem = kUnsupported;
-    return check;
+  const BrowsingModelLoad load =
+      EnsureBrowsingModel(BrowserAIRuntime::GetInstance());
+  check.model_name = load.model_name;
+  switch (load.problem) {
+    case BrowsingModelLoad::Problem::kNone:
+      check.ready = true;
+      break;
+    case BrowsingModelLoad::Problem::kUnsupported:
+      check.problem = kUnsupported;
+      break;
+    case BrowsingModelLoad::Problem::kNoModel:
+      check.no_model = true;
+      break;
+    case BrowsingModelLoad::Problem::kLoadFailed:
+      check.problem = kLoadFailed;
+      break;
   }
-  if (!runtime.GetLoadedModelId().empty()) {
-    check.ready = true;
-    return check;
-  }
-  runtime.RefreshModelStatus();
-  std::vector<web_ai::ModelCandidate> candidates;
-  for (const ModelInfo& info : runtime.GetAvailableModels()) {
-    web_ai::ModelCandidate candidate;
-    candidate.model_id = info.model_id;
-    candidate.downloaded = info.is_downloaded;
-    candidate.ram_required_bytes = info.ram_required_bytes;
-    candidates.push_back(std::move(candidate));
-  }
-  const std::string model_id = web_ai::PickWebModel(
-      /*loaded_model_id=*/std::string(), /*default_model_id=*/std::string(),
-      candidates);
-  if (model_id.empty()) {
-    check.problem = kNoModel;
-    return check;
-  }
-  std::string error;
-  if (!runtime.LoadModel(model_id, &error)) {
-    // The runtime's reason goes to the log, not to the voice: the user
-    // hears what to do.
-    LOG(WARNING) << "[MoltVoice] page questions: the model didn't load";
-    check.problem = kLoadFailed;
-    return check;
-  }
-  check.ready = true;
   return check;
 }
 
@@ -283,7 +268,9 @@ void VoicePageQuestions::OnModelChecked(int run,
     return;
   }
   if (!check.ready) {
-    Finish(check.problem.empty() ? std::string(kNoModel) : check.problem,
+    Finish(check.no_model || check.problem.empty()
+               ? NoBrowsingModelSpeech(language_, check.model_name)
+               : check.problem,
            /*from_page=*/false);
     return;
   }

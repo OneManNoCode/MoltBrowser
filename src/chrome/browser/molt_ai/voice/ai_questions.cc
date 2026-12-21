@@ -114,5 +114,19 @@ AiAnswer AiAnswerFromModel(std::string_view reply, Language language) {
   return answer;
 }
 
+std::string NoBrowsingModelSpeech(Language language,
+                                  std::string_view model_name) {
+  if (model_name.empty()) {
+    return Said(language,
+                "This computer doesn't have enough memory for the "
+                "on-device AI.",
+                {});
+  }
+  return Said(language,
+              "The on-device AI needs {0}, the model chosen for this "
+              "computer. You can download it in the AI settings.",
+              {SpeechSafeText(model_name, 80)});
+}
+
 }  // namespace voice
 }  // namespace molt_ai

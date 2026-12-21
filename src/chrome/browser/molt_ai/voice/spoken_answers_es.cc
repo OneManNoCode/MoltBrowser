@@ -872,12 +872,17 @@ constexpr SpokenAnswer kAnswers[] = {
     {"I stopped: {0}. Say what can I say to hear the commands I know.",
      "Me he detenido: {0}. Di qué puedo decir para oír las órdenes que "
      "conozco."},
-    {"I can't do that by myself yet: no on-device AI model is installed. You "
-     "can add one in the AI settings. Say what can I say to hear the "
-     "commands I know.",
-     "Todavía no puedo hacer eso yo solo: no hay ningún modelo de IA "
-     "instalado en este dispositivo. Puedes añadir uno en la configuración "
-     "de IA. Di qué puedo decir para oír las órdenes que conozco."},
+    {"I can't do that by myself yet: I need {0}, the model chosen for this "
+     "computer. You can download it in the AI settings. Say what can I say "
+     "to hear the commands I know.",
+     "Todavía no puedo hacer eso yo solo: necesito {0}, el modelo elegido "
+     "para este ordenador. Puedes descargarlo en la configuración de la IA. "
+     "Di qué puedo decir para oír las órdenes que conozco."},
+    {"I can't do that by myself: this computer doesn't have enough memory "
+     "for the on-device AI. Say what can I say to hear the commands I know.",
+     "No puedo hacer eso yo solo: este ordenador no tiene memoria suficiente "
+     "para la IA del dispositivo. Di qué puedo decir para oír las órdenes "
+     "que conozco."},
     {"The on-device AI can't run on this computer. Say what can I say to "
      "hear the commands I know.",
      "La IA del dispositivo no puede funcionar en este ordenador. Di qué "
@@ -983,9 +988,12 @@ constexpr SpokenAnswer kAnswers[] = {
     {"Let me look at the page.", "Voy a mirar la página."},
     {"Let me look further.", "Voy a mirar más."},
     {"Still working on it.", "Sigo con ello."},
-    {"The on-device AI isn't set up. You can download a model in settings.",
-     "La IA del dispositivo no está configurada. Puedes descargar un modelo "
-     "en la configuración."},
+    {"The on-device AI needs {0}, the model chosen for this computer. You can "
+     "download it in the AI settings.",
+     "La IA del dispositivo necesita {0}, el modelo elegido para este "
+     "ordenador. Puedes descargarlo en la configuración de la IA."},
+    {"This computer doesn't have enough memory for the on-device AI.",
+     "Este ordenador no tiene memoria suficiente para la IA del dispositivo."},
     {"The on-device AI can't run on this computer, so I can't answer "
      "questions about pages.",
      "La IA del dispositivo no puede funcionar en este ordenador, así que no "
