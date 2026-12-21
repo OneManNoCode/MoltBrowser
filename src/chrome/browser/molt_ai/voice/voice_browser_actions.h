@@ -51,6 +51,7 @@
 #include "chrome/browser/molt_ai/voice/voice_browser_types.h"
 #include "chrome/browser/molt_ai/voice/voice_compare_tabs.h"
 #include "chrome/browser/molt_ai/voice/voice_controller_logic.h"
+#include "chrome/browser/molt_ai/voice/voice_mail.h"
 #include "chrome/browser/molt_ai/voice/voice_media_controls.h"
 #include "components/sessions/core/session_id.h"
 
@@ -217,6 +218,30 @@ class VoiceBrowserActions {
   Result AnswerBackgroundTask(bool yes);
   void OnBackgroundTaskReport(
       const automation::VoiceBackgroundTask::Report& report);
+  // The user's webmail or web calendar (voice_mail.h): the site found (a
+  // tab on it, else the history), its tab brought forward or opened, and,
+  // when |read|, its page read by the on-device model once it shows enough.
+  Result Mail(const VoiceStep& step, int run, bool read);
+  void OnMailHistory(int run,
+                     VoiceStep step,
+                     bool read,
+                     std::vector<VisitedPage> pages);
+  void OpenMailSite(int run,
+                    VoiceStep step,
+                    bool read,
+                    const MailSite* site,
+                    int tab_index);
+  void ReadMailPage(int run,
+                    base::WeakPtr<content::WebContents> contents,
+                    std::string topic,
+                    const MailSite* site,
+                    base::TimeTicks until);
+  void OnMailPageText(int run,
+                      base::WeakPtr<content::WebContents> contents,
+                      std::string topic,
+                      const MailSite* site,
+                      base::TimeTicks until,
+                      std::string text);
   void SetAlwaysListening(bool on);
   Result NewWindow(const VoiceStep& step);
   Result CloseWindow();

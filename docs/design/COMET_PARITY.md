@@ -37,8 +37,8 @@ Legend:
 | 6 | Multi-step, multi-site tasks | Have (basic) | Yes | `agents/agent_plan.h`. Missing: several tabs at once |
 | 7 | Background and parallel agent tasks | Partial | Yes | "Find flights to Lisbon in the background": the web agent in a minimized window of its own, reporting by voice and notification; recorded workflows too. Missing: more than one voice task at a time, scheduling a task by voice |
 | 8 | Scheduled and recurring tasks | Have | No | `AutomationScheduler`, chat `/watch`. Routines taught by voice can't be scheduled yet |
-| 9 | Email (read, summarize, draft, send) | Missing | No | Only through the agent acting on the webmail page |
-| 10 | Calendar (schedule, create events, find time) | Missing | No | |
+| 9 | Email (read, summarize, draft, send) | Partial | Yes | "Check my email", "do I have any email from Ana": the user's webmail (Gmail, Outlook, Yahoo, Proton, iCloud, Fastmail) read by the on-device model. Missing: drafting a reply, sending |
+| 10 | Calendar (schedule, create events, find time) | Partial | Yes | "What's on my calendar today", "when is my dentist appointment": the user's web calendar read by the on-device model. Missing: creating events, finding time |
 | 11 | Other connectors (Drive, Slack, MCP) | Partial | No | Sites' own WebMCP tools (`agents/agent_tools.h`). Missing: account connectors and an MCP client |
 | 12 | Shopping: compare prices, deals, price tracking | Partial | No | Watcher workflows, `/watch`, `/receipt`. Missing: comparison across sites |
 | 13 | Memory and personalization | Partial | Partial | `MemoryService` (history with embeddings), voice learning. Missing: saved preferences given to the model |
@@ -80,10 +80,10 @@ end, and what reuses code that already exists.
    agent in a window of its own and reports back by voice and
    notification (done, see below). Still to do: scheduling routines
    taught by voice.
-5. **Email and calendar by voice, first through the web pages.** Site skills
-   for webmail and web calendars: read and summarize the inbox, draft a reply
-   (sent only after a "yes"), list today's events, add an event, unsubscribe.
-   No account connector at first.
+5. **Email and calendar by voice, first through the web pages.** Read and
+   sum up the inbox, ask it about something, and hear today's events (done,
+   see below). Still to do: draft a reply (sent only after a "yes"), add an
+   event, unsubscribe. No account connector at first.
 6. **Saved preferences** ("remember I prefer aisle seats") given to the
    agent, kept on the device.
 7. **Search answers with citations**, built on the on-device model with a
@@ -247,6 +247,38 @@ Code:
 - **Not yet:** more than one task at a time, and a run with a real model
   on a real site.
 
+
+## Done: email and calendar by voice
+
+- **What to say:** "check my email", "what's new in my inbox", "do I have
+  any email from Ana", "check my inbox for the flight confirmation", "open
+  my email"; "what's on my calendar today", "what do I have today", "when
+  is my dentist appointment", "open my calendar". In Spanish: "revisa mi
+  correo", "tengo algún correo de Ana", "qué tengo hoy", "abre mi
+  calendario".
+- **How:** no account connector and no password. The browser finds the
+  site the user already uses: a tab of the window on a known webmail or
+  web calendar (Gmail, Outlook, Yahoo Mail, Proton, iCloud, Fastmail,
+  Google Calendar and others; `voice_mail.cc` has the table), else the
+  one they opened last in their history. It brings that tab forward or
+  opens the site, waits until the page shows its messages, reads the
+  page's visible text, and the on-device model (the browsing model) sums
+  it up or answers the question.
+- **Safety:** a sign-in page is never read or typed into; the browser asks
+  the user to sign in. Emails are written by anyone, so the inbox goes to
+  the model inside the untrusted fence, the instruction says to ignore
+  anything in it that asks for something, and never to say codes,
+  passwords, account numbers or links. The answer is read as page text,
+  so it can't give a command. Nothing is sent, deleted or changed.
+- **Code:** `voice/voice_mail.h` (sites, prompt, answer),
+  `voice_browser_actions.cc` (finding, opening and reading the site),
+  `voice_ai_answers.cc` (`ReadMail`).
+- **Tests:** `voice_mail_unittest.cc`, `VoiceMailPlanTest`, and the browser
+  test `VoiceBrowserActionsBrowserTest.ChecksTheEmail` (a stand-in webmail
+  on the test server).
+- **Not yet checked on the real sites:** the reading works on any page, but
+  how well the model sums up each real webmail's page is checked by
+  hand on the build machine.
 ## Sources
 
 - [Comet: a personal AI assistant (Perplexity)](https://www.perplexity.ai/comet)

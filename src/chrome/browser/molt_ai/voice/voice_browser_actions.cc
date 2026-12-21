@@ -336,6 +336,10 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
       return ShowBackgroundTask();
     case BrowserAction::kAnswerBackgroundTask:
       return AnswerBackgroundTask(step.flag);
+    case BrowserAction::kOpenMail:
+      return Mail(step, run, /*read=*/false);
+    case BrowserAction::kCheckMail:
+      return Mail(step, run, /*read=*/true);
     case BrowserAction::kSearchMemory:
       pending_run_ = run;
       SearchMemory(step, run);
@@ -1236,10 +1240,8 @@ struct TabTexts {
 
 }  // namespace
 
-// "Compare these tabs": the visible text of the window's web tabs (the
-// active one first, at most kMaxComparedTabs), read in an isolated world as
-// the chat's questions across tabs read it. Never a private or MoltNet
-// window's.
+// ---- Tasks in the background ----------------------------------------------
+
 VoiceBrowserActions::Result VoiceBrowserActions::StartBackgroundTask(
     const VoiceStep& step) {
   Result result;
@@ -1370,6 +1372,10 @@ void VoiceBrowserActions::OnBackgroundTaskReport(
   }
 }
 
+// "Compare these tabs": the visible text of the window's web tabs (the
+// active one first, at most kMaxComparedTabs), read in an isolated world as
+// the chat's questions across tabs read it. Never a private or MoltNet
+// window's.
 VoiceBrowserActions::Result VoiceBrowserActions::CompareTabs(
     const VoiceStep& step,
     int run) {
@@ -1488,6 +1494,293 @@ void VoiceBrowserActions::CompareTabTexts(int run,
               if (model) {
                 // Model output written from pages: read as page text, never
                 // a command.
+                self->delegate_->BrowserActionReads(text);
+              } else {
+                self->delegate_->BrowserActionSays(text);
+              }
+            }
+            self->Finish(run);
+          },
+          run_weak_factory_.GetWeakPtr(), run));
+}
+
+// ---- Mail and calendar ------------------------------------------------------
+
+namespace {
+
+// How long a webmail opened for reading gets to show its messages, and how
+// often the browser looks.
+constexpr base::TimeDelta kMailPageWait = base::Seconds(20);
+constexpr base::TimeDelta kMailPagePoll = base::Seconds(1);
+// The newest history entries looked through for the site the user uses.
+constexpr int kMailHistoryEntries = 300;
+
+MailKind MailKindOf(const VoiceStep& step) {
+  return step.flag ? MailKind::kCalendar : MailKind::kMail;
+}
+
+VisitedPage VisitedPageOf(const GURL& url) {
+  return {std::string(url.host()), std::string(url.path())};
+}
+
+}  // namespace
+
+// "Check my email", "open my calendar": a tab of the window already on the
+// user's webmail or web calendar (the active one first), else the one they
+// used last in the history (never a private window's: it has none).
+VoiceBrowserActions::Result VoiceBrowserActions::Mail(const VoiceStep& step,
+                                                      int run,
+                                                      bool read) {
+  Result result;
+  TabStripModel* model = browser_->GetTabStripModel();
+  if (!model) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  pending_run_ = run;
+  result.outcome = Outcome::kPending;
+  const MailKind kind = MailKindOf(step);
+  std::vector<int> order;
+  const int active = model->active_index();
+  if (active >= 0) {
+    order.push_back(active);
+  }
+  for (int i = 0; i < model->count(); ++i) {
+    if (i != active) {
+      order.push_back(i);
+    }
+  }
+  for (int i : order) {
+    content::WebContents* contents = model->GetWebContentsAt(i);
+    if (!contents) {
+      continue;
+    }
+    const GURL url = contents->GetLastCommittedURL();
+    if (const MailSite* site =
+            MailSiteFor(std::string(url.host()), url.path(), kind)) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE, base::BindOnce(&VoiceBrowserActions::OpenMailSite,
+                                    run_weak_factory_.GetWeakPtr(), run, step,
+                                    read, base::Unretained(site), i));
+      return result;
+    }
+  }
+  Profile* profile = GetProfile();
+  history::HistoryService* history =
+      profile && !profile->IsOffTheRecord()
+          ? HistoryServiceFactory::GetForProfile(
+                profile, ServiceAccessType::EXPLICIT_ACCESS)
+          : nullptr;
+  if (!history) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&VoiceBrowserActions::OnMailHistory,
+                                  run_weak_factory_.GetWeakPtr(), run, step,
+                                  read, std::vector<VisitedPage>()));
+    return result;
+  }
+  history::QueryOptions options;
+  options.max_count = kMailHistoryEntries;
+  options.duplicate_policy = history::QueryOptions::REMOVE_ALL_DUPLICATES;
+  history->QueryHistory(
+      std::u16string(), options,
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, VoiceStep step,
+             bool read, history::QueryResults results) {
+            if (!self) {
+              return;
+            }
+            std::vector<VisitedPage> pages;
+            for (const history::URLResult& entry : results) {
+              if (entry.url().SchemeIsHTTPOrHTTPS()) {
+                pages.push_back(VisitedPageOf(entry.url()));
+              }
+            }
+            self->OnMailHistory(run, std::move(step), read, std::move(pages));
+          },
+          run_weak_factory_.GetWeakPtr(), run, step, read),
+      &history_tracker_);
+  return result;
+}
+
+void VoiceBrowserActions::OnMailHistory(int run,
+                                        VoiceStep step,
+                                        bool read,
+                                        std::vector<VisitedPage> pages) {
+  if (run != pending_run_) {
+    return;
+  }
+  const MailSite* site = PickMailSite(pages, MailKindOf(step));
+  OpenMailSite(run, std::move(step), read, site, /*tab_index=*/-1);
+}
+
+void VoiceBrowserActions::OpenMailSite(int run,
+                                       VoiceStep step,
+                                       bool read,
+                                       const MailSite* site,
+                                       int tab_index) {
+  if (run != pending_run_) {
+    return;
+  }
+  const Language language = delegate_->BrowserActionLanguage();
+  const bool calendar = MailKindOf(step) == MailKind::kCalendar;
+  if (!site) {
+    delegate_->BrowserActionSays(
+        calendar ? Said(language,
+                        "I don't know which web calendar you use yet. Open it "
+                        "once, then ask again.",
+                        {})
+                 : Said(language,
+                        "I don't know which webmail you use yet. Open it once, "
+                        "for example say open gmail dot com, then ask again.",
+                        {}));
+    Finish(run);
+    return;
+  }
+  TabStripModel* model = browser_->GetTabStripModel();
+  content::WebContents* contents = nullptr;
+  if (model && tab_index >= 0 && tab_index < model->count()) {
+    model->ActivateTabAt(tab_index,
+                         TabStripUserGestureDetails(
+                             TabStripUserGestureDetails::GestureType::kOther));
+    contents = model->GetWebContentsAt(tab_index);
+  } else if (model) {
+    // Only the table's own https addresses are opened.
+    browser_->OpenGURL(GURL(site->open_url),
+                       WindowOpenDisposition::NEW_FOREGROUND_TAB);
+    contents = model->GetActiveWebContents();
+  }
+  const std::string name(site->name);
+  if (!read || !contents) {
+    delegate_->BrowserActionSays(Said(language, "Here's {0}.", {name}));
+    Finish(run);
+    return;
+  }
+  ReadMailPage(run, contents->GetWeakPtr(), step.text, site,
+               base::TimeTicks::Now() + kMailPageWait);
+}
+
+// The page's visible text, once it is the site's own page, loaded, and
+// showing enough (a webmail draws its messages after it loads); never a
+// sign-in page's.
+void VoiceBrowserActions::ReadMailPage(
+    int run,
+    base::WeakPtr<content::WebContents> contents,
+    std::string topic,
+    const MailSite* site,
+    base::TimeTicks until) {
+  if (run != pending_run_) {
+    return;
+  }
+  const Language language = delegate_->BrowserActionLanguage();
+  const std::string name(site->name);
+  if (!contents) {
+    delegate_->BrowserActionSays(
+        Said(language, "The {0} tab was closed.", {name}));
+    Finish(run);
+    return;
+  }
+  const GURL url = contents->GetLastCommittedURL();
+  const std::string host(url.host());
+  if (IsSignInPage(host, url.path())) {
+    delegate_->BrowserActionSays(
+        Said(language,
+             "Sign in to {0} in this tab, then ask again. I don't type "
+             "passwords.",
+             {name}));
+    Finish(run);
+    return;
+  }
+  const MailSite* there = MailSiteFor(host, url.path(), site->kind);
+  if (!there || there->id != site->id || contents->IsLoading() ||
+      !contents->GetPrimaryMainFrame() ||
+      !contents->GetPrimaryMainFrame()->IsRenderFrameLive()) {
+    OnMailPageText(run, std::move(contents), std::move(topic), site, until,
+                   std::string());
+    return;
+  }
+  // The app's main region when it holds enough, else the whole page.
+  static constexpr char16_t kReadMailText[] =
+      u"(() => { const b = document.body; if (!b) return ''; "
+      u"const m = document.querySelector('[role=main]'); "
+      u"const t = (m && m.innerText) || ''; "
+      u"return (t.length >= 200 ? t : b.innerText).slice(0, 65536); })()";
+  contents->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+      kReadMailText,
+      mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+          base::BindOnce(
+              [](base::WeakPtr<VoiceBrowserActions> self, int run,
+                 base::WeakPtr<content::WebContents> contents,
+                 std::string topic, const MailSite* site, base::TimeTicks until,
+                 base::Value value) {
+                if (self) {
+                  // Page text (emails anyone wrote): untrusted, capped here
+                  // and cleaned by BuildMailPrompt().
+                  self->OnMailPageText(
+                      run, std::move(contents), std::move(topic), site, until,
+                      value.is_string()
+                          ? value.GetString().substr(0, kMaxMailTextBytes)
+                          : std::string());
+                }
+              },
+              run_weak_factory_.GetWeakPtr(), run, contents, topic,
+              base::Unretained(site), until),
+          base::Value()),
+      content::ISOLATED_WORLD_ID_CONTENT_END);
+}
+
+void VoiceBrowserActions::OnMailPageText(
+    int run,
+    base::WeakPtr<content::WebContents> contents,
+    std::string topic,
+    const MailSite* site,
+    base::TimeTicks until,
+    std::string text) {
+  if (run != pending_run_) {
+    return;
+  }
+  const Language language = delegate_->BrowserActionLanguage();
+  if (text.size() < kMinMailTextBytes) {
+    if (base::TimeTicks::Now() < until) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(&VoiceBrowserActions::ReadMailPage,
+                         run_weak_factory_.GetWeakPtr(), run,
+                         std::move(contents), std::move(topic),
+                         base::Unretained(site), until),
+          kMailPagePoll);
+      return;
+    }
+    if (text.empty()) {
+      delegate_->BrowserActionSays(
+          Said(language,
+               "I couldn't read {0}. Check that you're signed in, then ask "
+               "again.",
+               {std::string(site->name)}));
+      Finish(run);
+      return;
+    }
+  }
+  const std::string title =
+      contents ? base::UTF16ToUTF8(contents->GetTitle()) : std::string();
+  ai_answers_->ReadMail(
+      *site, title, text, topic, language,
+      base::BindRepeating(
+          [](base::WeakPtr<VoiceBrowserActions> self, const std::string& said) {
+            if (self) {
+              self->delegate_->BrowserActionSays(said);
+            }
+          },
+          run_weak_factory_.GetWeakPtr()),
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, std::string text,
+             bool model) {
+            if (!self || run != self->pending_run_) {
+              return;
+            }
+            if (!text.empty()) {
+              if (model) {
+                // Model output written from emails: read as page text,
+                // never a command.
                 self->delegate_->BrowserActionReads(text);
               } else {
                 self->delegate_->BrowserActionSays(text);

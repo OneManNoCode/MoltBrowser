@@ -132,6 +132,33 @@ constexpr CommandPattern kPatterns[] = {
     {K::kShowBackgroundTask, "como va la tarea [que esta] en segundo plano"},
     {K::kBackgroundTask, "en segundo plano {text}"},
     {K::kBackgroundTask, "{text} en segundo plano"},
+    // El correo y el calendario web del usuario (voice_mail.h).
+    {K::kOpenMail,
+     "(abre|muestrame|ensename|ve a|llevame a) [mi] (correo|email|bandeja "
+     "de entrada|correo electronico)"},
+    {K::kOpenCalendar,
+     "(abre|muestrame|ensename|ve a|llevame a) [mi] (calendario|agenda)"},
+    {K::kCheckMail,
+     "(revisa|revisame|lee|leeme|resume|resumeme|mira) [mi] (correo|email|"
+     "emails|bandeja de entrada|correo electronico)"},
+    {K::kCheckMail,
+     "que hay [de nuevo|nuevo] en mi (correo|email|bandeja de entrada)"},
+    {K::kCheckMail,
+     "(tengo|hay) [algun|un] (correo|correos|email|emails|mensaje|mensajes) "
+     "[nuevo|nuevos]"},
+    {K::kCheckMail,
+     "(tengo|hay) [algun|un] (correo|correos|email|emails|mensaje|mensajes) "
+     "(de|sobre) {text}"},
+    {K::kCheckMail, "busca en mi (correo|email|bandeja de entrada) {text}"},
+    {K::kCheckCalendar,
+     "que tengo (hoy|para hoy|en mi calendario|en mi agenda)"},
+    {K::kCheckCalendar, "que hay en mi (calendario|agenda) [hoy|para hoy]"},
+    {K::kCheckCalendar,
+     "(revisa|revisame|lee|leeme|mira) mi (calendario|agenda)"},
+    {K::kCheckCalendar,
+     "(tengo|hay) [alguna|algun] (reunion|reuniones|cita|citas|evento|"
+     "eventos) hoy"},
+    {K::kCheckCalendar, "(cuando es|a que hora es) mi {text}"},
     {K::kStartOver,
      "(empecemos de nuevo|empecemos otra vez|empieza de cero|empecemos de "
      "cero|desde cero|volvamos a empezar|vamos a empezar de nuevo|empezar "
@@ -1125,6 +1152,18 @@ constexpr CommandInfo kInfos[] = {
     {K::kStopBackgroundTask, "El navegador",
      "Detén la tarea en segundo plano y cierra su ventana.",
      "para la tarea en segundo plano"},
+    {K::kCheckMail, "El navegador",
+     "Escucha qué hay en tu bandeja de entrada, o busca algo en ella: lo lee "
+     "la IA del dispositivo en el correo web donde tienes la sesión.",
+     "tengo algún correo de Ana"},
+    {K::kOpenMail, "El navegador",
+     "Abre el correo web que usas (Gmail, Outlook y otros).", "abre mi correo"},
+    {K::kCheckCalendar, "El navegador",
+     "Escucha qué tienes hoy en tu calendario web, leído por la IA del "
+     "dispositivo.",
+     "qué tengo hoy"},
+    {K::kOpenCalendar, "El navegador", "Abre el calendario web que usas.",
+     "abre mi calendario"},
     {K::kUngroupTabs, "El navegador", "Saca las pestañas de sus grupos.",
      "desagrupa mis pestañas"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",

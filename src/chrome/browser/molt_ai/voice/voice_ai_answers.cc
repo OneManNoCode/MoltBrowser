@@ -185,6 +185,39 @@ void VoiceAiAnswers::CompareTabs(std::vector<TabText> tabs,
   Start(std::move(chat), std::move(options));
 }
 
+void VoiceAiAnswers::ReadMail(const MailSite& site,
+                              const std::string& title,
+                              const std::string& text,
+                              const std::string& topic,
+                              Language language,
+                              ProgressCallback progress,
+                              DoneCallback done) {
+  Cancel();
+  language_ = language;
+  mode_ = Mode::kMail;
+  mail_kind_ = site.kind;
+  topic_ = topic;
+  done_ = std::move(done);
+  run_ = ++next_run_;
+  const MailPrompt prompt = BuildMailPrompt(site, title, text, topic, language);
+  if (prompt.user_message.empty()) {
+    FinishSoon(
+        site.kind == MailKind::kMail
+            ? Said(language, "I couldn't see any messages in your inbox.", {})
+            : Said(language, "I couldn't see any events on your calendar.",
+                   {}));
+    return;
+  }
+  progress_ = std::move(progress);
+  ChatPrompt chat;
+  chat.system_prompt = prompt.system_prompt;
+  chat.user_message = prompt.user_message;
+  PromptOptions options;
+  options.max_tokens = kPageAnswerMaxTokens;
+  options.json_schema = std::string(PageAnswerSchema());
+  Start(std::move(chat), std::move(options));
+}
+
 void VoiceAiAnswers::Start(ChatPrompt chat, PromptOptions options) {
   if (progress_) {
     progress_.Run(Localized(language_, kStart));
@@ -289,6 +322,12 @@ void VoiceAiAnswers::OnReply(int run, GenerationResult result) {
   // Model output: hostile.
   if (mode_ == Mode::kTabs) {
     PageAnswer answer = TabsAnswerFromModel(result.text, topic_, language_);
+    Finish(std::move(answer.text), answer.kind == PageAnswer::Kind::kAnswer);
+    return;
+  }
+  if (mode_ == Mode::kMail) {
+    PageAnswer answer =
+        MailAnswerFromModel(result.text, mail_kind_, topic_, language_);
     Finish(std::move(answer.text), answer.kind == PageAnswer::Kind::kAnswer);
     return;
   }

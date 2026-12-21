@@ -674,6 +674,30 @@ primera que encaja con todo lo que dijiste.
 
 - `(para | deten | cancela | termina) la tarea [que esta] en segundo plano`
 
+**Escucha qué hay en tu bandeja de entrada, o busca algo en ella: lo lee la IA del dispositivo en el correo web donde tienes la sesión.** Por ejemplo: "tengo algún correo de Ana".
+
+- `(revisa | revisame | lee | leeme | resume | resumeme | mira) [mi] (correo | email | emails | bandeja de entrada | correo electronico)`
+- `que hay [de nuevo | nuevo] en mi (correo | email | bandeja de entrada)`
+- `(tengo | hay) [algun | un] (correo | correos | email | emails | mensaje | mensajes) [nuevo | nuevos]`
+- `(tengo | hay) [algun | un] (correo | correos | email | emails | mensaje | mensajes) (de | sobre) {text}`
+- `busca en mi (correo | email | bandeja de entrada) {text}`
+
+**Abre el correo web que usas (Gmail, Outlook y otros).** Por ejemplo: "abre mi correo".
+
+- `(abre | muestrame | ensename | ve a | llevame a) [mi] (correo | email | bandeja de entrada | correo electronico)`
+
+**Escucha qué tienes hoy en tu calendario web, leído por la IA del dispositivo.** Por ejemplo: "qué tengo hoy".
+
+- `que tengo (hoy | para hoy | en mi calendario | en mi agenda)`
+- `que hay en mi (calendario | agenda) [hoy | para hoy]`
+- `(revisa | revisame | lee | leeme | mira) mi (calendario | agenda)`
+- `(tengo | hay) [alguna | algun] (reunion | reuniones | cita | citas | evento | eventos) hoy`
+- `(cuando es | a que hora es) mi {text}`
+
+**Abre el calendario web que usas.** Por ejemplo: "abre mi calendario".
+
+- `(abre | muestrame | ensename | ve a | llevame a) [mi] (calendario | agenda)`
+
 **Saca las pestañas de sus grupos.** Por ejemplo: "desagrupa mis pestañas".
 
 - `(desagrupa | desagrupar | desagrupame) [todas] [mis | las | estas] pestanas`

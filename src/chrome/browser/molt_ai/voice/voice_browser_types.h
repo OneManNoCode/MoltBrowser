@@ -94,6 +94,12 @@ enum class BrowserAction : uint8_t {
   kShowBackgroundTask,
   // The question the background task waits on answered: |flag| yes.
   kAnswerBackgroundTask,
+  // The user's webmail, or web calendar when |flag| (voice_mail.h): its tab
+  // brought forward, or the site they last used opened.
+  kOpenMail,
+  // The same, then its page read by the on-device model: summed up, or
+  // asked about |text|. The answer is read as page text.
+  kCheckMail,
 };
 
 // The browser's lists voice mode reads.

@@ -1483,6 +1483,37 @@ constexpr SpokenAnswer kAnswers[] = {
     {"use the page's {0} tool", "usar la herramienta {0} de la página"},
     {"use another site's {0} tool, in a frame on {1}",
      "usar la herramienta {0} de otro sitio, en un marco de {1}"},
+    // El correo y el calendario web (voice_mail.h).
+    {"Checking your email", "Revisando tu correo"},
+    {"Checking your calendar", "Revisando tu calendario"},
+    {"Opening your email", "Abriendo tu correo"},
+    {"Opening your calendar", "Abriendo tu calendario"},
+    {"From your email: {0}", "En tu correo: {0}"},
+    {"From your calendar: {0}", "En tu calendario: {0}"},
+    {"I didn't find anything about {0} in your inbox.",
+     "No encontré nada sobre {0} en tu bandeja de entrada."},
+    {"I didn't find anything about {0} on your calendar.",
+     "No encontré nada sobre {0} en tu calendario."},
+    {"I couldn't see any messages in your inbox.",
+     "No vi ningún mensaje en tu bandeja de entrada."},
+    {"I couldn't see any events on your calendar.",
+     "No vi ningún evento en tu calendario."},
+    {"I don't know which webmail you use yet. Open it once, for example say "
+     "open gmail dot com, then ask again.",
+     "Aún no sé qué correo web usas. Ábrelo una vez, por ejemplo di abre "
+     "gmail punto com, y vuelve a preguntar."},
+    {"I don't know which web calendar you use yet. Open it once, then ask "
+     "again.",
+     "Aún no sé qué calendario web usas. Ábrelo una vez y vuelve a "
+     "preguntar."},
+    {"Here's {0}.", "Aquí tienes {0}."},
+    {"The {0} tab was closed.", "La pestaña de {0} se cerró."},
+    {"Sign in to {0} in this tab, then ask again. I don't type passwords.",
+     "Inicia sesión en {0} en esta pestaña y vuelve a preguntar. Yo no "
+     "escribo contraseñas."},
+    {"I couldn't read {0}. Check that you're signed in, then ask again.",
+     "No pude leer {0}. Comprueba que tienes la sesión iniciada y vuelve a "
+     "preguntar."},
 };
 
 }  // namespace

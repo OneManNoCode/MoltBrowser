@@ -330,6 +330,11 @@ source_set("page_questions") {
     "voice_compare_tabs.cc",
     "voice_compare_tabs.h",
 
+    # The user's webmail and web calendar read by the on-device model
+    # (voice_mail.h).
+    "voice_mail.cc",
+    "voice_mail.h",
+
     # "Rewrite this", "make it shorter": the focused field's text rewritten
     # by the on-device model (voice_rewrite.h).
     "voice_rewrite.cc",
@@ -396,6 +401,7 @@ source_set("page_questions_unit_tests") {
     "page_questions_unittest.cc",
     "video_transcript_unittest.cc",
     "voice_compare_tabs_unittest.cc",
+    "voice_mail_unittest.cc",
   ]
 
   deps = [

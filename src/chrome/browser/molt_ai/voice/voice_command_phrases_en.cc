@@ -118,6 +118,45 @@ constexpr CommandPattern kPatterns[] = {
     {K::kBackgroundTask, "(do|run) [this|it] in the background {text}"},
     {K::kBackgroundTask, "in the background {text}"},
     {K::kBackgroundTask, "{text} in the background"},
+    // The user's webmail and web calendar, read by the on-device model
+    // (voice_mail.h); |text|: what to look for. Before sites: "open my
+    // email" is no site called "my email".
+    {K::kOpenMail,
+     "(open|show|show me|go to|take me to) [my] (email|emails|inbox|mail|"
+     "e mail|webmail)"},
+    {K::kOpenCalendar,
+     "(open|show|show me|go to|take me to) [my] (calendar|schedule|agenda)"},
+    {K::kCheckMail,
+     "(check|read|summarize|sum up|go through) [me] [my] (email|emails|"
+     "inbox|mail|e mail|e mails)"},
+    {K::kCheckMail, "(whats|what is) [new] in my (email|inbox|mail)"},
+    {K::kCheckMail,
+     "(do|did) i (have|get|got) [any|an|a|new|any new] (email|emails|mail|"
+     "e mail|e mails|message|messages)"},
+    {K::kCheckMail, "(any|got any) new (email|emails|mail|messages)"},
+    {K::kCheckMail,
+     "(do|did) i (have|get|got) [any|an|a|new|any new] (email|emails|mail|"
+     "e mail|e mails|message|messages) (from|about) {text}"},
+    {K::kCheckMail,
+     "(check|search|look in|look through) my (email|emails|inbox|mail) for "
+     "{text}"},
+    {K::kCheckMail,
+     "(whats|what is) the (email|mail|message) from {text} "
+     "about"},
+    {K::kCheckCalendar,
+     "(whats|what is) (on|in) my (calendar|schedule|agenda) [today|for "
+     "today]"},
+    {K::kCheckCalendar,
+     "(whats|what is) my (schedule|agenda) [today|for today|like today]"},
+    {K::kCheckCalendar,
+     "what do i have (today|on today|on my calendar|scheduled today|planned "
+     "today)"},
+    {K::kCheckCalendar,
+     "(check|read|go through) [me] my (calendar|schedule|agenda)"},
+    {K::kCheckCalendar,
+     "(do|did) i have [any] (meeting|meetings|event|events|appointment|"
+     "appointments) today"},
+    {K::kCheckCalendar, "(when is|whens|what time is) my {text}"},
     {K::kStartOver,
      "(start over|start again|begin again|lets start over|lets start again|"
      "start from scratch|start afresh|reset|reset everything|clear "
@@ -1085,6 +1124,17 @@ constexpr CommandInfo kInfos[] = {
     {K::kStopBackgroundTask, "The browser itself",
      "Stop the background task and close its window.",
      "stop the background task"},
+    {K::kCheckMail, "The browser itself",
+     "Hear what's in your inbox, or look for something in it, read by the "
+     "on-device AI from the webmail you're signed in to.",
+     "do I have any email from Ana"},
+    {K::kOpenMail, "The browser itself",
+     "Open the webmail you use (Gmail, Outlook and others).", "open my email"},
+    {K::kCheckCalendar, "The browser itself",
+     "Hear what's on your web calendar today, read by the on-device AI.",
+     "what's on my calendar today"},
+    {K::kOpenCalendar, "The browser itself", "Open the web calendar you use.",
+     "open my calendar"},
     {K::kUngroupTabs, "The browser itself",
      "Take the tabs out of their groups.", "ungroup my tabs"},
     {K::kRemoveBookmark, "The browser itself", "Remove this page's bookmark.",

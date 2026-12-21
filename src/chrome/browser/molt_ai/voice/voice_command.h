@@ -236,6 +236,12 @@ enum class VoiceCommandKind : uint8_t {
   kBackgroundTask,
   kStopBackgroundTask,
   kShowBackgroundTask,
+  // The user's webmail and web calendar (voice_mail.h): opened, or read by
+  // the on-device model (|text|: what to look for, if said).
+  kCheckMail,
+  kOpenMail,
+  kCheckCalendar,
+  kOpenCalendar,
 };
 
 // kCompareTabs: the window's web tabs compared at most, and the least that
@@ -245,7 +251,7 @@ inline constexpr size_t kMinComparedTabs = 2;
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kShowBackgroundTask;
+    VoiceCommandKind::kOpenCalendar;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 

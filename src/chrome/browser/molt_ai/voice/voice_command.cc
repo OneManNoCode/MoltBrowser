@@ -153,6 +153,10 @@ constexpr std::array<std::string_view, kVoiceCommandKindCount> kKindNames = {
     "background_task",
     "stop_background_task",
     "show_background_task",
+    "check_mail",
+    "open_mail",
+    "check_calendar",
+    "open_calendar",
 };
 
 // --- Patterns ---------------------------------------------------------------
@@ -1282,6 +1286,10 @@ bool ActsOnTheBrowser(VoiceCommandKind kind) {
     case K::kBackgroundTask:
     case K::kStopBackgroundTask:
     case K::kShowBackgroundTask:
+    case K::kCheckMail:
+    case K::kOpenMail:
+    case K::kCheckCalendar:
+    case K::kOpenCalendar:
       return true;
     default:
       return false;

@@ -684,6 +684,29 @@ void BackgroundTaskWindow(BrowserAction action, TurnPlanner& p) {
   p.Add(BrowserStep(action));
 }
 
+// "Check my email", "do I have any email from Ana", "what's on my calendar
+// today", "open my email": the user's own webmail or web calendar
+// (voice_mail.h), its tab brought forward or the site they last used
+// opened; read by the on-device model unless only opened. The browser
+// finds the site and reads the page; a sign-in page is never read.
+void Mail(const VoiceCommand& command,
+          bool calendar,
+          bool read,
+          TurnPlanner& p) {
+  VoiceStep step =
+      BrowserStep(read ? BrowserAction::kCheckMail : BrowserAction::kOpenMail);
+  step.flag = calendar;
+  if (read) {
+    step.text = PageText(command.text);
+  }
+  p.Add(std::move(step));
+  if (read) {
+    p.Status(calendar ? "Checking your calendar" : "Checking your email");
+  } else {
+    p.Status(calendar ? "Opening your calendar" : "Opening your email");
+  }
+}
+
 void UngroupTabs(TurnPlanner& p) {
   const VoiceEnvironment& env = p.Env();
   if (std::none_of(env.tabs.begin(), env.tabs.end(),
@@ -1239,6 +1262,18 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
       return;
     case K::kShowBackgroundTask:
       BackgroundTaskWindow(BrowserAction::kShowBackgroundTask, p);
+      return;
+    case K::kCheckMail:
+      Mail(command, /*calendar=*/false, /*read=*/true, p);
+      return;
+    case K::kOpenMail:
+      Mail(command, /*calendar=*/false, /*read=*/false, p);
+      return;
+    case K::kCheckCalendar:
+      Mail(command, /*calendar=*/true, /*read=*/true, p);
+      return;
+    case K::kOpenCalendar:
+      Mail(command, /*calendar=*/true, /*read=*/false, p);
       return;
     case K::kReopenTab:
       p.Add(BrowserStep(BrowserAction::kReopenTab));

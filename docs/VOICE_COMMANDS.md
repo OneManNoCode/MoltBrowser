@@ -1014,6 +1014,33 @@ said.
 
 - `(stop | cancel | end) [the | my] background (task | job)`
 
+**Hear what's in your inbox, or look for something in it, read by the on-device AI from the webmail you're signed in to.** For example: "do I have any email from Ana".
+
+- `(check | read | summarize | sum up | go through) [me] [my] (email | emails | inbox | mail | e mail | e mails)`
+- `(whats | what is) [new] in my (email | inbox | mail)`
+- `(do | did) i (have | get | got) [any | an | a | new | any new] (email | emails | mail | e mail | e mails | message | messages)`
+- `(any | got any) new (email | emails | mail | messages)`
+- `(do | did) i (have | get | got) [any | an | a | new | any new] (email | emails | mail | e mail | e mails | message | messages) (from | about) {text}`
+- `(check | search | look in | look through) my (email | emails | inbox | mail) for {text}`
+- `(whats | what is) the (email | mail | message) from {text} about`
+
+**Open the webmail you use (Gmail, Outlook and others).** For example: "open my email".
+
+- `(open | show | show me | go to | take me to) [my] (email | emails | inbox | mail | e mail | webmail)`
+
+**Hear what's on your web calendar today, read by the on-device AI.** For example: "what's on my calendar today".
+
+- `(whats | what is) (on | in) my (calendar | schedule | agenda) [today | for today]`
+- `(whats | what is) my (schedule | agenda) [today | for today | like today]`
+- `what do i have (today | on today | on my calendar | scheduled today | planned today)`
+- `(check | read | go through) [me] my (calendar | schedule | agenda)`
+- `(do | did) i have [any] (meeting | meetings | event | events | appointment | appointments) today`
+- `(when is | whens | what time is) my {text}`
+
+**Open the web calendar you use.** For example: "open my calendar".
+
+- `(open | show | show me | go to | take me to) [my] (calendar | schedule | agenda)`
+
 **Take the tabs out of their groups.** For example: "ungroup my tabs".
 
 - `ungroup [all] [my | the | these] tabs`

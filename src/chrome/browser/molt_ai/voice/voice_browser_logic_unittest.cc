@@ -1765,6 +1765,92 @@ TEST(VoiceBrowserLogicTest, NothingInMoltNet) {
   }
 }
 
+TEST(VoiceMailPlanTest, TheCommands) {
+  struct Case {
+    std::string_view said;
+    CK kind;
+    std::string_view topic;
+  };
+  const Case english[] = {
+      {"check my email", CK::kCheckMail, ""},
+      {"read me my emails", CK::kCheckMail, ""},
+      {"summarize my inbox", CK::kCheckMail, ""},
+      {"what's new in my inbox", CK::kCheckMail, ""},
+      {"do i have any new email", CK::kCheckMail, ""},
+      {"did i get an email", CK::kCheckMail, ""},
+      {"any new emails", CK::kCheckMail, ""},
+      {"do i have any email from ana", CK::kCheckMail, "ana"},
+      {"did i get an email about the invoice", CK::kCheckMail, "the invoice"},
+      {"check my inbox for the flight confirmation", CK::kCheckMail,
+       "the flight confirmation"},
+      {"what's the email from the bank about", CK::kCheckMail, "the bank"},
+      {"open my email", CK::kOpenMail, ""},
+      {"show me my inbox", CK::kOpenMail, ""},
+      {"what's on my calendar today", CK::kCheckCalendar, ""},
+      {"what do i have today", CK::kCheckCalendar, ""},
+      {"what's my schedule like today", CK::kCheckCalendar, ""},
+      {"do i have any meetings today", CK::kCheckCalendar, ""},
+      {"when is my dentist appointment", CK::kCheckCalendar,
+       "dentist appointment"},
+      {"open my calendar", CK::kOpenCalendar, ""},
+  };
+  for (const Case& c : english) {
+    const VoiceCommand command = Parse(c.said);
+    EXPECT_EQ(command.kind, c.kind) << c.said;
+    EXPECT_EQ(command.text, c.topic) << c.said;
+  }
+  const Case spanish[] = {
+      {"revisa mi correo", CK::kCheckMail, ""},
+      {"qué hay de nuevo en mi bandeja de entrada", CK::kCheckMail, ""},
+      {"tengo algún correo nuevo", CK::kCheckMail, ""},
+      {"tengo algún correo de ana", CK::kCheckMail, "ana"},
+      {"abre mi correo", CK::kOpenMail, ""},
+      {"qué tengo hoy", CK::kCheckCalendar, ""},
+      {"tengo alguna reunión hoy", CK::kCheckCalendar, ""},
+      {"cuándo es mi cita con el dentista", CK::kCheckCalendar,
+       "cita con el dentista"},
+      {"abre mi calendario", CK::kOpenCalendar, ""},
+  };
+  for (const Case& c : spanish) {
+    const VoiceCommand command = Parse(c.said, Language::kSpanish);
+    EXPECT_EQ(command.kind, c.kind) << c.said;
+    EXPECT_EQ(command.text, c.topic) << c.said;
+  }
+  for (CK kind :
+       {CK::kCheckMail, CK::kOpenMail, CK::kCheckCalendar, CK::kOpenCalendar}) {
+    EXPECT_TRUE(ActsOnTheBrowser(kind));
+  }
+  // Pages' own words stay the page's.
+  EXPECT_NE(Parse("read the email").kind, CK::kCheckMail);
+}
+
+TEST(VoiceMailPlanTest, TheTurns) {
+  VoiceEnvironment env = Env();
+  env.browser.known = true;
+  Conversation c(BuildPageMap(TextPage()), env);
+  VoiceTurn turn = c.Say("do i have any email from ana");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kCheckMail);
+  EXPECT_FALSE(step->flag);
+  EXPECT_EQ(step->text, "ana");
+  EXPECT_EQ(turn.status, "Checking your email");
+
+  turn = c.Say("what's on my calendar today");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kCheckMail);
+  EXPECT_TRUE(step->flag);
+  EXPECT_EQ(step->text, "");
+
+  turn = c.Say("open my calendar");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kOpenMail);
+  EXPECT_TRUE(step->flag);
+  EXPECT_EQ(turn.status, "Opening your calendar");
+}
+
 }  // namespace
 }  // namespace voice
 }  // namespace molt_ai

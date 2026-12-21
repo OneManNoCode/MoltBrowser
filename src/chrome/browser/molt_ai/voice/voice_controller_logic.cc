@@ -933,6 +933,10 @@ class Planner : public TurnPlanner {
       case K::kBackgroundTask:
       case K::kStopBackgroundTask:
       case K::kShowBackgroundTask:
+      case K::kCheckMail:
+      case K::kOpenMail:
+      case K::kCheckCalendar:
+      case K::kOpenCalendar:
         PlanBrowserCommand(command, *this);
         break;
     }
