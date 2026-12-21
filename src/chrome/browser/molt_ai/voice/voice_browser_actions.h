@@ -49,6 +49,7 @@
 #include "base/values.h"
 #include "chrome/browser/molt_ai/automation/voice_background_task.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_types.h"
+#include "chrome/browser/molt_ai/voice/voice_compare_tabs.h"
 #include "chrome/browser/molt_ai/voice/voice_controller_logic.h"
 #include "chrome/browser/molt_ai/voice/voice_media_controls.h"
 #include "components/sessions/core/session_id.h"
