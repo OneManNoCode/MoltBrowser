@@ -62,6 +62,7 @@ COVERED = (
     "voice/voice_browser_actions.cc",
     "voice/voice_ai_answers.cc",
     "voice/ai_questions.cc",
+    "voice/voice_compare_tabs.cc",
     "voice/voice_first_run.cc",
     "agents/voice_agent_speech.cc",
     "security/activation_policy.cc",

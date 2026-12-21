@@ -122,7 +122,7 @@ void VoiceAiAnswers::Ask(const std::string& question,
                          DoneCallback done) {
   Cancel();
   language_ = language;
-  rewrite_ = false;
+  mode_ = Mode::kAsk;
   done_ = std::move(done);
   run_ = ++next_run_;
   const AiQuestionPrompt prompt = BuildAiQuestionPrompt(question, language);
@@ -148,7 +148,7 @@ void VoiceAiAnswers::Rewrite(const std::string& text,
                              DoneCallback done) {
   Cancel();
   language_ = language;
-  rewrite_ = true;
+  mode_ = Mode::kRewrite;
   done_ = std::move(done);
   run_ = ++next_run_;
   const RewritePrompt prompt = BuildRewritePrompt(text, style);
@@ -164,6 +164,36 @@ void VoiceAiAnswers::Rewrite(const std::string& text,
   PromptOptions options;
   options.max_tokens = kRewriteMaxTokens;
   options.json_schema = std::string(RewriteSchema());
+  Start(std::move(chat), std::move(options));
+}
+
+void VoiceAiAnswers::CompareTabs(std::vector<TabText> tabs,
+                                 const std::string& topic,
+                                 Language language,
+                                 ProgressCallback progress,
+                                 DoneCallback done) {
+  Cancel();
+  language_ = language;
+  mode_ = Mode::kTabs;
+  topic_ = topic;
+  done_ = std::move(done);
+  run_ = ++next_run_;
+  const CompareTabsPrompt prompt =
+      BuildCompareTabsPrompt(tabs, topic, language);
+  if (prompt.user_message.empty()) {
+    FinishSoon(Said(language,
+                    "Open at least two web pages in this window to compare "
+                    "them.",
+                    {}));
+    return;
+  }
+  progress_ = std::move(progress);
+  ChatPrompt chat;
+  chat.system_prompt = prompt.system_prompt;
+  chat.user_message = prompt.user_message;
+  PromptOptions options;
+  options.max_tokens = kPageAnswerMaxTokens;
+  options.json_schema = std::string(PageAnswerSchema());
   Start(std::move(chat), std::move(options));
 }
 
@@ -268,7 +298,12 @@ void VoiceAiAnswers::OnReply(int run, GenerationResult result) {
     return;
   }
   // Model output: hostile.
-  if (rewrite_) {
+  if (mode_ == Mode::kTabs) {
+    PageAnswer answer = TabsAnswerFromModel(result.text, topic_, language_);
+    Finish(std::move(answer.text), answer.kind == PageAnswer::Kind::kAnswer);
+    return;
+  }
+  if (mode_ == Mode::kRewrite) {
     std::optional<std::string> rewrite =
         RewriteFromModel(result.text, language_);
     Finish(rewrite.value_or(std::string()), rewrite.has_value());
@@ -308,9 +343,11 @@ void VoiceAiAnswers::Finish(std::string text, bool model) {
   DoneCallback done = std::move(done_);
   if (done) {
     // A rewrite is typed as it is (RewriteFromModel() cleaned it).
-    std::move(done).Run(rewrite_ && model
+    std::move(done).Run(mode_ == Mode::kRewrite && model
                             ? std::move(text)
-                            : SpeechSafeText(text, 2 * kMaxAiAnswerChars),
+                            : SpeechSafeText(text, mode_ == Mode::kTabs
+                                                       ? 2 * kMaxPageAnswerChars
+                                                       : 2 * kMaxAiAnswerChars),
                         model);
   }
 }

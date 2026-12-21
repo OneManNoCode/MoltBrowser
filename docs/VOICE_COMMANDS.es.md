@@ -654,6 +654,12 @@ primera que encaja con todo lo que dijiste.
 - `(ordena | ordename | organiza | organizame | agrupa | agrupame | recoge) [todas] [mis | las | estas] pestanas [por sitio | por web]`
 - `pon [todas] [mis | las] pestanas en grupos`
 
+**Compara las páginas abiertas en esta ventana con la IA del dispositivo, o pregunta qué dicen sobre algo.** Por ejemplo: "compara estas pestañas por precio".
+
+- `compara [todas] [estas | mis | las] [pestanas | paginas] [abiertas]`
+- `compara [todas] [estas | mis | las] (pestanas | paginas) [abiertas] (en | por | segun | en cuanto a) {text}`
+- `que dicen (mis | estas | las) [pestanas | paginas] [abiertas] (sobre | de | acerca de) {text}`
+
 **Saca las pestañas de sus grupos.** Por ejemplo: "desagrupa mis pestañas".
 
 - `(desagrupa | desagrupar | desagrupame) [todas] [mis | las | estas] pestanas`

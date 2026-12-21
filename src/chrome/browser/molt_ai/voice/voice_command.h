@@ -228,11 +228,19 @@ enum class VoiceCommandKind : uint8_t {
   // The focused field's text rewritten by the on-device model, in the style
   // |heard| names (voice_rewrite_style.h), and put back after a "yes".
   kRewriteField,
+  // The window's open pages compared by the on-device model
+  // (voice_compare_tabs.h); |text|: what to compare them on, if said.
+  kCompareTabs,
 };
+
+// kCompareTabs: the window's web tabs compared at most, and the least that
+// makes a comparison (voice_compare_tabs.h).
+inline constexpr size_t kMaxComparedTabs = 4;
+inline constexpr size_t kMinComparedTabs = 2;
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kRewriteField;
+    VoiceCommandKind::kCompareTabs;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 

@@ -69,6 +69,7 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/isolated_world_ids.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "ui/base/base_window.h"
 #include "ui/base/models/tree_node_iterator.h"
 #include "ui/base/page_transition_types.h"
@@ -322,6 +323,8 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
       return GroupTabs(step.flag);
     case BrowserAction::kRewriteText:
       return RewriteText(step, run);
+    case BrowserAction::kCompareTabs:
+      return CompareTabs(step, run);
     case BrowserAction::kSearchMemory:
       pending_run_ = run;
       SearchMemory(step, run);
@@ -1186,6 +1189,172 @@ VoiceBrowserActions::Result VoiceBrowserActions::RewriteText(
           run_weak_factory_.GetWeakPtr(), run, step));
   result.outcome = Outcome::kPending;
   return result;
+}
+
+// ---- Comparing tabs ---------------------------------------------------------
+
+namespace {
+
+// How long the tabs get to give their text; a tab that hasn't by then (a
+// frozen background tab) is left out.
+constexpr base::TimeDelta kTabTextWait = base::Seconds(3);
+
+// The tabs' texts as they come back; sent on once, when the last one has
+// come or the wait is over.
+struct TabTexts {
+  std::vector<TabText> tabs;
+  std::vector<bool> read;
+  size_t pending = 0;
+  bool sent = false;
+  base::OnceCallback<void(std::vector<TabText>)> done;
+
+  void Send() {
+    if (sent) {
+      return;
+    }
+    sent = true;
+    std::vector<TabText> got;
+    for (size_t i = 0; i < tabs.size(); ++i) {
+      if (read[i]) {
+        got.push_back(std::move(tabs[i]));
+      }
+    }
+    std::move(done).Run(std::move(got));
+  }
+};
+
+}  // namespace
+
+// "Compare these tabs": the visible text of the window's web tabs (the
+// active one first, at most kMaxComparedTabs), read in an isolated world as
+// the chat's questions across tabs read it. Never a private or MoltNet
+// window's.
+VoiceBrowserActions::Result VoiceBrowserActions::CompareTabs(
+    const VoiceStep& step,
+    int run) {
+  Result result;
+  TabStripModel* model = browser_->GetTabStripModel();
+  Profile* profile = browser_->GetProfile();
+  if (!model || !profile || profile->IsOffTheRecord() ||
+      tor::IsMoltNetProfile(profile)) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  std::vector<content::WebContents*> tabs;
+  const auto add = [&tabs](content::WebContents* contents) {
+    if (contents && tabs.size() < kMaxComparedTabs &&
+        contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS() &&
+        contents->GetPrimaryMainFrame() &&
+        contents->GetPrimaryMainFrame()->IsRenderFrameLive() &&
+        std::find(tabs.begin(), tabs.end(), contents) == tabs.end()) {
+      tabs.push_back(contents);
+    }
+  };
+  add(model->GetActiveWebContents());
+  for (int i = 0; i < model->count(); ++i) {
+    add(model->GetWebContentsAt(i));
+  }
+  if (tabs.size() < kMinComparedTabs) {
+    delegate_->BrowserActionSays(Said(
+        delegate_->BrowserActionLanguage(),
+        "Open at least two web pages in this window to compare them.", {}));
+    return result;
+  }
+  pending_run_ = run;
+  auto texts = std::make_shared<TabTexts>();
+  texts->tabs.resize(tabs.size());
+  texts->read.assign(tabs.size(), false);
+  texts->pending = tabs.size();
+  texts->done = base::BindOnce(
+      [](base::WeakPtr<VoiceBrowserActions> self, int run, std::string topic,
+         std::vector<TabText> got) {
+        if (self) {
+          self->CompareTabTexts(run, std::move(got), std::move(topic));
+        }
+      },
+      run_weak_factory_.GetWeakPtr(), run, step.text);
+  static constexpr char16_t kReadText[] =
+      u"(document.body && document.body.innerText.slice(0, 65536)) || ''";
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    content::WebContents* contents = tabs[i];
+    texts->tabs[i].title = base::UTF16ToUTF8(contents->GetTitle());
+    texts->tabs[i].host = std::string(contents->GetLastCommittedURL().host());
+    contents->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+        kReadText,
+        mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+            base::BindOnce(
+                [](std::shared_ptr<TabTexts> texts, size_t i,
+                   base::Value value) {
+                  if (texts->sent) {
+                    return;
+                  }
+                  if (value.is_string()) {
+                    // Page text: untrusted, capped here and cleaned by
+                    // CompareTabExcerpt().
+                    texts->tabs[i].text =
+                        value.GetString().substr(0, kMaxTabTextBytes);
+                    texts->read[i] = true;
+                  }
+                  if (--texts->pending == 0) {
+                    texts->Send();
+                  }
+                },
+                texts, i),
+            base::Value()),
+        content::ISOLATED_WORLD_ID_CONTENT_END);
+  }
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce([](std::shared_ptr<TabTexts> texts) { texts->Send(); },
+                     texts),
+      kTabTextWait);
+  result.outcome = Outcome::kPending;
+  return result;
+}
+
+void VoiceBrowserActions::CompareTabTexts(int run,
+                                          std::vector<TabText> tabs,
+                                          std::string topic) {
+  if (run != pending_run_) {
+    return;
+  }
+  if (tabs.size() < kMinComparedTabs) {
+    // The tabs didn't give their text in time (frozen in the background).
+    delegate_->BrowserActionSays(
+        Said(delegate_->BrowserActionLanguage(),
+             "I couldn't read enough of your tabs to compare them. Switch to "
+             "each one, then ask again.",
+             {}));
+    Finish(run);
+    return;
+  }
+  ai_answers_->CompareTabs(
+      std::move(tabs), topic, delegate_->BrowserActionLanguage(),
+      base::BindRepeating(
+          [](base::WeakPtr<VoiceBrowserActions> self, const std::string& said) {
+            if (self) {
+              self->delegate_->BrowserActionSays(said);
+            }
+          },
+          run_weak_factory_.GetWeakPtr()),
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, std::string text,
+             bool model) {
+            if (!self || run != self->pending_run_) {
+              return;
+            }
+            if (!text.empty()) {
+              if (model) {
+                // Model output written from pages: read as page text, never
+                // a command.
+                self->delegate_->BrowserActionReads(text);
+              } else {
+                self->delegate_->BrowserActionSays(text);
+              }
+            }
+            self->Finish(run);
+          },
+          run_weak_factory_.GetWeakPtr(), run));
 }
 
 // ---- Tab groups -------------------------------------------------------------

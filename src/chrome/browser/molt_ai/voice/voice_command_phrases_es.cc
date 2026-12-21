@@ -191,6 +191,14 @@ constexpr CommandPattern kPatterns[] = {
     {K::kFindInMemory,
      "(busca|buscar|mira) en [mi] [la] memoria [de la ia] {text}"},
     // Pestañas agrupadas por sitio.
+    {K::kCompareTabs,
+     "compara [todas] [estas|mis|las] [pestanas|paginas] [abiertas]"},
+    {K::kCompareTabs,
+     "compara [todas] [estas|mis|las] (pestanas|paginas) [abiertas] (en|por|"
+     "segun|en cuanto a) {text}"},
+    {K::kCompareTabs,
+     "que dicen (mis|estas|las) [pestanas|paginas] [abiertas] (sobre|de|"
+     "acerca de) {text}"},
     {K::kTidyTabs,
      "(ordena|ordename|organiza|organizame|agrupa|agrupame|recoge) [todas] "
      "[mis|las|estas] pestanas [por sitio|por web]"},
@@ -1093,6 +1101,10 @@ constexpr CommandInfo kInfos[] = {
      "busca el artículo que leí sobre placas solares"},
     {K::kTidyTabs, "El navegador", "Agrupa las pestañas de cada sitio.",
      "ordena mis pestañas"},
+    {K::kCompareTabs, "El navegador",
+     "Compara las páginas abiertas en esta ventana con la IA del "
+     "dispositivo, o pregunta qué dicen sobre algo.",
+     "compara estas pestañas por precio"},
     {K::kUngroupTabs, "El navegador", "Saca las pestañas de sus grupos.",
      "desagrupa mis pestañas"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",

@@ -1499,6 +1499,73 @@ TEST(VoiceRewriteTest, NotForEmptyFields) {
             "it.");
 }
 
+// "Compare these tabs": the window's web pages to the on-device model.
+TEST(VoiceCompareTabsPlanTest, TheCommands) {
+  struct Case {
+    std::string_view said;
+    std::string_view topic;
+  };
+  const Case english[] = {
+      {"compare these tabs", ""},
+      {"compare my open tabs", ""},
+      {"compare all my tabs", ""},
+      {"compare these pages", ""},
+      {"compare these tabs on price", "price"},
+      {"compare my tabs by battery life", "battery life"},
+      {"what do my tabs say about the warranty", "the warranty"},
+      {"ask my tabs about shipping", "shipping"},
+  };
+  for (const Case& c : english) {
+    const VoiceCommand command = Parse(c.said);
+    EXPECT_EQ(command.kind, CK::kCompareTabs) << c.said;
+    EXPECT_EQ(command.text, c.topic) << c.said;
+  }
+  const Case spanish[] = {
+      {"compara estas pestañas", ""},
+      {"compara mis pestañas por precio", "precio"},
+      {"qué dicen mis pestañas sobre el envío", "el envío"},
+  };
+  for (const Case& c : spanish) {
+    const VoiceCommand command = Parse(c.said, Language::kSpanish);
+    EXPECT_EQ(command.kind, CK::kCompareTabs) << c.said;
+    EXPECT_EQ(command.text, c.topic) << c.said;
+  }
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kCompareTabs));
+}
+
+TEST(VoiceCompareTabsPlanTest, TheTurns) {
+  VoiceEnvironment env = Env();
+  env.tabs = {Tab("shop.example"), Tab("other.example")};
+  Conversation c(BuildPageMap(TextPage()), env);
+  VoiceTurn turn = c.Say("compare these tabs on price");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kCompareTabs);
+  EXPECT_EQ(step->text, "price");
+  EXPECT_EQ(Said(turn), "");
+
+  // One web page isn't a comparison.
+  c.env().tabs.back().web = false;
+  turn = c.Say("compare these tabs");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "Open at least two web pages in this window to compare them.");
+
+  // More than four: the first four, said.
+  c.env().tabs = {Tab("a.example"), Tab("b.example"), Tab("c.example"),
+                  Tab("d.example"), Tab("e.example"), Tab("f.example")};
+  turn = c.Say("compare my tabs");
+  EXPECT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "I'll compare the first 4 of your 6 tabs.");
+
+  // Not a private window's pages.
+  c.env().browser.known = true;
+  c.env().browser.private_window = true;
+  turn = c.Say("compare my tabs");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "I don't compare tabs in a private window.");
+}
+
 // "Summarize this video": a page question from the transcript, which a
 // "Show transcript" button opens first.
 TEST(VoiceVideoSummaryTest, TheCommands) {

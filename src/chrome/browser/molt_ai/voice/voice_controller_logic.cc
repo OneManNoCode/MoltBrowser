@@ -929,6 +929,7 @@ class Planner : public TurnPlanner {
       case K::kFindInMemory:
       case K::kTidyTabs:
       case K::kUngroupTabs:
+      case K::kCompareTabs:
         PlanBrowserCommand(command, *this);
         break;
     }

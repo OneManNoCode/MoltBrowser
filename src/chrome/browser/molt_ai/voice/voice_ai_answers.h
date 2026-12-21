@@ -19,6 +19,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
@@ -26,6 +27,7 @@
 #include "base/timer/timer.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
+#include "chrome/browser/molt_ai/voice/voice_compare_tabs.h"
 #include "chrome/browser/molt_ai/voice/voice_rewrite.h"
 
 namespace molt_ai {
@@ -79,6 +81,15 @@ class VoiceAiAnswers {
                ProgressCallback progress,
                DoneCallback done);
 
+  // Compares |tabs| (voice_compare_tabs.h), or asks them about |topic|
+  // when it isn't empty. |done| gets "Across your tabs: ..." with |model|
+  // true, else the browser's words. Ends the one running.
+  void CompareTabs(std::vector<TabText> tabs,
+                   const std::string& topic,
+                   Language language,
+                   ProgressCallback progress,
+                   DoneCallback done);
+
   void Cancel();
 
   bool running() const { return run_ != 0 && static_cast<bool>(done_); }
@@ -104,8 +115,11 @@ class VoiceAiAnswers {
   int run_ = 0;
   int next_run_ = 0;
   Language language_ = Language::kEnglish;
-  // The run is a rewrite (Rewrite()), not a question.
-  bool rewrite_ = false;
+  // What the run is: a question (Ask()), a rewrite (Rewrite()) or a
+  // comparison of tabs (CompareTabs(), about |topic_|).
+  enum class Mode { kAsk, kRewrite, kTabs };
+  Mode mode_ = Mode::kAsk;
+  std::string topic_;
   uint64_t request_id_ = 0;
   bool generating_ = false;
   ProgressCallback progress_;

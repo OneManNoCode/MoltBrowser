@@ -992,6 +992,13 @@ said.
 - `(tidy | tidy up | organize | organise | group | sort | clean up | sort out) [all] [my | the | these] tabs [by site | by website | for me]`
 - `put [all] [my | the] tabs (in | into) groups`
 
+**Compare the pages open in this window with the on-device AI, or ask what they say about something.** For example: "compare these tabs on price".
+
+- `compare [all] [these | my | the | all the | all my | all of my] [open] (tabs | pages)`
+- `compare [all] [these | my | the | all the | all my | all of my] [open] (tabs | pages) (on | by | for | in terms of | based on) {text}`
+- `(what do | what does) (my | these | the | all my | all the) [open] (tabs | pages) say (about | on) {text}`
+- `(ask | search) (my | these | the | all my) [open] tabs (about | for) {text}`
+
 **Take the tabs out of their groups.** For example: "ungroup my tabs".
 
 - `ungroup [all] [my | the | these] tabs`

@@ -238,6 +238,14 @@ struct PageAnswer {
   std::string text;
 };
 
+// The model's reply (|reply|, JSON text under PageAnswerSchema();
+// untrusted), parsed strictly and checked: kAnswer with |text| the cleaned
+// answer alone (no preface), kNotOnPage with no text (the caller says it in
+// its own words), kWithheld or kNoAnswer with the browser's sentence in
+// |language|. PageAnswerFromModel() and the tabs' comparison
+// (voice_compare_tabs.h) build on it.
+PageAnswer ParsePageAnswerReply(std::string_view reply, Language language);
+
 // The model's reply (|reply|, JSON text the inference service produced
 // under PageAnswerSchema(); untrusted) as what the browser says.
 PageAnswer PageAnswerFromModel(std::string_view reply,

@@ -609,6 +609,33 @@ void TidyTabs(TurnPlanner& p) {
             names}));
 }
 
+// "Compare these tabs [on price]", "what do my tabs say about X": the
+// window's web pages to the on-device model (voice_compare_tabs.h). Not in
+// a private window's: its pages stay out of the model as they stay out of
+// the memory.
+void CompareTabs(const VoiceCommand& command, TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  if (env.browser.known && env.browser.private_window) {
+    p.Say("I don't compare tabs in a private window.");
+    return;
+  }
+  const size_t web = static_cast<size_t>(
+      std::count_if(env.tabs.begin(), env.tabs.end(),
+                    [](const TabInfo& tab) { return tab.web; }));
+  if (web < kMinComparedTabs) {
+    p.Say("Open at least two web pages in this window to compare them.");
+    return;
+  }
+  VoiceStep compare = BrowserStep(BrowserAction::kCompareTabs);
+  compare.text = PageText(command.text);
+  p.Add(std::move(compare));
+  p.Status("Comparing your tabs");
+  if (web > kMaxComparedTabs) {
+    p.Say(Tr(p, "I'll compare the first {0} of your {1} tabs.",
+             {std::to_string(kMaxComparedTabs), std::to_string(web)}));
+  }
+}
+
 void UngroupTabs(TurnPlanner& p) {
   const VoiceEnvironment& env = p.Env();
   if (std::none_of(env.tabs.begin(), env.tabs.end(),
@@ -1152,6 +1179,9 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
       return;
     case K::kUngroupTabs:
       UngroupTabs(p);
+      return;
+    case K::kCompareTabs:
+      CompareTabs(command, p);
       return;
     case K::kReopenTab:
       p.Add(BrowserStep(BrowserAction::kReopenTab));

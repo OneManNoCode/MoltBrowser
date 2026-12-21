@@ -1107,9 +1107,7 @@ bool HoldsWakePhrase(std::string_view text, Language language) {
           HoldsWakePhraseIn(text, PhrasesFor(language)));
 }
 
-PageAnswer PageAnswerFromModel(std::string_view reply,
-                               const PageQuestion& question) {
-  const Language language = question.language;
+PageAnswer ParsePageAnswerReply(std::string_view reply, Language language) {
   PageAnswer answer;
   answer.kind = PageAnswer::Kind::kNoAnswer;
   answer.text = Said(language, "I couldn't get an answer from the page.", {});
@@ -1128,22 +1126,10 @@ PageAnswer PageAnswerFromModel(std::string_view reply,
     return answer;
   }
   if (!*found) {
-    // The browser's own words: nothing the model wrote is said.
+    // The caller says it in the browser's own words: nothing the model
+    // wrote is said.
     answer.kind = PageAnswer::Kind::kNotOnPage;
-    const std::string topic =
-        question.kind == PageQuestionKind::kTopic
-            ? SpeechSafeText(question.text, kMaxTopicSaidChars)
-            : std::string();
-    answer.text =
-        question.from_transcript
-            ? Said(language,
-                   "I couldn't tell from the transcript what the video is "
-                   "about.",
-                   {})
-        : topic.empty()
-            ? Said(language, "The page doesn't say.", {})
-            : Said(language, "The page doesn't seem to say anything about {0}.",
-                   {topic});
+    answer.text.clear();
     return answer;
   }
   const std::string withheld =
@@ -1167,9 +1153,35 @@ PageAnswer PageAnswerFromModel(std::string_view reply,
     return answer;
   }
   answer.kind = PageAnswer::Kind::kAnswer;
-  answer.text = question.from_transcript
-                    ? Said(language, "The video says: {0}", {clean})
-                    : Said(language, "The page says: {0}", {clean});
+  answer.text = clean;
+  return answer;
+}
+
+PageAnswer PageAnswerFromModel(std::string_view reply,
+                               const PageQuestion& question) {
+  const Language language = question.language;
+  PageAnswer answer = ParsePageAnswerReply(reply, language);
+  if (answer.kind == PageAnswer::Kind::kNotOnPage) {
+    const std::string topic =
+        question.kind == PageQuestionKind::kTopic
+            ? SpeechSafeText(question.text, kMaxTopicSaidChars)
+            : std::string();
+    if (question.from_transcript) {
+      answer.text = Said(
+          language,
+          "I couldn't tell from the transcript what the video is about.", {});
+    } else if (topic.empty()) {
+      answer.text = Said(language, "The page doesn't say.", {});
+    } else {
+      answer.text =
+          Said(language, "The page doesn't seem to say anything about {0}.",
+               {topic});
+    }
+  } else if (answer.kind == PageAnswer::Kind::kAnswer) {
+    answer.text = question.from_transcript
+                      ? Said(language, "The video says: {0}", {answer.text})
+                      : Said(language, "The page says: {0}", {answer.text});
+  }
   return answer;
 }
 

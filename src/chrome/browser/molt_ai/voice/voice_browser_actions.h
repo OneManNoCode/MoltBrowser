@@ -202,6 +202,10 @@ class VoiceBrowserActions {
   Result GroupTabs(bool group);
   // The field's text rewritten by the on-device model (voice_rewrite.h).
   Result RewriteText(const VoiceStep& step, int run);
+  // The window's web tabs compared by the on-device model
+  // (voice_compare_tabs.h): their text read, then CompareTabTexts().
+  Result CompareTabs(const VoiceStep& step, int run);
+  void CompareTabTexts(int run, std::vector<TabText> tabs, std::string topic);
   void SetAlwaysListening(bool on);
   Result NewWindow(const VoiceStep& step);
   Result CloseWindow();

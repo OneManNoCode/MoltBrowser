@@ -32,7 +32,7 @@ Legend:
 | 1 | Assistant panel beside the page | Have | Yes ("open AI chat", "ask AI ...") | `molt_ai/side_panel/`, `ui/webui/molt_ai/molt_ai_chat_*` |
 | 2 | Summarize the page | Have | Yes ("summarize this page") | Chat `/summarize`, `/tldr`; voice `kAskPage` |
 | 3 | Ask about the page | Have | Yes | Questions about pictures are not built (TOUCHLESS_BROWSING.md §5.4) |
-| 4 | Ask across open tabs, compare tabs | Partial | No | Chat `/ask-tabs` sends every tab's text. Missing: structured comparison, and a voice path |
+| 4 | Ask across open tabs, compare tabs | Have | Yes | "Compare these tabs [on X]" and "what do my tabs say about X" by voice, on the device; chat `/ask-tabs` too. Up to 4 tabs at a time |
 | 5 | Agent clicks, types, fills forms on logged-in sites | Have | Yes | `WebAgent` (`agents/web_agent.h`); voice planner fallback with spoken "yes" before risky steps |
 | 6 | Multi-step, multi-site tasks | Have (basic) | Yes | `agents/agent_plan.h`. Missing: several tabs at once |
 | 7 | Background and parallel agent tasks | Partial | No | Only recorded workflows run in the background (`automation_background_browser`, `AgentInboxRegistry`). Missing: free-form and voice tasks in the background, more than one at a time |
@@ -74,8 +74,8 @@ end, and what reuses code that already exists.
    article I read, tidy my tabs, rewrite this field and summarize this video
    (all done, see below).
 3. **Ask and compare across tabs by voice.** "Compare these tabs", "what do my
-   tabs say about X". This is also the base for comparing prices across
-   sites.
+   tabs say about X" (done, see below). This is also the base for comparing
+   prices across sites.
 4. **Background tasks from voice.** "Do this in the background" runs the
    agent in the background window and reports back by voice and
    notification. Also: scheduling routines taught by voice.
@@ -193,6 +193,26 @@ Code:
   like any page answer.
 - **Not yet checked on youtube.com itself:** the tests use pages built the
   way YouTube's panel is drawn. A check on the live site is still to come.
+
+## Done: "compare these tabs" by voice
+
+- **What to say:** "compare these tabs", "compare my tabs on price", "what
+  do my tabs say about the warranty", "ask my tabs about shipping". In
+  Spanish: "compara estas pestañas por precio", "qué dicen mis pestañas sobre
+  el envío".
+- **How:** the browser reads the text of up to four web pages in the
+  window, the active one first, and gives the on-device model the start of
+  each page, plus, with a topic, the lines that mention it. Each tab is
+  labelled with its site and title. The answer starts "Across your tabs:".
+  With more than four tabs, the browser says which it compares.
+- **Safety:** nothing leaves the device. Every tab's text goes to the model
+  inside one data fence, and the spoken topic is cleaned the same way. It
+  never runs in a private window or a MoltNet window, and reads only http(s)
+  pages, in an isolated world. The command acts on the browser, so it needs
+  the wake phrase while the browser itself is speaking.
+- **Code:** `voice/voice_compare_tabs.h` (excerpts, prompt, answer; std-only
+  and unit-tested), `VoiceBrowserActions::CompareTabs()` (reads the tabs),
+  `VoiceAiAnswers::CompareTabs()` (the model).
 
 ## Sources
 

@@ -164,6 +164,18 @@ constexpr CommandPattern kPatterns[] = {
     {K::kFindInMemory,
      "(search|look in|look through|check) [my] [ai] memory for {text}"},
     {K::kFindInMemory, "(find|look up) {text} in [my] [ai] memory"},
+    // The window's pages compared by the on-device model.
+    {K::kCompareTabs,
+     "compare [all] [these|my|the|all the|all my|all of my] [open] (tabs|"
+     "pages)"},
+    {K::kCompareTabs,
+     "compare [all] [these|my|the|all the|all my|all of my] [open] (tabs|"
+     "pages) (on|by|for|in terms of|based on) {text}"},
+    {K::kCompareTabs,
+     "(what do|what does) (my|these|the|all my|all the) [open] (tabs|pages) "
+     "say (about|on) {text}"},
+    {K::kCompareTabs,
+     "(ask|search) (my|these|the|all my) [open] tabs (about|for) {text}"},
     // Tabs grouped by site.
     {K::kTidyTabs,
      "(tidy|tidy up|organize|organise|group|sort|clean up|sort out) [all] "
@@ -1046,6 +1058,10 @@ constexpr CommandInfo kInfos[] = {
      "find that article I read about solar panels"},
     {K::kTidyTabs, "The browser itself",
      "Group the tabs of each site together.", "tidy my tabs"},
+    {K::kCompareTabs, "The browser itself",
+     "Compare the pages open in this window with the on-device AI, or ask "
+     "what they say about something.",
+     "compare these tabs on price"},
     {K::kUngroupTabs, "The browser itself",
      "Take the tabs out of their groups.", "ungroup my tabs"},
     {K::kRemoveBookmark, "The browser itself", "Remove this page's bookmark.",

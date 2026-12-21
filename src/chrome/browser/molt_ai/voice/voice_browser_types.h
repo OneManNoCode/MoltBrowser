@@ -81,6 +81,10 @@ enum class BrowserAction : uint8_t {
   // PlanBrowserItems(): one item, the rewrite as its |title|. The reply's
   // |flag|: the browser already said why there is none.
   kRewriteText,
+  // The window's web tabs (at most kMaxComparedTabs, the active one first)
+  // compared by the on-device model, or asked about |text|; the answer is
+  // read as page text.
+  kCompareTabs,
 };
 
 // The browser's lists voice mode reads.

@@ -437,6 +437,10 @@ void CheckTurn(const VoiceTurn& turn,
           CHECK(step.url.substr(0, 7) == "http://" ||
                 step.url.substr(0, 8) == "https://");
         }
+        if (step.browser_action ==
+            molt_ai::voice::BrowserAction::kCompareTabs) {
+          CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
+        }
         if (step.browser_action == molt_ai::voice::BrowserAction::kAskAI) {
           CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
         }

@@ -325,6 +325,11 @@ source_set("page_questions") {
     "video_transcript.cc",
     "video_transcript.h",
 
+    # "Compare these tabs": the window's pages to the model
+    # (voice_compare_tabs.h).
+    "voice_compare_tabs.cc",
+    "voice_compare_tabs.h",
+
     # "Rewrite this", "make it shorter": the focused field's text rewritten
     # by the on-device model (voice_rewrite.h).
     "voice_rewrite.cc",
@@ -389,6 +394,7 @@ source_set("page_questions_unit_tests") {
   sources = [
     "page_questions_unittest.cc",
     "video_transcript_unittest.cc",
+    "voice_compare_tabs_unittest.cc",
   ]
 
   deps = [
