@@ -30,8 +30,10 @@
 
 #include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
+#include "base/timer/timer.h"
 #include "chrome/browser/molt_ai/agents/web_agent.h"
 #include "chrome/browser/molt_ai/runtime/browsing_model_loader.h"
+#include "content/public/browser/web_contents_observer.h"
 #include "url/gurl.h"
 
 class BrowserWindowInterface;
@@ -44,7 +46,9 @@ class WebContents;
 namespace molt_ai {
 namespace automation {
 
-class VoiceBackgroundTask {
+// Watches its window's tab: the agent starts once the start page has
+// loaded, so the run's scope is the page's site (WebAgent::Start).
+class VoiceBackgroundTask : public content::WebContentsObserver {
  public:
   // What the owner hears about.
   struct Report {
@@ -106,6 +110,13 @@ class VoiceBackgroundTask {
 
  private:
   void OnModelChecked(int run, BrowsingModelLoad load);
+  // Starts the agent once the model is ready and the start page has
+  // loaded (or kMaxPageWait has passed).
+  void MaybeStartAgent();
+  void StartAgent();
+
+  // content::WebContentsObserver:
+  void DidStopLoading() override;
   void OnStep(const WebAgent::Step& step);
   void OnConfirm(const WebAgent::ConfirmRequest& request);
   void OnDone(int run, bool success, std::string result);
@@ -121,6 +132,8 @@ class VoiceBackgroundTask {
   int steps_ = 0;
   int run_ = 0;
   bool running_ = false;
+  bool model_ready_ = false;
+  base::OneShotTimer page_wait_;
   base::WeakPtrFactory<VoiceBackgroundTask> weak_factory_{this};
 };
 

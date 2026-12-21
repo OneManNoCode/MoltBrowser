@@ -10,6 +10,7 @@
 #include "base/logging.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "base/time/time.h"
 #include "chrome/browser/molt_ai/agents/frame_tools.h"
 #include "chrome/browser/molt_ai/agents/voice_agent_speech.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
@@ -27,6 +28,11 @@
 
 namespace molt_ai {
 namespace automation {
+
+namespace {
+// How long the agent waits for its start page before it starts anyway.
+constexpr base::TimeDelta kMaxPageWait = base::Seconds(20);
+}  // namespace
 
 VoiceBackgroundTask::VoiceBackgroundTask() = default;
 
@@ -71,6 +77,7 @@ bool VoiceBackgroundTask::Start(Profile* profile,
   window->GetWindow()->Minimize();
   window_ = window->GetWeakPtr();
   contents_ = contents->GetWeakPtr();
+  Observe(contents);
   report_ = std::move(report);
   goal_ = goal;
   running_ = true;
@@ -107,11 +114,36 @@ void VoiceBackgroundTask::OnModelChecked(int run, BrowsingModelLoad load) {
                                                               : std::string());
     return;
   }
+  model_ready_ = true;
+  // A page that never finishes loading doesn't hold the task forever.
+  page_wait_.Start(FROM_HERE, kMaxPageWait,
+                   base::BindOnce(&VoiceBackgroundTask::StartAgent,
+                                  weak_factory_.GetWeakPtr()));
+  MaybeStartAgent();
+}
+
+void VoiceBackgroundTask::DidStopLoading() {
+  MaybeStartAgent();
+}
+
+void VoiceBackgroundTask::MaybeStartAgent() {
+  if (!model_ready_ || agent_ || !contents_ || contents_->IsLoading()) {
+    return;
+  }
+  StartAgent();
+}
+
+void VoiceBackgroundTask::StartAgent() {
+  if (!running_ || !model_ready_ || agent_) {
+    return;
+  }
+  page_wait_.Stop();
   if (!contents_) {
     running_ = false;
     Tell(Report::Kind::kClosed, std::string());
     return;
   }
+  const int run = run_;
   agent_ = std::make_unique<WebAgent>(contents_.get(),
                                       &BrowserAIRuntime::GetInstance());
   agent_->Start(goal_,
@@ -199,6 +231,9 @@ void VoiceBackgroundTask::OnDone(int run, bool success, std::string result) {
 void VoiceBackgroundTask::Stop() {
   ++run_;
   weak_factory_.InvalidateWeakPtrs();
+  page_wait_.Stop();
+  model_ready_ = false;
+  Observe(nullptr);
   if (agent_) {
     agent_->Cancel();
     base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(
