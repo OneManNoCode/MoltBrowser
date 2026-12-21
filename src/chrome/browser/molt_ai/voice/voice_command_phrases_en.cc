@@ -391,7 +391,7 @@ constexpr CommandPattern kPatterns[] = {
      "(rewrite|reword|rephrase|polish|improve|clean up|tidy up) [it|this|"
      "that|the text|this text|my text|the message|this message|my message|"
      "the reply|my reply|the comment|my comment|the email|my email|the "
-     "post|my post] (to be|so it is|so its|to sound|and make it|making it|"
+     "post|my post] (to be|to sound|and make it|making it|"
      "to make it|more|in a) {text}",
      C::kTextField},
     {K::kRewriteField,
