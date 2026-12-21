@@ -1,12 +1,12 @@
 {
- "resume_run": "50817024317",
+ "resume_run": "50822393423",
  "run_tests": true,
- "e2e_only": false,
+ "e2e_only": true,
  "e2e_runs": "typed",
  "e2e_speech_check": false,
  "e2e_field_trials": "",
  "e2e_model": "qwen3.5-4b",
- "request": "Ninety-seventh build (incremental on the ninety-sixth, run 50817024317): email and calendar by voice on the user's own webmail. Runs the unit and browser tests and the typed spoken suite.",
+ "request": "Ninety-eighth build (spoken suite only, on the ninety-seventh's build, run 50822393423): the typed spoken suite, now that its setup carries on when a third-party apt source refuses.",
  "e2e_scenarios": "",
  "vendor_dump": false
 }
