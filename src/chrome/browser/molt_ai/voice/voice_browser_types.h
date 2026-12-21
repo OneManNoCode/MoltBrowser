@@ -73,6 +73,9 @@ enum class BrowserAction : uint8_t {
   // The AI memory searched by meaning for |text|; read, then planned with
   // PlanBrowserItems(). The reply's |flag|: the search couldn't run now.
   kSearchMemory,
+  // The window's tabs grouped by site (TabGroupsBySite()), or every group
+  // undone (|flag| false).
+  kGroupTabs,
 };
 
 // The browser's lists voice mode reads.

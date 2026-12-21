@@ -925,6 +925,8 @@ class Planner : public TurnPlanner {
       case K::kTranslatePage:
       case K::kShowOriginal:
       case K::kFindInMemory:
+      case K::kTidyTabs:
+      case K::kUngroupTabs:
         PlanBrowserCommand(command, *this);
         break;
     }

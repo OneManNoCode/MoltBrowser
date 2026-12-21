@@ -986,6 +986,10 @@ source_set("voice_controller") {
     # meaning on the device (memory/memory_service.h).
     "//chrome/browser/molt_ai/memory",
 
+    # "Tidy my tabs": the window's tabs grouped by site.
+    "//chrome/browser/ui/tabs:tab_group",
+    "//components/tab_groups",
+
     # The default search engine, for names the browser doesn't know.
     "//chrome/browser/search_engines",
     "//chrome/browser/ui:browser_commands",

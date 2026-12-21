@@ -538,6 +538,55 @@ void FindInMemory(const VoiceCommand& command, TurnPlanner& p) {
   p.Status("Searching your AI memory");
 }
 
+// The window's tabs grouped by site (TabGroupsBySite()); "ungroup my tabs"
+// undoes it.
+void TidyTabs(TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  const std::vector<TabSiteGroup> groups = TabGroupsBySite(env.tabs);
+  if (groups.empty()) {
+    p.Say(
+        "Your tabs are already tidy: no site has two tabs outside a "
+        "group.");
+    return;
+  }
+  size_t tabs = 0;
+  std::string names;
+  constexpr size_t kNamesSaid = 5;
+  for (size_t i = 0; i < groups.size(); ++i) {
+    tabs += groups[i].tabs.size();
+    if (i < kNamesSaid) {
+      if (!names.empty()) {
+        names.append(", ");
+      }
+      names.append(PageText(groups[i].name));
+    }
+  }
+  VoiceStep group = BrowserStep(BrowserAction::kGroupTabs);
+  group.flag = true;
+  p.Add(std::move(group));
+  p.Status("Grouping your tabs");
+  p.Say(Tr(p, "Grouped {0} into {1}: {2}. Say ungroup my tabs to undo.",
+           {CountOf(tabs, Said(env.language, "tab", {}),
+                    Said(env.language, "tabs", {})),
+            CountOf(groups.size(), Said(env.language, "group", {}),
+                    Said(env.language, "groups", {})),
+            names}));
+}
+
+void UngroupTabs(TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  if (std::none_of(env.tabs.begin(), env.tabs.end(),
+                   [](const TabInfo& tab) { return tab.grouped; })) {
+    p.Say("None of your tabs are in groups.");
+    return;
+  }
+  VoiceStep ungroup = BrowserStep(BrowserAction::kGroupTabs);
+  ungroup.flag = false;
+  p.Add(std::move(ungroup));
+  p.Status("Ungrouping your tabs");
+  p.Say("Your tabs are out of their groups.");
+}
+
 void Bookmark(bool add, TurnPlanner& p) {
   const VoiceEnvironment& env = p.Env();
   const BrowserEnvironment& b = env.browser;
@@ -961,6 +1010,40 @@ std::string_view WithoutLanguageWords(std::string_view words) {
 
 }  // namespace
 
+TabSiteGroup::TabSiteGroup() = default;
+TabSiteGroup::~TabSiteGroup() = default;
+TabSiteGroup::TabSiteGroup(const TabSiteGroup&) = default;
+TabSiteGroup& TabSiteGroup::operator=(const TabSiteGroup&) = default;
+TabSiteGroup::TabSiteGroup(TabSiteGroup&&) = default;
+TabSiteGroup& TabSiteGroup::operator=(TabSiteGroup&&) = default;
+
+std::vector<TabSiteGroup> TabGroupsBySite(const std::vector<TabInfo>& tabs) {
+  std::vector<TabSiteGroup> groups;
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    const TabInfo& tab = tabs[i];
+    if (!tab.web || tab.pinned || tab.grouped || tab.host.empty()) {
+      continue;
+    }
+    std::string_view site = tab.host;
+    if (site.starts_with("www.")) {
+      site.remove_prefix(4);
+    }
+    auto it =
+        std::find_if(groups.begin(), groups.end(),
+                     [&](const TabSiteGroup& g) { return g.name == site; });
+    if (it == groups.end()) {
+      TabSiteGroup group;
+      group.name = std::string(site);
+      groups.push_back(std::move(group));
+      it = groups.end() - 1;
+    }
+    it->tabs.push_back(static_cast<int>(i));
+  }
+  std::erase_if(groups,
+                [](const TabSiteGroup& g) { return g.tabs.size() < 2; });
+  return groups;
+}
+
 std::optional<TranslationLanguage> FindTranslationLanguage(
     std::string_view said,
     Language language) {
@@ -1027,6 +1110,12 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
     }
     case K::kFindInMemory:
       FindInMemory(command, p);
+      return;
+    case K::kTidyTabs:
+      TidyTabs(p);
+      return;
+    case K::kUngroupTabs:
+      UngroupTabs(p);
       return;
     case K::kReopenTab:
       p.Add(BrowserStep(BrowserAction::kReopenTab));

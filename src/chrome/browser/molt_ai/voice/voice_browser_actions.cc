@@ -45,6 +45,7 @@
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/side_panel/side_panel_ui.h"
 #include "chrome/browser/ui/singleton_tabs.h"
+#include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/bookmarks/browser/bookmark_model.h"
@@ -57,6 +58,9 @@
 #include "components/sessions/core/live_tab_context.h"
 #include "components/sessions/core/tab_restore_service.h"
 #include "components/sessions/core/tab_restore_types.h"
+#include "components/tab_groups/tab_group_id.h"
+#include "components/tab_groups/tab_group_visual_data.h"
+#include "components/tabs/public/tab_group.h"
 #include "components/translate/core/browser/language_state.h"
 #include "components/translate/core/browser/translate_manager.h"
 #include "content/public/browser/browser_context.h"
@@ -314,6 +318,8 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
       return TranslatePage(step);
     case BrowserAction::kShowOriginal:
       return ShowOriginal();
+    case BrowserAction::kGroupTabs:
+      return GroupTabs(step.flag);
     case BrowserAction::kSearchMemory:
       pending_run_ = run;
       SearchMemory(step, run);
@@ -1134,6 +1140,73 @@ VoiceBrowserActions::Result VoiceBrowserActions::AskAI(const VoiceStep& step,
           },
           run_weak_factory_.GetWeakPtr(), run));
   result.outcome = Outcome::kPending;
+  return result;
+}
+
+// ---- Tab groups -------------------------------------------------------------
+
+VoiceBrowserActions::Result VoiceBrowserActions::GroupTabs(bool group) {
+  Result result;
+  TabStripModel* model = browser_->GetTabStripModel();
+  if (!model || !model->SupportsTabGroups()) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  if (!group) {
+    std::vector<int> grouped;
+    for (int i = 0; i < model->count(); ++i) {
+      if (model->GetTabGroupForTab(i).has_value()) {
+        grouped.push_back(i);
+      }
+    }
+    if (!grouped.empty()) {
+      model->RemoveFromGroup(grouped);
+    }
+    return result;
+  }
+  // The groups as the strip is now (the planner's count may be a moment
+  // old), each tab kept by its contents: grouping moves tabs.
+  std::vector<TabInfo> tabs;
+  std::vector<content::WebContents*> contents;
+  for (int i = 0; i < model->count(); ++i) {
+    content::WebContents* tab = model->GetWebContentsAt(i);
+    TabInfo info;
+    if (tab) {
+      const GURL& url = tab->GetLastCommittedURL();
+      info.web = url.SchemeIsHTTPOrHTTPS();
+      info.host = std::string(url.host());
+    } else {
+      info.web = false;
+    }
+    info.pinned = model->IsTabPinned(i);
+    info.grouped = model->GetTabGroupForTab(i).has_value();
+    tabs.push_back(std::move(info));
+    contents.push_back(tab);
+  }
+  for (const TabSiteGroup& site : TabGroupsBySite(tabs)) {
+    std::vector<int> indices;
+    for (int at : site.tabs) {
+      const int index = model->GetIndexOfWebContents(contents[at]);
+      if (index != TabStripModel::kNoTab && !model->IsTabPinned(index) &&
+          !model->GetTabGroupForTab(index).has_value()) {
+        indices.push_back(index);
+      }
+    }
+    if (indices.size() < 2) {
+      continue;
+    }
+    std::sort(indices.begin(), indices.end());
+    const tab_groups::TabGroupId id = model->AddToNewGroup(indices);
+    const TabGroup* tab_group = model->group_model()->GetTabGroup(id);
+    if (!tab_group) {
+      continue;
+    }
+    const tab_groups::TabGroupVisualData* visuals = tab_group->visual_data();
+    model->ChangeTabGroupVisuals(
+        id, tab_groups::TabGroupVisualData(base::UTF8ToUTF16(site.name),
+                                           visuals->color(),
+                                           /*is_collapsed=*/false));
+  }
   return result;
 }
 

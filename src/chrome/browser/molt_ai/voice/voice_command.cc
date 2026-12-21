@@ -146,6 +146,8 @@ constexpr std::array<std::string_view, kVoiceCommandKindCount> kKindNames = {
     "translate_page",
     "show_original",
     "find_in_memory",
+    "tidy_tabs",
+    "ungroup_tabs",
 };
 
 // --- Patterns ---------------------------------------------------------------
@@ -1266,6 +1268,8 @@ bool ActsOnTheBrowser(VoiceCommandKind kind) {
     case K::kTranslatePage:
     case K::kShowOriginal:
     case K::kFindInMemory:
+    case K::kTidyTabs:
+    case K::kUngroupTabs:
       return true;
     default:
       return false;

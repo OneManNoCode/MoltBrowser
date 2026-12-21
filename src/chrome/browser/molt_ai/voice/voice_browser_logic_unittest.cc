@@ -1304,6 +1304,94 @@ TEST(VoiceMemoryTest, InSpanish) {
             "IA.");
 }
 
+TabInfo Tab(std::string host, bool pinned = false, bool grouped = false) {
+  TabInfo tab;
+  tab.title = host;
+  tab.host = std::move(host);
+  tab.pinned = pinned;
+  tab.grouped = grouped;
+  return tab;
+}
+
+TEST(VoiceTabGroupsTest, TheCommands) {
+  for (std::string_view said :
+       {"tidy my tabs", "tidy up my tabs", "organize my tabs",
+        "group my tabs by site", "put my tabs into groups"}) {
+    EXPECT_EQ(Parse(said).kind, CK::kTidyTabs) << said;
+  }
+  for (std::string_view said : {"ungroup my tabs", "remove the tab groups",
+                                "take my tabs out of their groups"}) {
+    EXPECT_EQ(Parse(said).kind, CK::kUngroupTabs) << said;
+  }
+  EXPECT_EQ(Parse("ordena mis pestañas", Language::kSpanish).kind,
+            CK::kTidyTabs);
+  EXPECT_EQ(Parse("agrupa las pestañas por sitio", Language::kSpanish).kind,
+            CK::kTidyTabs);
+  EXPECT_EQ(Parse("desagrupa mis pestañas", Language::kSpanish).kind,
+            CK::kUngroupTabs);
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kTidyTabs));
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kUngroupTabs));
+}
+
+TEST(VoiceTabGroupsTest, GroupsBySite) {
+  std::vector<TabInfo> tabs = {Tab("www.news.example"),
+                               Tab("mail.example"),
+                               Tab("news.example"),
+                               Tab("video.example"),
+                               Tab("mail.example"),
+                               Tab("video.example", /*pinned=*/true),
+                               Tab("shop.example", false, /*grouped=*/true),
+                               Tab("shop.example"),
+                               Tab("newtab")};
+  tabs.back().web = false;
+  tabs.push_back(Tab("newtab"));
+  tabs.back().web = false;
+  const std::vector<TabSiteGroup> groups = TabGroupsBySite(tabs);
+  ASSERT_EQ(groups.size(), 2u);
+  EXPECT_EQ(groups[0].name, "news.example");
+  EXPECT_EQ(groups[0].tabs, (std::vector<int>{0, 2}));
+  EXPECT_EQ(groups[1].name, "mail.example");
+  EXPECT_EQ(groups[1].tabs, (std::vector<int>{1, 4}));
+}
+
+TEST(VoiceTabGroupsTest, TheTurns) {
+  VoiceEnvironment env = Env();
+  env.tabs = {Tab("news.example"), Tab("mail.example"), Tab("news.example"),
+              Tab("mail.example"), Tab("mail.example")};
+  Conversation c(BuildPageMap(TextPage()), env);
+  VoiceTurn turn = c.Say("tidy my tabs");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kGroupTabs);
+  EXPECT_TRUE(BrowserStep(turn)->flag);
+  EXPECT_EQ(Said(turn),
+            "Grouped 5 tabs into 2 groups: news.example, mail.example. Say "
+            "ungroup my tabs to undo.");
+  turn = c.Say("ungroup my tabs");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "None of your tabs are in groups.");
+
+  for (TabInfo& tab : c.env().tabs) {
+    tab.grouped = true;
+  }
+  turn = c.Say("tidy my tabs");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "Your tabs are already tidy: no site has two tabs outside a "
+            "group.");
+  turn = c.Say("ungroup my tabs");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_FALSE(BrowserStep(turn)->flag);
+}
+
+TEST(VoiceTabGroupsTest, InSpanish) {
+  VoiceEnvironment env = Env(Language::kSpanish);
+  env.tabs = {Tab("news.example"), Tab("news.example")};
+  Conversation c(BuildPageMap(TextPage()), env);
+  EXPECT_EQ(Said(c.Say("ordena mis pestañas")),
+            "He agrupado 2 pestañas en 1 grupo: news.example. Di desagrupa "
+            "mis pestañas para deshacerlo.");
+}
+
 TEST(VoiceBrowserLogicTest, NothingInMoltNet) {
   VoiceEnvironment env = Env();
   env.moltnet = true;

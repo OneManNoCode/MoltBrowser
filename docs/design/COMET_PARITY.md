@@ -44,7 +44,7 @@ Legend:
 | 13 | Memory and personalization | Partial | Partial | `MemoryService` (history with embeddings), voice learning. Missing: saved preferences given to the model |
 | 14 | AI answers with citations as search | Partial | No | Omnibox `@ai` (local model). Missing: web retrieval and citations |
 | 15 | Find past pages by meaning | Have | Yes | Omnibox `@memory`, chat `/history`; "find that article I read about X" by voice |
-| 16 | AI tab management | Partial | Partial | Chat `/triage`. Voice opens, closes and switches tabs. Missing: grouping |
+| 16 | AI tab management | Partial | Yes | Chat `/triage`. Voice opens, closes and switches tabs, and "tidy my tabs" groups them by site. Missing: grouping by topic |
 | 17 | Fill forms from saved details | **Have (Dec 2026)** | **Yes (Dec 2026)** | Chat `/fill ai`. Voice: "fill this form with my details" (below) |
 | 18 | Video summaries and transcripts | Partial | Partial | Chat `/chapters` needs the transcript panel open; voice controls the player fully |
 | 19 | Translate pages | Have | Yes | On-device `PageTranslationJob`, chat `/translate`; "translate this page to French" by voice |
@@ -70,8 +70,8 @@ The order follows two questions: what makes voice-only browsing work end to
 end, and what reuses code that already exists.
 
 1. **Fill forms from saved details by voice.** Done in this change; see below.
-2. **Voice access to existing features.** Translate this page and find that
-   article I read (both done, see below), summarize this video, tidy my tabs,
+2. **Voice access to existing features.** Translate this page, find that
+   article I read and tidy my tabs (done, see below), summarize this video,
    rewrite this field. The back ends exist; only voice commands and their
    handling are missing.
 3. **Ask and compare across tabs by voice.** "Compare these tabs", "what do my
@@ -148,6 +148,18 @@ Code:
   the browser says so; private and MoltNet windows never search it.
 - **Safety:** it reads the user's own pages aloud, so heard over the
   browser's own voice it needs the wake phrase.
+
+## Done: "tidy my tabs" by voice
+
+- **What to say:** "tidy my tabs", "group my tabs by site"; "ungroup my
+  tabs" undoes it. In Spanish: "ordena mis pestañas", "desagrupa mis
+  pestañas".
+- **What it does:** the web tabs of each site with two or more of them go
+  into one tab group named after the site. Pinned tabs and tabs already in a
+  group stay as they are. No model is involved, so it is instant and the
+  same every time. Grouping by topic is a later step.
+- **Safety:** nothing is closed. It acts on the browser, so it needs the
+  wake phrase over the browser's own voice.
 
 ## Sources
 

@@ -361,6 +361,8 @@ Five layers, tried in this order:
 
 **Implementation note (December 2026): pages from the AI memory.** "Find that article I read about X" (`kFindInMemory`; Spanish "busca el artículo que leí sobre X") plans `BrowserAction::kSearchMemory`. `VoiceBrowserActions` asks `MemoryService::SearchByMeaning()` for five pages, keeps the http(s) ones and hands them back as a browser list (`BrowserListKind::kMemory`), read and chosen like the history's. Nothing is searched while memory is off or paused (`BrowserEnvironment::memory_on`), from a private or MoltNet window, or when the model can't embed the question right now (the reply's `flag`: "try again in a moment"). It acts on the browser, so it needs the wake phrase over the browser's own voice.
 
+**Implementation note (December 2026): tidy tabs.** "Tidy my tabs" (`kTidyTabs`; Spanish "ordena mis pestañas") groups the window's web tabs by site: `TabGroupsBySite()` (std-only, in `voice_browser_logic.h`) picks each site with two or more tabs that are neither pinned nor grouped, and `VoiceBrowserActions::GroupTabs()` makes one tab group per site, named after it, recomputing the groups on the live strip and following each tab by its contents as grouping moves tabs. "Ungroup my tabs" (`kUngroupTabs`) takes every tab out of its group. `TabInfo` gained `web`, `pinned` and `grouped` so the planner can say what will happen, or that the tabs are already tidy, before any step runs.
+
 ### 6.3 Page map
 
 - **Source:** `WebContents::RequestAXTreeSnapshot()` gives the page's accessibility tree: roles, names, states, values, headings, landmarks, links and media, across frames and shadow DOM. This is the same structure screen readers use.

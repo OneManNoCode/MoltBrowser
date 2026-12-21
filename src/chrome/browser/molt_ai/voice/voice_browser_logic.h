@@ -91,6 +91,23 @@ std::optional<TranslationLanguage> FindTranslationLanguage(
     std::string_view said,
     Language language);
 
+// "Tidy my tabs": the web tabs of each site with two or more of them, not
+// pinned and in no group yet, as one group named after the site (its host
+// without "www."). Groups in the order of their first tab; indices into
+// |tabs|, in order.
+struct TabSiteGroup {
+  TabSiteGroup();
+  ~TabSiteGroup();
+  TabSiteGroup(const TabSiteGroup&);
+  TabSiteGroup& operator=(const TabSiteGroup&);
+  TabSiteGroup(TabSiteGroup&&);
+  TabSiteGroup& operator=(TabSiteGroup&&);
+
+  std::string name;
+  std::vector<int> tabs;
+};
+std::vector<TabSiteGroup> TabGroupsBySite(const std::vector<TabInfo>& tabs);
+
 // Media. |kind| kSpeedUp or kSlowDown (one step), kNormalSpeed, or kSetSpeed
 // with |rate| (hundredths).
 void PlanPlaybackRate(VoiceCommandKind kind, int rate, TurnPlanner& planner);

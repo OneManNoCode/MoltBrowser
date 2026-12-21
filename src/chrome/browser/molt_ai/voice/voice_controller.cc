@@ -974,6 +974,9 @@ VoiceEnvironment VoiceController::Environment() {
       info.title =
           SpeechSafeText(base::UTF16ToUTF8(tab->GetTitle()), kMaxTabTitleChars);
       info.host = std::string(tab->GetLastCommittedURL().host());
+      info.web = tab->GetLastCommittedURL().SchemeIsHTTPOrHTTPS();
+      info.pinned = tabs->IsTabPinned(i);
+      info.grouped = tabs->GetTabGroupForTab(i).has_value();
       env.tabs.push_back(std::move(info));
     }
     env.active_tab = std::max(tabs->active_index(), 0);

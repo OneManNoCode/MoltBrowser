@@ -190,6 +190,17 @@ constexpr CommandPattern kPatterns[] = {
      "que (lei|vi|mire)"},
     {K::kFindInMemory,
      "(busca|buscar|mira) en [mi] [la] memoria [de la ia] {text}"},
+    // Pestañas agrupadas por sitio.
+    {K::kTidyTabs,
+     "(ordena|ordename|organiza|organizame|agrupa|agrupame|recoge) [todas] "
+     "[mis|las|estas] pestanas [por sitio|por web]"},
+    {K::kTidyTabs, "pon [todas] [mis|las] pestanas en grupos"},
+    {K::kUngroupTabs,
+     "(desagrupa|desagrupar|desagrupame) [todas] [mis|las|estas] pestanas"},
+    {K::kUngroupTabs,
+     "(quita|quitar|deshaz|deshacer|borra|borrar) [todos] [los] grupos [de "
+     "pestanas]"},
+    {K::kUngroupTabs, "saca [todas] [mis|las] pestanas de [sus|los] grupos"},
     {K::kListBookmarks,
      "(abre|abrir|muestra|muestrame|mostrar|lee|leeme|lista|dime) [todos] "
      "(mis|los) (marcadores|favoritos)"},
@@ -1039,6 +1050,10 @@ constexpr CommandInfo kInfos[] = {
      "Encuentra una página que leíste antes por su tema, en la memoria de la "
      "IA.",
      "busca el artículo que leí sobre placas solares"},
+    {K::kTidyTabs, "El navegador", "Agrupa las pestañas de cada sitio.",
+     "ordena mis pestañas"},
+    {K::kUngroupTabs, "El navegador", "Saca las pestañas de sus grupos.",
+     "desagrupa mis pestañas"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",
      "quita este marcador"},
     {K::kListBookmarks, "El navegador",

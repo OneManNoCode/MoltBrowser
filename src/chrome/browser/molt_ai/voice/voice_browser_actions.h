@@ -198,6 +198,8 @@ class VoiceBrowserActions {
   Result ShowOriginal();
   // The AI memory searched by meaning (memory/memory_service.h).
   void SearchMemory(const VoiceStep& step, int run);
+  // The window's tabs grouped by site, or out of every group.
+  Result GroupTabs(bool group);
   void SetAlwaysListening(bool on);
   Result NewWindow(const VoiceStep& step);
   Result CloseWindow();

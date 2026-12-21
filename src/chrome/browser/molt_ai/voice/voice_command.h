@@ -222,11 +222,14 @@ enum class VoiceCommandKind : uint8_t {
   kShowOriginal,   // the page as it was before translation
   // The AI memory (memory/memory_service.h), searched by meaning.
   kFindInMemory,  // |text|: what the page was about
+  // The window's tabs grouped by site, and out of their groups again.
+  kTidyTabs,
+  kUngroupTabs,
 };
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kFindInMemory;
+    VoiceCommandKind::kUngroupTabs;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 

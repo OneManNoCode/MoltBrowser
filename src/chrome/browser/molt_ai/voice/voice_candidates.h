@@ -76,6 +76,10 @@ struct CandidateSet {
 struct TabInfo {
   std::string title;  // cleaned by the browser before it gets here
   std::string host;
+  // A web (http(s)) page; pinned; in a tab group.
+  bool web = true;
+  bool pinned = false;
+  bool grouped = false;
 };
 
 // The role a list entry has for role words ("the first video"): kArticle

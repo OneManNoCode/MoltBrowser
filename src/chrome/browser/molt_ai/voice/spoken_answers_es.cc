@@ -1103,6 +1103,8 @@ constexpr SpokenAnswer kAnswers[] = {
     {"menu items", "opciones del menú"},
     {"tab", "pestaña"},
     {"tabs", "pestañas"},
+    {"group", "grupo"},
+    {"groups", "grupos"},
     {"blocked", "bloqueada"},
     {"not finished", "sin terminar"},
     {"more options", "más opciones"},
@@ -1122,6 +1124,18 @@ constexpr SpokenAnswer kAnswers[] = {
     {"Find what? Say find that article I read about, then the topic.",
      "¿Buscar qué? Di busca el artículo que leí sobre, y luego el tema."},
     {"Searching your AI memory", "Buscando en la memoria de la IA"},
+    {"Your tabs are already tidy: no site has two tabs outside a group.",
+     "Tus pestañas ya están ordenadas: ningún sitio tiene dos pestañas fuera "
+     "de un grupo."},
+    {"Grouping your tabs", "Agrupando tus pestañas"},
+    {"Grouped {0} into {1}: {2}. Say ungroup my tabs to undo.",
+     "He agrupado {0} en {1}: {2}. Di desagrupa mis pestañas para "
+     "deshacerlo."},
+    {"None of your tabs are in groups.",
+     "Ninguna de tus pestañas está en un grupo."},
+    {"Ungrouping your tabs", "Desagrupando tus pestañas"},
+    {"Your tabs are out of their groups.",
+     "Tus pestañas ya no están en grupos."},
     {"I can only translate web pages.", "Solo puedo traducir páginas web."},
     {"This page can't be translated.", "Esta página no se puede traducir."},
     {"I don't know the language {0}. Say translate this page to French, for "
