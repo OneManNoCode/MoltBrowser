@@ -1,12 +1,12 @@
 {
- "resume_run": "50698597407",
+ "resume_run": "50709290077",
  "run_tests": true,
  "e2e_only": false,
  "e2e_runs": "typed",
  "e2e_speech_check": false,
  "e2e_field_trials": "",
  "e2e_model": "qwen3.5-4b",
- "request": "Ninetieth build (incremental on the eighty-ninth, run 50698597407): voice \"tidy my tabs\" groups the window's tabs by site and \"ungroup my tabs\" undoes it (TabStripModel::AddToNewGroup, RemoveFromGroup). Runs the unit and browser tests and the typed spoken suite.",
+ "request": "Ninety-first build (incremental on the ninetieth, run 50709290077): voice \"rewrite this\" / \"make it more formal\" rewrites the focused field with the on-device model after a yes, and \"summarize this video\" opens the page's transcript and summarizes it (new video_transcript scanner, browser tests on transcript.html). Runs the unit and browser tests and the typed spoken suite.",
  "e2e_scenarios": "",
  "vendor_dump": false
 }
