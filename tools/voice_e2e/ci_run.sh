@@ -93,7 +93,9 @@ done
 if [[ ${#need[@]} -gt 0 ]]; then
   if command -v apt-get >/dev/null 2>&1; then
     log "installing ${need[*]}"
-    $SUDO apt-get update -q
+    # A third-party source on the runner image can refuse its index (a 403
+    # from packages.microsoft.com, say); the Ubuntu archive is enough here.
+    $SUDO apt-get update -q || log "apt-get update reported errors; installing anyway"
     $SUDO apt-get install -y --no-install-recommends "${need[@]}"
   else
     log "missing ${need[*]} and no apt-get"; exit 2
