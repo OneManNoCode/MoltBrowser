@@ -106,6 +106,18 @@ constexpr CommandPattern kPatterns[] = {
     // --- The rest of the browser (voice_browser_logic.h) ------------------
     // Before sites and choices: "open my bookmarks" is no site called "my
     // bookmarks", and "open the last download" no item of the page.
+    // A task in the background (the web agent in a window of its own,
+    // |text| its goal), stopped or shown; before dictation and searches:
+    // "search for flights to Paris in the background" is a task.
+    {K::kStopBackgroundTask,
+     "(stop|cancel|end) [the|my] background (task|job)"},
+    {K::kShowBackgroundTask,
+     "(show|open) [me] [the|my] background (task|job|window)"},
+    {K::kShowBackgroundTask,
+     "(how is|hows) [the|my] background (task|job) (going|doing)"},
+    {K::kBackgroundTask, "(do|run) [this|it] in the background {text}"},
+    {K::kBackgroundTask, "in the background {text}"},
+    {K::kBackgroundTask, "{text} in the background"},
     {K::kStartOver,
      "(start over|start again|begin again|lets start over|lets start again|"
      "start from scratch|start afresh|reset|reset everything|clear "
@@ -1062,6 +1074,17 @@ constexpr CommandInfo kInfos[] = {
      "Compare the pages open in this window with the on-device AI, or ask "
      "what they say about something.",
      "compare these tabs on price"},
+    {K::kBackgroundTask, "The browser itself",
+     "Have the AI do a task in a window of its own while you go on; it "
+     "tells you when it's done, and asks you before anything it can't "
+     "undo.",
+     "find flights to Lisbon in the background"},
+    {K::kShowBackgroundTask, "The browser itself",
+     "Show the background task's window and hear how it's going.",
+     "show the background task"},
+    {K::kStopBackgroundTask, "The browser itself",
+     "Stop the background task and close its window.",
+     "stop the background task"},
     {K::kUngroupTabs, "The browser itself",
      "Take the tabs out of their groups.", "ungroup my tabs"},
     {K::kRemoveBookmark, "The browser itself", "Remove this page's bookmark.",

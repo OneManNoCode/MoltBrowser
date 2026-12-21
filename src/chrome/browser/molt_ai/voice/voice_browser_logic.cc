@@ -636,6 +636,54 @@ void CompareTabs(const VoiceCommand& command, TurnPlanner& p) {
   }
 }
 
+// "Find flights to Lisbon in the background": the web agent in a minimized
+// window of its own (voice_background_task.h). One at a time; never from a
+// private window, whose pages and sign-ins a new window would not share.
+void BackgroundTask(const VoiceCommand& command, TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  if (env.browser.known && env.browser.private_window) {
+    p.Say("I don't run background tasks from a private window.");
+    return;
+  }
+  if (env.browser.background_task_running) {
+    p.Say(
+        "A background task is already running. Say stop the background "
+        "task to stop it, or show the background task to see it.");
+    return;
+  }
+  const std::string goal = PageText(command.text);
+  if (goal.empty()) {
+    p.Say("What should I do in the background?");
+    return;
+  }
+  VoiceStep task = BrowserStep(BrowserAction::kBackgroundTask);
+  task.text = goal;
+  p.Add(std::move(task));
+  p.Status("Starting a background task");
+}
+
+// "Stop the background task", "show the background task". Shown while it
+// waits for a "yes", the question is asked instead (its window stays out
+// of the way): a "yes" answers it, anything else leaves it waiting.
+void BackgroundTaskWindow(BrowserAction action, TurnPlanner& p) {
+  const BrowserEnvironment& b = p.Env().browser;
+  if (b.known && !b.background_task) {
+    p.Say("There's no background task.");
+    return;
+  }
+  const std::string question = PageText(b.background_task_question);
+  if (action == BrowserAction::kShowBackgroundTask && !question.empty()) {
+    VoiceStep answer = BrowserStep(BrowserAction::kAnswerBackgroundTask);
+    answer.flag = true;
+    std::vector<VoiceStep> steps;
+    steps.push_back(std::move(answer));
+    p.Say("The background task is waiting for you.");
+    p.AskToConfirm(std::move(steps), question);
+    return;
+  }
+  p.Add(BrowserStep(action));
+}
+
 void UngroupTabs(TurnPlanner& p) {
   const VoiceEnvironment& env = p.Env();
   if (std::none_of(env.tabs.begin(), env.tabs.end(),
@@ -1182,6 +1230,15 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
       return;
     case K::kCompareTabs:
       CompareTabs(command, p);
+      return;
+    case K::kBackgroundTask:
+      BackgroundTask(command, p);
+      return;
+    case K::kStopBackgroundTask:
+      BackgroundTaskWindow(BrowserAction::kStopBackgroundTask, p);
+      return;
+    case K::kShowBackgroundTask:
+      BackgroundTaskWindow(BrowserAction::kShowBackgroundTask, p);
       return;
     case K::kReopenTab:
       p.Add(BrowserStep(BrowserAction::kReopenTab));

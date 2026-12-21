@@ -441,6 +441,11 @@ void CheckTurn(const VoiceTurn& turn,
             molt_ai::voice::BrowserAction::kCompareTabs) {
           CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
         }
+        if (step.browser_action ==
+            molt_ai::voice::BrowserAction::kBackgroundTask) {
+          CHECK(!step.text.empty());
+          CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
+        }
         if (step.browser_action == molt_ai::voice::BrowserAction::kAskAI) {
           CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
         }

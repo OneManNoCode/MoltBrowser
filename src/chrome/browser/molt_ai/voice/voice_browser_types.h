@@ -85,6 +85,15 @@ enum class BrowserAction : uint8_t {
   // compared by the on-device model, or asked about |text|; the answer is
   // read as page text.
   kCompareTabs,
+  // The web agent given |text| as its goal in a minimized window of its
+  // own, starting from the active tab's page; it reports when done.
+  kBackgroundTask,
+  // The background task stopped and its window closed.
+  kStopBackgroundTask,
+  // The background task's window shown, and how it is going said.
+  kShowBackgroundTask,
+  // The question the background task waits on answered: |flag| yes.
+  kAnswerBackgroundTask,
 };
 
 // The browser's lists voice mode reads.
@@ -164,6 +173,13 @@ struct BrowserEnvironment {
   bool always_listening = false;
   // The on-device AI chat is open beside the page.
   bool ai_chat_open = false;
+  // A background task this window started: running, or done with its
+  // window still open.
+  bool background_task = false;
+  bool background_task_running = false;
+  // What it waits for a "yes" to, as voice mode asks it after "Say yes to "
+  // (English; empty when it waits for nothing).
+  std::string background_task_question;
   // A menu of the browser shows, and its items (the browser's buttons when
   // the browser's list read last is theirs).
   bool menu_open = false;

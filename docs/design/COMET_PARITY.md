@@ -35,7 +35,7 @@ Legend:
 | 4 | Ask across open tabs, compare tabs | Have | Yes | "Compare these tabs [on X]" and "what do my tabs say about X" by voice, on the device; chat `/ask-tabs` too. Up to 4 tabs at a time |
 | 5 | Agent clicks, types, fills forms on logged-in sites | Have | Yes | `WebAgent` (`agents/web_agent.h`); voice planner fallback with spoken "yes" before risky steps |
 | 6 | Multi-step, multi-site tasks | Have (basic) | Yes | `agents/agent_plan.h`. Missing: several tabs at once |
-| 7 | Background and parallel agent tasks | Partial | No | Only recorded workflows run in the background (`automation_background_browser`, `AgentInboxRegistry`). Missing: free-form and voice tasks in the background, more than one at a time |
+| 7 | Background and parallel agent tasks | Partial | Yes | "Find flights to Lisbon in the background": the web agent in a minimized window of its own, reporting by voice and notification; recorded workflows too. Missing: more than one voice task at a time, scheduling a task by voice |
 | 8 | Scheduled and recurring tasks | Have | No | `AutomationScheduler`, chat `/watch`. Routines taught by voice can't be scheduled yet |
 | 9 | Email (read, summarize, draft, send) | Missing | No | Only through the agent acting on the webmail page |
 | 10 | Calendar (schedule, create events, find time) | Missing | No | |
@@ -77,8 +77,9 @@ end, and what reuses code that already exists.
    tabs say about X" (done, see below). This is also the base for comparing
    prices across sites.
 4. **Background tasks from voice.** "Do this in the background" runs the
-   agent in the background window and reports back by voice and
-   notification. Also: scheduling routines taught by voice.
+   agent in a window of its own and reports back by voice and
+   notification (done, see below). Still to do: scheduling routines
+   taught by voice.
 5. **Email and calendar by voice, first through the web pages.** Site skills
    for webmail and web calendars: read and summarize the inbox, draft a reply
    (sent only after a "yes"), list today's events, add an event, unsubscribe.
@@ -213,6 +214,38 @@ Code:
 - **Code:** `voice/voice_compare_tabs.h` (excerpts, prompt, answer; std-only
   and unit-tested), `VoiceBrowserActions::CompareTabs()` (reads the tabs),
   `VoiceAiAnswers::CompareTabs()` (the model).
+
+## Done: tasks in the background by voice
+
+- **What to say:** "find flights to Lisbon in the background", "in the
+  background, check the weather in Paris", "do this in the background:
+  ...". Then "show the background task" or "how's the background task
+  going", and "stop the background task". In Spanish: "busca vuelos a
+  Lisboa en segundo plano", "muestra la tarea en segundo plano", "para la
+  tarea en segundo plano".
+- **How:** a new window of the same profile opens minimized, so the
+  task has the user's sign-ins. It starts on the page the user was on.
+  The web agent works there on the browsing model
+  ([BROWSING_MODEL.md](BROWSING_MODEL.md)) while the user goes on. When
+  it ends, the browser says so, reads the result and posts a
+  notification. The window stays minimized for the user to look at.
+- **Safety:** the task never answers a question for the user. This covers
+  another site, a form submit, a sensitive field and a site's tool. The
+  task waits and the browser says it is waiting. "Show the background
+  task" then asks the question, and only a "yes" goes on. A page's own
+  request is refused, and other sites' frames offering tools are left
+  out, as for voice mode's planner. The result is model text, read as page
+  text, so it can't give a command. Background tasks never start from a
+  private or MoltNet window. Only one runs at a time.
+- **Code:** `automation/voice_background_task.h` (the window and the
+  run), `VoiceBrowserActions::StartBackgroundTask()` and its siblings
+  (what is said, the notification), `BackgroundTask()` in
+  `voice_browser_logic.cc` (the turn).
+- **Tests:** the turns are unit-tested. A browser test
+  (`VoiceBackgroundTaskBrowserTest`) runs a task with a scripted model in
+  its own window, hears the result, and stops it.
+- **Not yet:** more than one task at a time, and a run with a real model
+  on a real site.
 
 ## Sources
 

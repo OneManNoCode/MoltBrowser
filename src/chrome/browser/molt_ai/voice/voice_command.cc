@@ -150,6 +150,9 @@ constexpr std::array<std::string_view, kVoiceCommandKindCount> kKindNames = {
     "ungroup_tabs",
     "rewrite_field",
     "compare_tabs",
+    "background_task",
+    "stop_background_task",
+    "show_background_task",
 };
 
 // --- Patterns ---------------------------------------------------------------
@@ -1276,6 +1279,9 @@ bool ActsOnTheBrowser(VoiceCommandKind kind) {
     case K::kTidyTabs:
     case K::kUngroupTabs:
     case K::kCompareTabs:
+    case K::kBackgroundTask:
+    case K::kStopBackgroundTask:
+    case K::kShowBackgroundTask:
       return true;
     default:
       return false;

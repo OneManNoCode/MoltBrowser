@@ -472,6 +472,10 @@ source_set("voice_browser_actions_browser_tests") {
     "//base",
     "//base/test:test_support",
     "//chrome/browser/bookmarks",
+
+    # A task in the background, with the web agent's scripted model.
+    "//chrome/browser/molt_ai:molt_ai_agents",
+    "//chrome/browser/molt_ai/agents:features",
     "//chrome/browser/molt_ai:molt_ai_runtime",
     "//chrome/browser/molt_ai/security:agent_safety",
     "//chrome/browser/profiles:profile",
@@ -960,6 +964,11 @@ source_set("voice_controller") {
     # Routines taught by voice are workflows under the automation trust
     # policy, kept in the profile's own storage (:voice_routine_store).
     "//chrome/browser/molt_ai/automation:automation_policy",
+
+    # A task in the background: the web agent in a minimized window of its
+    # own, and the notification when it ends
+    # (automation/voice_background_task.h).
+    "//chrome/browser/molt_ai/automation",
 
     # A dangerous download kept or discarded as the download bubble does
     # (through its own DownloadBubbleUIController, which records the

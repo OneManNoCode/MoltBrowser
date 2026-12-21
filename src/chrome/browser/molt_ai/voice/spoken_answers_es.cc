@@ -1137,6 +1137,49 @@ constexpr SpokenAnswer kAnswers[] = {
     {"buttons", "botones"},
     {"menu item", "opción del menú"},
     {"menu items", "opciones del menú"},
+    // --- A task in the background (voice_background_task.h) ---------------
+    {"Here's the background task's window.",
+     "Aquí está la ventana de la tarea en segundo plano."},
+    {"Here's the background task. It's still working, {0} so far.",
+     "Aquí está la tarea en segundo plano. Sigue trabajando, {0} hasta "
+     "ahora."},
+    {"I couldn't start the background task.",
+     "No he podido empezar la tarea en segundo plano."},
+    {"I don't run background tasks from a private window.",
+     "No hago tareas en segundo plano desde una ventana privada."},
+    {"I stopped the background task and closed its window.",
+     "He detenido la tarea en segundo plano y he cerrado su ventana."},
+    {"I'm doing that in the background and I'll tell you when it's done. "
+     "Say show the background task to see it.",
+     "Lo hago en segundo plano y te aviso cuando termine. Di muestra la "
+     "tarea en segundo plano para verla."},
+    {"Okay, the background task goes on.",
+     "Vale, la tarea en segundo plano sigue."},
+    {"The background task isn't waiting for anything now.",
+     "La tarea en segundo plano no está esperando nada ahora."},
+    {"The background task's window is gone.",
+     "La ventana de la tarea en segundo plano ya no está."},
+    {"The background task's window was closed, so it stopped.",
+     "Se cerró la ventana de la tarea en segundo plano, así que se ha "
+     "detenido."},
+    {"There's no background task.", "No hay ninguna tarea en segundo plano."},
+    {"Your background task is done.",
+     "Tu tarea en segundo plano ha terminado."},
+    {"Your background task is waiting for you. Say show the background task "
+     "to answer.",
+     "Tu tarea en segundo plano te está esperando. Di muestra la tarea en "
+     "segundo plano para responder."},
+    {"Your background task stopped.", "Tu tarea en segundo plano se detuvo."},
+    {"A background task is already running. Say stop the background task to "
+     "stop it, or show the background task to see it.",
+     "Ya hay una tarea en segundo plano. Di para la tarea en segundo plano "
+     "para detenerla, o muestra la tarea en segundo plano para verla."},
+    {"Starting a background task", "Empezando una tarea en segundo plano"},
+    {"The background task is waiting for you.",
+     "La tarea en segundo plano te está esperando."},
+    {"What should I do in the background?", "¿Qué hago en segundo plano?"},
+    {"step", "paso"},
+    {"steps", "pasos"},
     {"tab", "pestaña"},
     {"tabs", "pestañas"},
     {"group", "grupo"},

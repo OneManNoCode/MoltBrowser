@@ -18,12 +18,14 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
+#include "chrome/browser/molt_ai/automation/automation_notification.h"
 #include "chrome/browser/molt_ai/memory/memory_service.h"
 #include "chrome/browser/molt_ai/memory/memory_service_factory.h"
 #include "chrome/browser/molt_ai/memory/memory_types.h"
 #include "chrome/browser/molt_ai/security/agent_safety.h"
 #include "chrome/browser/molt_ai/tor/molt_net_profile_id.h"
 #include "chrome/browser/molt_ai/tor/molt_net_window.h"
+#include "chrome/browser/molt_ai/voice/ai_questions.h"
 #include "chrome/browser/molt_ai/voice/browser_ui_map.h"
 #include "chrome/browser/molt_ai/voice/page_map_text.h"
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
@@ -32,6 +34,7 @@
 #include "chrome/browser/molt_ai/voice/voice_browser_ui.h"
 #include "chrome/browser/molt_ai/voice/voice_controller.h"
 #include "chrome/browser/molt_ai/voice/voice_page_controller.h"
+#include "chrome/browser/molt_ai/voice/voice_speech_text.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/sessions/tab_restore_service_factory.h"
 #include "chrome/browser/translate/chrome_translate_client.h"
@@ -325,6 +328,14 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
       return RewriteText(step, run);
     case BrowserAction::kCompareTabs:
       return CompareTabs(step, run);
+    case BrowserAction::kBackgroundTask:
+      return StartBackgroundTask(step);
+    case BrowserAction::kStopBackgroundTask:
+      return StopBackgroundTask();
+    case BrowserAction::kShowBackgroundTask:
+      return ShowBackgroundTask();
+    case BrowserAction::kAnswerBackgroundTask:
+      return AnswerBackgroundTask(step.flag);
     case BrowserAction::kSearchMemory:
       pending_run_ = run;
       SearchMemory(step, run);
@@ -1229,6 +1240,136 @@ struct TabTexts {
 // active one first, at most kMaxComparedTabs), read in an isolated world as
 // the chat's questions across tabs read it. Never a private or MoltNet
 // window's.
+VoiceBrowserActions::Result VoiceBrowserActions::StartBackgroundTask(
+    const VoiceStep& step) {
+  Result result;
+  const Language language = delegate_->BrowserActionLanguage();
+  Profile* profile = GetProfile();
+  if (!profile || profile->IsOffTheRecord() || tor::IsMoltNetProfile(profile)) {
+    delegate_->BrowserActionSays(Said(
+        language, "I don't run background tasks from a private window.", {}));
+    return result;
+  }
+  if (!background_) {
+    background_ = std::make_unique<automation::VoiceBackgroundTask>();
+  }
+  content::WebContents* contents = delegate_->BrowserActionContents();
+  const GURL start = contents ? contents->GetLastCommittedURL() : GURL();
+  if (!background_->Start(
+          profile, start, step.text,
+          base::BindRepeating(&VoiceBrowserActions::OnBackgroundTaskReport,
+                              weak_factory_.GetWeakPtr()))) {
+    delegate_->BrowserActionSays(
+        Said(language, "I couldn't start the background task.", {}));
+    return result;
+  }
+  delegate_->BrowserActionSays(
+      Said(language,
+           "I'm doing that in the background and I'll tell you when it's "
+           "done. Say show the background task to see it.",
+           {}));
+  return result;
+}
+
+VoiceBrowserActions::Result VoiceBrowserActions::StopBackgroundTask() {
+  Result result;
+  const Language language = delegate_->BrowserActionLanguage();
+  if (!background_ || !background_->exists()) {
+    delegate_->BrowserActionSays(
+        Said(language, "There's no background task.", {}));
+    return result;
+  }
+  background_->Stop();
+  delegate_->BrowserActionSays(Said(
+      language, "I stopped the background task and closed its window.", {}));
+  return result;
+}
+
+VoiceBrowserActions::Result VoiceBrowserActions::ShowBackgroundTask() {
+  Result result;
+  const Language language = delegate_->BrowserActionLanguage();
+  if (!background_ || !background_->exists() || !background_->Show()) {
+    delegate_->BrowserActionSays(
+        Said(language, "The background task's window is gone.", {}));
+    return result;
+  }
+  if (background_->running()) {
+    delegate_->BrowserActionSays(Said(
+        language, "Here's the background task. It's still working, {0} so far.",
+        {CountOf(static_cast<size_t>(background_->steps()),
+                 Said(language, "step", {}), Said(language, "steps", {}))}));
+  } else {
+    delegate_->BrowserActionSays(
+        Said(language, "Here's the background task's window.", {}));
+  }
+  return result;
+}
+
+VoiceBrowserActions::Result VoiceBrowserActions::AnswerBackgroundTask(
+    bool yes) {
+  Result result;
+  if (!background_ || !background_->Answer(yes)) {
+    delegate_->BrowserActionSays(
+        Said(delegate_->BrowserActionLanguage(),
+             "The background task isn't waiting for anything now.", {}));
+    return result;
+  }
+  delegate_->BrowserActionSays(Said(delegate_->BrowserActionLanguage(),
+                                    "Okay, the background task goes on.", {}));
+  return result;
+}
+
+void VoiceBrowserActions::OnBackgroundTaskReport(
+    const automation::VoiceBackgroundTask::Report& report) {
+  using Kind = automation::VoiceBackgroundTask::Report::Kind;
+  const Language language = delegate_->BrowserActionLanguage();
+  Profile* profile = GetProfile();
+  std::string title;
+  std::string body;
+  switch (report.kind) {
+    case Kind::kDone:
+      delegate_->BrowserActionSays(
+          Said(language, "Your background task is done.", {}));
+      delegate_->BrowserActionReads(report.text);
+      title = "Background task done";
+      body = report.text;
+      break;
+    case Kind::kFailed:
+      delegate_->BrowserActionSays(
+          Said(language, "Your background task stopped.", {}));
+      delegate_->BrowserActionReads(report.text);
+      title = "Background task stopped";
+      body = report.text;
+      break;
+    case Kind::kNeedsYou:
+      delegate_->BrowserActionSays(
+          Said(language,
+               "Your background task is waiting for you. Say show the "
+               "background task to answer.",
+               {}));
+      title = "Background task needs you";
+      body = report.text;
+      break;
+    case Kind::kNoModel:
+      delegate_->BrowserActionSays(
+          NoBrowsingModelSpeech(language, report.text));
+      title = "Background task didn't start";
+      break;
+    case Kind::kClosed:
+      delegate_->BrowserActionSays(
+          Said(language,
+               "The background task's window was closed, so it stopped.", {}));
+      title = "Background task stopped";
+      break;
+  }
+  if (profile && !title.empty()) {
+    automation::ShowAutomationNotification(
+        profile, "voice-background-task", title,
+        body.empty() ? (background_ ? background_->goal() : std::string())
+                     : SpeechSafeText(body, 300));
+  }
+}
+
 VoiceBrowserActions::Result VoiceBrowserActions::CompareTabs(
     const VoiceStep& step,
     int run) {
@@ -1539,6 +1680,11 @@ BrowserEnvironment VoiceBrowserActions::Environment() {
   env.private_window =
       profile->IsOffTheRecord() && !tor::IsMoltNetProfile(profile);
   env.other_windows = static_cast<int>(OtherWindows().size());
+  if (background_ && background_->exists()) {
+    env.background_task = true;
+    env.background_task_running = background_->running();
+    env.background_task_question = background_->question();
+  }
   env.always_listening = always_listening_;
   if (const SidePanelUI* side_panel = SidePanelUI::From(browser_)) {
     env.ai_chat_open = side_panel->IsSidePanelEntryShowing(

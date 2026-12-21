@@ -1566,6 +1566,109 @@ TEST(VoiceCompareTabsPlanTest, TheTurns) {
   EXPECT_EQ(Said(turn), "I don't compare tabs in a private window.");
 }
 
+// "Do this in the background": the web agent in a window of its own.
+TEST(VoiceBackgroundTaskPlanTest, TheCommands) {
+  struct Case {
+    std::string_view said;
+    CK kind;
+    std::string_view goal;
+  };
+  const Case english[] = {
+      {"find flights to lisbon in the background", CK::kBackgroundTask,
+       "find flights to lisbon"},
+      {"in the background check the weather in paris", CK::kBackgroundTask,
+       "check the weather in paris"},
+      {"do this in the background search for cheap hotels in rome",
+       CK::kBackgroundTask, "search for cheap hotels in rome"},
+      {"search for running shoes in the background", CK::kBackgroundTask,
+       "search for running shoes"},
+      {"sum up the review in the background", CK::kBackgroundTask,
+       "sum up the review"},
+      {"stop the background task", CK::kStopBackgroundTask, ""},
+      {"cancel my background job", CK::kStopBackgroundTask, ""},
+      {"show me the background task", CK::kShowBackgroundTask, ""},
+      {"how's the background task going", CK::kShowBackgroundTask, ""},
+  };
+  for (const Case& c : english) {
+    const VoiceCommand command = Parse(c.said);
+    EXPECT_EQ(command.kind, c.kind) << c.said;
+    EXPECT_EQ(command.text, c.goal) << c.said;
+  }
+  const Case spanish[] = {
+      {"busca vuelos a lisboa en segundo plano", CK::kBackgroundTask,
+       "busca vuelos a lisboa"},
+      {"en segundo plano mira el tiempo en parís", CK::kBackgroundTask,
+       "mira el tiempo en parís"},
+      {"para la tarea en segundo plano", CK::kStopBackgroundTask, ""},
+      {"muestra la tarea en segundo plano", CK::kShowBackgroundTask, ""},
+  };
+  for (const Case& c : spanish) {
+    const VoiceCommand command = Parse(c.said, Language::kSpanish);
+    EXPECT_EQ(command.kind, c.kind) << c.said;
+    EXPECT_EQ(command.text, c.goal) << c.said;
+  }
+  for (CK kind : {CK::kBackgroundTask, CK::kStopBackgroundTask,
+                  CK::kShowBackgroundTask}) {
+    EXPECT_TRUE(ActsOnTheBrowser(kind));
+  }
+}
+
+TEST(VoiceBackgroundTaskPlanTest, TheTurns) {
+  VoiceEnvironment env = Env();
+  env.browser.known = true;
+  Conversation c(BuildPageMap(TextPage()), env);
+  VoiceTurn turn = c.Say("find flights to lisbon in the background");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kBackgroundTask);
+  EXPECT_EQ(step->text, "find flights to lisbon");
+
+  // Nothing to stop or show yet.
+  turn = c.Say("stop the background task");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "There's no background task.");
+
+  // One at a time.
+  c.env().browser.background_task = true;
+  c.env().browser.background_task_running = true;
+  turn = c.Say("check the weather in paris in the background");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_NE(Said(turn).find("A background task is already running."),
+            std::string::npos);
+  turn = c.Say("show the background task");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kShowBackgroundTask);
+  turn = c.Say("stop the background task");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kStopBackgroundTask);
+
+  // Waiting for a "yes": showing it asks the question; a "yes" answers it.
+  c.env().browser.background_task_question = "open the site flights.example";
+  turn = c.Say("show the background task");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_NE(Said(turn).find("The background task is waiting for you."),
+            std::string::npos);
+  EXPECT_NE(Said(turn).find("open the site flights.example"),
+            std::string::npos);
+  EXPECT_TRUE(c.state().confirming);
+  turn = c.Say("yes");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kAnswerBackgroundTask);
+  EXPECT_TRUE(step->flag);
+  c.env().browser.background_task_question.clear();
+
+  // Not from a private window.
+  c.env().browser.background_task = false;
+  c.env().browser.background_task_running = false;
+  c.env().browser.private_window = true;
+  turn = c.Say("find flights to lisbon in the background");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "I don't run background tasks from a private window.");
+}
+
 // "Summarize this video": a page question from the transcript, which a
 // "Show transcript" button opens first.
 TEST(VoiceVideoSummaryTest, TheCommands) {

@@ -999,6 +999,21 @@ said.
 - `(what do | what does) (my | these | the | all my | all the) [open] (tabs | pages) say (about | on) {text}`
 - `(ask | search) (my | these | the | all my) [open] tabs (about | for) {text}`
 
+**Have the AI do a task in a window of its own while you go on; it tells you when it's done, and asks you before anything it can't undo.** For example: "find flights to Lisbon in the background".
+
+- `(do | run) [this | it] in the background {text}`
+- `in the background {text}`
+- `{text} in the background`
+
+**Show the background task's window and hear how it's going.** For example: "show the background task".
+
+- `(show | open) [me] [the | my] background (task | job | window)`
+- `(how is | hows) [the | my] background (task | job) (going | doing)`
+
+**Stop the background task and close its window.** For example: "stop the background task".
+
+- `(stop | cancel | end) [the | my] background (task | job)`
+
 **Take the tabs out of their groups.** For example: "ungroup my tabs".
 
 - `ungroup [all] [my | the | these] tabs`

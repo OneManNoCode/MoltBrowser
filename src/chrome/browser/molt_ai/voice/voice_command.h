@@ -231,6 +231,11 @@ enum class VoiceCommandKind : uint8_t {
   // The window's open pages compared by the on-device model
   // (voice_compare_tabs.h); |text|: what to compare them on, if said.
   kCompareTabs,
+  // A task the web agent does in a window of its own, minimized, while
+  // the user goes on (|text|: the goal); stopping it; showing it.
+  kBackgroundTask,
+  kStopBackgroundTask,
+  kShowBackgroundTask,
 };
 
 // kCompareTabs: the window's web tabs compared at most, and the least that
@@ -240,7 +245,7 @@ inline constexpr size_t kMinComparedTabs = 2;
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kCompareTabs;
+    VoiceCommandKind::kShowBackgroundTask;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 

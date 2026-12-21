@@ -123,6 +123,15 @@ constexpr CommandPattern kPatterns[] = {
     // --- The rest of the browser (voice_browser_logic.h) ------------------
     // Before sites and choices: "abre mis marcadores" is no site called
     // "mis marcadores", and "abre la última descarga" no item of the page.
+    // Una tarea en segundo plano, detenida o mostrada.
+    {K::kStopBackgroundTask,
+     "(para|deten|cancela|termina) la tarea [que esta] en segundo plano"},
+    {K::kShowBackgroundTask,
+     "(muestra|muestrame|ensena|ensename|abre) la tarea [que esta] en "
+     "segundo plano"},
+    {K::kShowBackgroundTask, "como va la tarea [que esta] en segundo plano"},
+    {K::kBackgroundTask, "en segundo plano {text}"},
+    {K::kBackgroundTask, "{text} en segundo plano"},
     {K::kStartOver,
      "(empecemos de nuevo|empecemos otra vez|empieza de cero|empecemos de "
      "cero|desde cero|volvamos a empezar|vamos a empezar de nuevo|empezar "
@@ -1105,6 +1114,17 @@ constexpr CommandInfo kInfos[] = {
      "Compara las páginas abiertas en esta ventana con la IA del "
      "dispositivo, o pregunta qué dicen sobre algo.",
      "compara estas pestañas por precio"},
+    {K::kBackgroundTask, "El navegador",
+     "Pide a la IA una tarea en una ventana aparte mientras sigues; te "
+     "avisa al terminar, y te pregunta antes de nada que no se pueda "
+     "deshacer.",
+     "busca vuelos a Lisboa en segundo plano"},
+    {K::kShowBackgroundTask, "El navegador",
+     "Muestra la ventana de la tarea en segundo plano y di cómo va.",
+     "muestra la tarea en segundo plano"},
+    {K::kStopBackgroundTask, "El navegador",
+     "Detén la tarea en segundo plano y cierra su ventana.",
+     "para la tarea en segundo plano"},
     {K::kUngroupTabs, "El navegador", "Saca las pestañas de sus grupos.",
      "desagrupa mis pestañas"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",

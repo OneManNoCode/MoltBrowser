@@ -930,6 +930,9 @@ class Planner : public TurnPlanner {
       case K::kTidyTabs:
       case K::kUngroupTabs:
       case K::kCompareTabs:
+      case K::kBackgroundTask:
+      case K::kStopBackgroundTask:
+      case K::kShowBackgroundTask:
         PlanBrowserCommand(command, *this);
         break;
     }

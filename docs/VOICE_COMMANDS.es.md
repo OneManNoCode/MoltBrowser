@@ -660,6 +660,20 @@ primera que encaja con todo lo que dijiste.
 - `compara [todas] [estas | mis | las] (pestanas | paginas) [abiertas] (en | por | segun | en cuanto a) {text}`
 - `que dicen (mis | estas | las) [pestanas | paginas] [abiertas] (sobre | de | acerca de) {text}`
 
+**Pide a la IA una tarea en una ventana aparte mientras sigues; te avisa al terminar, y te pregunta antes de nada que no se pueda deshacer.** Por ejemplo: "busca vuelos a Lisboa en segundo plano".
+
+- `en segundo plano {text}`
+- `{text} en segundo plano`
+
+**Muestra la ventana de la tarea en segundo plano y di cómo va.** Por ejemplo: "muestra la tarea en segundo plano".
+
+- `(muestra | muestrame | ensena | ensename | abre) la tarea [que esta] en segundo plano`
+- `como va la tarea [que esta] en segundo plano`
+
+**Detén la tarea en segundo plano y cierra su ventana.** Por ejemplo: "para la tarea en segundo plano".
+
+- `(para | deten | cancela | termina) la tarea [que esta] en segundo plano`
+
 **Saca las pestañas de sus grupos.** Por ejemplo: "desagrupa mis pestañas".
 
 - `(desagrupa | desagrupar | desagrupame) [todas] [mis | las | estas] pestanas`

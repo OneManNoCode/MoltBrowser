@@ -18,6 +18,8 @@
 //     its output, an answer holding the wake phrase never said, "open the AI
 //     chat";
 //   - "compare these tabs": each tab's text to the model, fenced;
+//   - a task in the background: a window of its own, the result said, and
+//     "stop the background task" closing it;
 //   - undo of what was typed, and of a page opened;
 //   - the app menu by voice: open, read, a submenu, "click Settings";
 //   - the fixture player's speed, volume and captions, and a player in a
@@ -40,6 +42,8 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/scoped_run_loop_timeout.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
+#include "chrome/browser/molt_ai/agents/agent_features.h"
+#include "chrome/browser/molt_ai/agents/web_agent.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
 #include "chrome/browser/molt_ai/security/agent_safety.h"
 #include "chrome/browser/molt_ai/voice/voice_ai_answers.h"
@@ -534,6 +538,75 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, CompareTheTabs) {
   EXPECT_EQ(browser()->GetTabStripModel()->count(), 2);
   EXPECT_EQ(web_contents()->GetLastCommittedURL().path(),
             "/molt_voice/shop.html");
+}
+
+// A task in the background: the web agent, with a scripted model, in a
+// minimized window of its own, one action at a time (no plan, so one DONE
+// reply ends the run).
+class VoiceBackgroundTaskBrowserTest : public VoiceBrowserActionsBrowserTest {
+ public:
+  VoiceBackgroundTaskBrowserTest() {
+    planner_off_.InitAndDisableFeature(agent_features::kMoltAgentPlanner);
+  }
+
+  void TearDownOnMainThread() override {
+    WebAgent::SetModelForTesting(WebAgent::ModelForTesting());
+    VoiceBrowserActionsBrowserTest::TearDownOnMainThread();
+  }
+
+ protected:
+  // Waits until what was said since the last call holds |text|; returns
+  // all of it.
+  std::string WaitToHear(std::string_view text) {
+    std::string heard;
+    EXPECT_TRUE(base::test::RunUntil([&]() {
+      heard += tts_.TakeSpoken();
+      return heard.find(text) != std::string::npos;
+    })) << heard;
+    return heard;
+  }
+
+ private:
+  base::test::ScopedFeatureList planner_off_;
+};
+
+IN_PROC_BROWSER_TEST_F(VoiceBackgroundTaskBrowserTest,
+                       RunsInAWindowOfItsOwnAndReports) {
+  int asked = 0;
+  WebAgent::SetModelForTesting(base::BindRepeating(
+      [](int* asked, const std::string& prompt, const PromptOptions& options) {
+        ++*asked;
+        GenerationResult result;
+        result.success = true;
+        result.text =
+            R"({"reason":"","action":"DONE","result":"The review likes )"
+            R"(the battery."})";
+        return result;
+      },
+      base::Unretained(&asked)));
+  Open(Url("/molt_voice/article.html"));
+  const size_t before = WindowCount();
+  Say("sum up the review in the background");
+  EXPECT_NE(tts_.TakeSpoken().find("I'm doing that in the background"),
+            std::string::npos);
+  ASSERT_TRUE(
+      base::test::RunUntil([&]() { return WindowCount() == before + 1; }));
+  const std::string heard = WaitToHear("The review likes the battery.");
+  EXPECT_NE(heard.find("Your background task is done."), std::string::npos)
+      << heard;
+  EXPECT_GE(asked, 1);
+  // The user's own window kept its page.
+  EXPECT_EQ(web_contents()->GetLastCommittedURL().path(),
+            "/molt_voice/article.html");
+
+  // One at a time; then stopped, its window closed.
+  Say("stop the background task");
+  EXPECT_NE(tts_.TakeSpoken().find("I stopped the background task"),
+            std::string::npos);
+  EXPECT_TRUE(base::test::RunUntil([&]() { return WindowCount() == before; }));
+  Say("show the background task");
+  EXPECT_NE(tts_.TakeSpoken().find("There's no background task."),
+            std::string::npos);
 }
 
 IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, Undo) {
