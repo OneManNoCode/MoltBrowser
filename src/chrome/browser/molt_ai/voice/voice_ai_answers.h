@@ -26,6 +26,7 @@
 #include "base/timer/timer.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
+#include "chrome/browser/molt_ai/voice/voice_rewrite.h"
 
 namespace molt_ai {
 namespace voice {
@@ -68,6 +69,16 @@ class VoiceAiAnswers {
            ProgressCallback progress,
            DoneCallback done);
 
+  // Rewrites |text| (a field's value) in |style| (voice_rewrite.h). |done|
+  // gets the rewrite with |model| true (cleaned, not yet speech-safe: it is
+  // typed), else the browser's words, or "" when the model gave no usable
+  // rewrite. Ends the one running.
+  void Rewrite(const std::string& text,
+               RewriteStyle style,
+               Language language,
+               ProgressCallback progress,
+               DoneCallback done);
+
   void Cancel();
 
   bool running() const { return run_ != 0 && static_cast<bool>(done_); }
@@ -76,6 +87,8 @@ class VoiceAiAnswers {
   struct ModelCheck;
 
   static ModelCheck EnsureModel();
+  // Runs |chat| with |options| (Ask() and Rewrite()).
+  void Start(ChatPrompt chat, PromptOptions options);
   void OnModelChecked(int run,
                       ChatPrompt prompt,
                       PromptOptions options,
@@ -91,6 +104,8 @@ class VoiceAiAnswers {
   int run_ = 0;
   int next_run_ = 0;
   Language language_ = Language::kEnglish;
+  // The run is a rewrite (Rewrite()), not a question.
+  bool rewrite_ = false;
   uint64_t request_id_ = 0;
   bool generating_ = false;
   ProgressCallback progress_;

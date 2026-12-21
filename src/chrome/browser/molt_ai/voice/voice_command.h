@@ -225,11 +225,14 @@ enum class VoiceCommandKind : uint8_t {
   // The window's tabs grouped by site, and out of their groups again.
   kTidyTabs,
   kUngroupTabs,
+  // The focused field's text rewritten by the on-device model, in the style
+  // |heard| names (voice_rewrite_style.h), and put back after a "yes".
+  kRewriteField,
 };
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kUngroupTabs;
+    VoiceCommandKind::kRewriteField;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 

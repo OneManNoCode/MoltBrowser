@@ -148,6 +148,7 @@ constexpr std::array<std::string_view, kVoiceCommandKindCount> kKindNames = {
     "find_in_memory",
     "tidy_tabs",
     "ungroup_tabs",
+    "rewrite_field",
 };
 
 // --- Patterns ---------------------------------------------------------------

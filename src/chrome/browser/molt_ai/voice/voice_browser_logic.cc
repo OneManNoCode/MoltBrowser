@@ -102,6 +102,7 @@ std::pair<std::string_view, std::string_view> ListWords(BrowserListKind kind,
                                                                   "menu items"}
                   : std::pair<std::string_view, std::string_view>{"button",
                                                                   "buttons"};
+    case BrowserListKind::kRewrite:
     case BrowserListKind::kNone:
       break;
   }
@@ -120,6 +121,8 @@ BrowserListKind ListKindFor(BrowserAction action) {
       return BrowserListKind::kBrowserUi;
     case BrowserAction::kSearchMemory:
       return BrowserListKind::kMemory;
+    case BrowserAction::kRewriteText:
+      return BrowserListKind::kRewrite;
     default:
       return BrowserListKind::kNone;
   }
@@ -304,9 +307,42 @@ void ActOnItem(BrowserListKind kind,
       }
       return;
     }
+    case BrowserListKind::kRewrite:
     case BrowserListKind::kNone:
       return;
   }
+}
+
+// The field's text rewritten (kRewriteText): read aloud, and put in the
+// field only on a "yes". |asked.text| is what the field held.
+void PlanRewrite(const VoiceStep& asked,
+                 const std::vector<BrowserItem>& items,
+                 TurnPlanner& p) {
+  if (items.empty() || items.front().title.empty()) {
+    if (!asked.flag) {
+      p.Say(
+          "The AI couldn't rewrite it. Try again, or ask for it another "
+          "way.");
+    }
+    return;
+  }
+  const std::string& rewrite = items.front().title;
+  if (rewrite == asked.text) {
+    p.Say("The AI left it as it was.");
+    return;
+  }
+  // Model output: said as page text, typed only once the user has heard it
+  // and said yes.
+  p.Say(Tr(p, "The AI suggests: {0}", {PageText(rewrite)}));
+  std::vector<VoiceStep> steps;
+  VoiceStep type = Step(VoiceStepKind::kSetText);
+  type.target = asked.target;
+  type.text = rewrite;
+  steps.push_back(std::move(type));
+  steps.push_back(SpeakStep(Said(
+      p.Env().language, "Done. Say undo to put back what you wrote.", {})));
+  p.AskToConfirm(std::move(steps),
+                 Said(p.Env().language, "put it in the field", {}));
 }
 
 // Offers the close entries |close| of the browser's list to choose from.
@@ -1388,6 +1424,10 @@ void PlanBrowserItemsRead(const VoiceStep& asked,
   if (kind == BrowserListKind::kNone) {
     return;
   }
+  if (kind == BrowserListKind::kRewrite) {
+    PlanRewrite(asked, items, p);
+    return;
+  }
   if (items.size() > kMaxBrowserItems) {
     items.resize(kMaxBrowserItems);
   }
@@ -1421,6 +1461,7 @@ void PlanBrowserItemsRead(const VoiceStep& asked,
       case BrowserListKind::kBrowserUi:
         p.Say("I can't find any of the browser's buttons to press here.");
         return;
+      case BrowserListKind::kRewrite:
       case BrowserListKind::kNone:
         return;
     }

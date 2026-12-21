@@ -399,6 +399,37 @@ constexpr CommandPattern kPatterns[] = {
      C::kTextField},
     {K::kReadBack, "(leelo|leemelo) [otra vez|de nuevo]", C::kTextField},
     {K::kReadBack, "que (he escrito|escribi)", C::kTextField},
+    // Reescribir con la IA del dispositivo; el estilo va en las palabras.
+    {K::kRewriteField,
+     "(reescribe|reescribelo|reescribela|reformula|reformulalo|mejora|"
+     "mejoralo|pule|pulelo) [esto|el texto|este texto|mi texto|el mensaje|"
+     "este mensaje|mi mensaje|la respuesta|mi respuesta|el comentario|mi "
+     "comentario|el correo|mi correo]",
+     C::kTextField},
+    {K::kRewriteField,
+     "(reescribe|reescribelo|reescribela|reformula|reformulalo|mejora|"
+     "mejoralo|pule|pulelo) [esto|el texto|este texto|mi texto|el mensaje|"
+     "este mensaje|mi mensaje|la respuesta|mi respuesta|el comentario|mi "
+     "comentario|el correo|mi correo] (para que sea|para que suene|que sea|"
+     "y hazlo|y hazla|mas|de forma|de manera|en tono) {text}",
+     C::kTextField},
+    {K::kRewriteField,
+     "(hazlo|hazla|ponlo|ponla|dejalo|dejala) (mas corto|mas corta|mas "
+     "breve|mas conciso|mas largo|mas larga|mas detallado|mas formal|mas "
+     "profesional|mas educado|mas amable|mas cercano|mas informal|mas "
+     "claro|mas clara)",
+     C::kTextField},
+    {K::kRewriteField,
+     "(haz|pon|deja) (esto|el texto|este texto|el mensaje|este mensaje|la "
+     "respuesta|el comentario|el correo) (mas corto|mas corta|mas breve|mas "
+     "largo|mas larga|mas formal|mas profesional|mas educado|mas amable|mas "
+     "cercano|mas informal|mas claro|mas clara)",
+     C::kTextField},
+    {K::kRewriteField,
+     "(corrige|arregla|revisa) (la|las|los|mi|mis) (gramatica|ortografia|"
+     "faltas|errores|faltas de ortografia|puntuacion) [de esto|del texto|"
+     "del mensaje|aqui]",
+     C::kTextField},
     {K::kSubmit,
      "(envia|enviar|envialo|manda|mandar|mandalo|envia el mensaje|busca|"
      "buscar|listo|hecho|intro|enter|ya esta)",
@@ -999,6 +1030,10 @@ constexpr CommandInfo kInfos[] = {
      "borra la última palabra", C::kTextField},
     {K::kClearField, "Escribir", "Vacía el campo.", "borra el campo",
      C::kTextField},
+    {K::kRewriteField, "Escribir",
+     "Reescribe lo que has escrito con la IA del dispositivo: más corto, más "
+     "formal, más cercano o con la ortografía corregida.",
+     "hazlo más formal", C::kTextField},
     {K::kReadBack, "Escribir", "Lee lo que has escrito.",
      "lee lo que he escrito", C::kTextField},
     {K::kSubmit, "Escribir", "Envía lo que has escrito.", "envía",

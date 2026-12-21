@@ -200,6 +200,8 @@ class VoiceBrowserActions {
   void SearchMemory(const VoiceStep& step, int run);
   // The window's tabs grouped by site, or out of every group.
   Result GroupTabs(bool group);
+  // The field's text rewritten by the on-device model (voice_rewrite.h).
+  Result RewriteText(const VoiceStep& step, int run);
   void SetAlwaysListening(bool on);
   Result NewWindow(const VoiceStep& step);
   Result CloseWindow();

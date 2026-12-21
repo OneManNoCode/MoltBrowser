@@ -19,6 +19,7 @@
 #include "chrome/browser/molt_ai/voice/voice_dictation.h"
 #include "chrome/browser/molt_ai/voice/voice_gesture_channel.h"
 #include "chrome/browser/molt_ai/voice/voice_repair.h"
+#include "chrome/browser/molt_ai/voice/voice_rewrite_style.h"
 #include "chrome/browser/molt_ai/voice/voice_sites.h"
 #include "chrome/browser/molt_ai/voice/voice_speech_text.h"
 #include "chrome/services/molt_ai/inference/engine/raw_ptr_exclusion.h"
@@ -760,6 +761,7 @@ class Planner : public TurnPlanner {
       case K::kClearField:
       case K::kReadBack:
       case K::kSubmit:
+      case K::kRewriteField:
         Dictation(command);
         break;
 
@@ -2866,6 +2868,10 @@ class Planner : public TurnPlanner {
       Say(Tr("I can't type in {0}.", {name}));
       return;
     }
+    if (command.kind == K::kRewriteField) {
+      Rewrite(*field, name, complete, command);
+      return;
+    }
     std::string text;
     std::string said;
     switch (command.kind) {
@@ -2923,6 +2929,42 @@ class Planner : public TurnPlanner {
     }
     Add(NodeStep(VoiceStepKind::kSetText, field->handle, text));
     Say(said);
+  }
+
+  // The field's text rewritten by the on-device model (voice_rewrite.h):
+  // read aloud, then put in the field after a "yes"
+  // (PlanBrowserItems()).
+  void Rewrite(const PageItem& field,
+               const std::string& name,
+               bool complete,
+               const VoiceCommand& command) {
+    const std::string& value = field.value;
+    if (value.find_first_not_of(" \n\t") == std::string::npos) {
+      Say(Tr("{0} is empty. Type something first, then ask me to rewrite it.",
+             {name}));
+      return;
+    }
+    if (!complete || CountCodePoints(value) > kMaxRewriteInputChars) {
+      Say(Tr("{0} holds too much text for me to rewrite.", {name}));
+      return;
+    }
+    // "Undo" puts back what the field holds now (voice_undo.h), once the
+    // rewrite is in (until then it puts back the same text).
+    UndoEntry undo;
+    undo.kind = UndoKind::kRestoreText;
+    undo.page_id = env_.page_id;
+    undo.tab = env_.active_tab;
+    undo.field = field.handle;
+    undo.text = value;
+    undo.name = name;
+    NoteUndo(state().browser.undo, std::move(undo));
+    VoiceStep rewrite = Step(VoiceStepKind::kBrowserAction);
+    rewrite.browser_action = BrowserAction::kRewriteText;
+    rewrite.target = field.handle;
+    rewrite.text = value;
+    rewrite.index = static_cast<int>(RewriteStyleFor(command.heard));
+    Add(std::move(rewrite));
+    Status(Tr("Rewriting"));
   }
 
   void Submit(const PageItem& field, const std::string& name) {

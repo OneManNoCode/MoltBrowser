@@ -301,6 +301,16 @@ source_set("page_reading") {
 # inside the untrusted fence, and the model's answer read as hostile.
 # base::Value (the reply) and std types: molt_ai_unittests and
 # molt_page_questions_fuzzer build the same code.
+# The style a rewrite is asked in ("make it shorter"): std-only, for the
+# planner (voice_loop) and the rewrite's prompt (page_questions).
+source_set("rewrite_style") {
+  sources = [
+    "voice_rewrite_style.cc",
+    "voice_rewrite_style.h",
+  ]
+  deps = [ ":spoken_choice" ]
+}
+
 source_set("page_questions") {
   sources = [
     # "Ask the AI ...": the same rules for a question of the user's own
@@ -309,9 +319,15 @@ source_set("page_questions") {
     "ai_questions.h",
     "page_questions.cc",
     "page_questions.h",
+
+    # "Rewrite this", "make it shorter": the focused field's text rewritten
+    # by the on-device model (voice_rewrite.h).
+    "voice_rewrite.cc",
+    "voice_rewrite.h",
   ]
 
   public_deps = [
+    ":rewrite_style",
     ":page_map",
     ":page_reading",
     ":voice_command",
@@ -324,6 +340,9 @@ source_set("page_questions") {
     # Words folded and compared as voice mode does; the wake phrase.
     ":spoken_choice",
     "//base",
+
+    # Invisible and reordering characters dropped from a rewrite.
+    "//chrome/browser/molt_ai/agents:hidden_chars",
 
     # The untrusted fence (FenceUntrustedText()).
     "//chrome/browser/molt_ai/security:agent_safety",
@@ -708,6 +727,7 @@ source_set("voice_loop") {
   ]
 
   public_deps = [
+    ":rewrite_style",
     ":page_map",
 
     # Reading aloud (voice_reader.h reads page_reading.h's documents).
@@ -1097,6 +1117,7 @@ source_set("voice_loop_unit_tests") {
     "voice_reader_unittest.cc",
     "voice_routine_store_unittest.cc",
     "voice_routines_logic_unittest.cc",
+    "voice_rewrite_unittest.cc",
     "voice_routines_unittest.cc",
     "voice_sites_agent_safety_unittest.cc",
     "voice_sites_unittest.cc",

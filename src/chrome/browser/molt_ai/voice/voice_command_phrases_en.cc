@@ -379,6 +379,33 @@ constexpr CommandPattern kPatterns[] = {
     {K::kReadBack, "read back [what i (typed|wrote)]", C::kTextField},
     {K::kReadBack, "(what did i (type|write)|read what i (typed|wrote))",
      C::kTextField},
+    // A rewrite by the on-device model; the style is in the words
+    // (voice_rewrite_style.h).
+    {K::kRewriteField,
+     "(rewrite|reword|rephrase|polish|improve|clean up|tidy up) [it|this|"
+     "that|the text|this text|my text|the message|this message|my message|"
+     "the reply|my reply|the comment|my comment|the email|my email|the "
+     "post|my post]",
+     C::kTextField},
+    {K::kRewriteField,
+     "(rewrite|reword|rephrase|polish|improve|clean up|tidy up) [it|this|"
+     "that|the text|this text|my text|the message|this message|my message|"
+     "the reply|my reply|the comment|my comment|the email|my email|the "
+     "post|my post] (to be|so it is|so its|to sound|and make it|making it|"
+     "to make it|more|in a) {text}",
+     C::kTextField},
+    {K::kRewriteField,
+     "make (it|this|that|the text|this text|my text|the message|this "
+     "message|my message|the reply|my reply|the comment|my comment|the "
+     "email|my email|the post|my post) (shorter|more concise|briefer|"
+     "longer|more detailed|more formal|more professional|more polite|"
+     "friendlier|more friendly|more casual|warmer|clearer)",
+     C::kTextField},
+    {K::kRewriteField,
+     "(fix|correct|check) (the|my|all the|any) (grammar|spelling|typos|"
+     "mistakes|spelling mistakes|punctuation) [in it|in this|in the text|"
+     "in this message|in my message|here]",
+     C::kTextField},
     {K::kSubmit,
      "(submit|send|enter|go|search|done|send it|submit it|send the message)",
      C::kTextField},
@@ -951,6 +978,10 @@ constexpr CommandInfo kInfos[] = {
      "delete the last word", C::kTextField},
     {K::kClearField, "Typing", "Clear the field.", "clear the field",
      C::kTextField},
+    {K::kRewriteField, "Typing",
+     "Rewrite what you typed with the on-device AI: shorter, more formal, "
+     "friendlier, or with the spelling fixed.",
+     "make it more formal", C::kTextField},
     {K::kReadBack, "Typing", "Read back what you typed.", "read it back",
      C::kTextField},
     {K::kSubmit, "Typing", "Send what you typed.", "submit", C::kTextField},

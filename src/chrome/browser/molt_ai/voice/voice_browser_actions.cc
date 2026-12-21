@@ -320,6 +320,8 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
       return ShowOriginal();
     case BrowserAction::kGroupTabs:
       return GroupTabs(step.flag);
+    case BrowserAction::kRewriteText:
+      return RewriteText(step, run);
     case BrowserAction::kSearchMemory:
       pending_run_ = run;
       SearchMemory(step, run);
@@ -1139,6 +1141,49 @@ VoiceBrowserActions::Result VoiceBrowserActions::AskAI(const VoiceStep& step,
             self->Finish(run);
           },
           run_weak_factory_.GetWeakPtr(), run));
+  result.outcome = Outcome::kPending;
+  return result;
+}
+
+// "Rewrite this": the field's text through the on-device model
+// (voice_rewrite.h). The rewrite comes back as the one item of a
+// kRewriteText reply; PlanBrowserItems() reads it and asks before typing.
+VoiceBrowserActions::Result VoiceBrowserActions::RewriteText(
+    const VoiceStep& step,
+    int run) {
+  Result result;
+  const int style =
+      std::clamp(step.index, 0, static_cast<int>(RewriteStyle::kGrammar));
+  pending_run_ = run;
+  ai_answers_->Rewrite(
+      step.text, static_cast<RewriteStyle>(style),
+      delegate_->BrowserActionLanguage(),
+      base::BindRepeating(
+          [](base::WeakPtr<VoiceBrowserActions> self, const std::string& said) {
+            if (self) {
+              self->delegate_->BrowserActionSays(said);
+            }
+          },
+          run_weak_factory_.GetWeakPtr()),
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, VoiceStep step,
+             std::string text, bool model) {
+            if (!self || run != self->pending_run_) {
+              return;
+            }
+            std::vector<BrowserItem> items;
+            if (model) {
+              BrowserItem item;
+              item.title = std::move(text);
+              items.push_back(std::move(item));
+            } else if (!text.empty()) {
+              // Why there is none (no model, too slow): the browser's words.
+              self->delegate_->BrowserActionSays(text);
+              step.flag = true;
+            }
+            self->Deliver(run, std::move(step), std::move(items));
+          },
+          run_weak_factory_.GetWeakPtr(), run, step));
   result.outcome = Outcome::kPending;
   return result;
 }

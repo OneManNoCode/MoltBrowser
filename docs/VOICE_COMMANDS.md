@@ -864,6 +864,13 @@ said.
 - `(clear | erase | empty | delete | remove) [the | this] (field | box | text box | text | input | search box | entry)` (while you are typing in a field)
 - `(clear | erase | delete) [it | that | everything | all]` (while you are typing in a field)
 
+**Rewrite what you typed with the on-device AI: shorter, more formal, friendlier, or with the spelling fixed.** For example: "make it more formal".
+
+- `(rewrite | reword | rephrase | polish | improve | clean up | tidy up) [it | this | that | the text | this text | my text | the message | this message | my message | the reply | my reply | the comment | my comment | the email | my email | the post | my post]` (while you are typing in a field)
+- `(rewrite | reword | rephrase | polish | improve | clean up | tidy up) [it | this | that | the text | this text | my text | the message | this message | my message | the reply | my reply | the comment | my comment | the email | my email | the post | my post] (to be | so it is | so its | to sound | and make it | making it | to make it | more | in a) {text}` (while you are typing in a field)
+- `make (it | this | that | the text | this text | my text | the message | this message | my message | the reply | my reply | the comment | my comment | the email | my email | the post | my post) (shorter | more concise | briefer | longer | more detailed | more formal | more professional | more polite | friendlier | more friendly | more casual | warmer | clearer)` (while you are typing in a field)
+- `(fix | correct | check) (the | my | all the | any) (grammar | spelling | typos | mistakes | spelling mistakes | punctuation) [in it | in this | in the text | in this message | in my message | here]` (while you are typing in a field)
+
 **Read back what you typed.** For example: "read it back".
 
 - `read (it | that | this | what i (typed | wrote | said)) (back | beck)` (while you are typing in a field)
@@ -955,6 +962,37 @@ said.
 - `(bookmark | bookmarked) (this | it | this page | the page | this site | this tab | that)`
 - `(add | save | put) (this | it | this page | the page | this site | this tab) (to | in | as) [a | my | the] (bookmarks | bookmark)`
 - `(add | make | create) a bookmark [for this page | for this site | here]`
+
+**Translate this page on this computer, into your language or one you name.** For example: "translate this page to French".
+
+- `translate [this | the | that | it | this page | the page | this site | this article] [page]`
+- `translate [this | the | that | it | this page | the page | this site | this article] [page] (to | into | in) {text}`
+- `(show | read | put) (this | the | this page | the page | it) in {text}`
+
+**Show a translated page as it was.** For example: "show the original".
+
+- `(show | go back to | back to | see | switch to | show me) [the] original [page | language | text | version]`
+- `(undo | remove | turn off | stop) [the] translation`
+- `stop translating [this | the page | this page]`
+
+**Find a page you read before by what it was about, in your AI memory.** For example: "find that article I read about solar panels".
+
+- `(find | show me | open | get) (that | the) (article | page | post | story | site | recipe | video) i (read | saw | looked at | visited | found | was reading) (about | on) {text}`
+- `(find | show me | open | get) (that | the) (article | page | post | story | recipe) (about | on) {text} (that | which) i (read | saw | looked at)`
+- `what was (that | the) (article | page | post | story | site) (about | on) {text}`
+- `(search | look in | look through | check) [my] [ai] memory for {text}`
+- `(find | look up) {text} in [my] [ai] memory`
+
+**Group the tabs of each site together.** For example: "tidy my tabs".
+
+- `(tidy | tidy up | organize | organise | group | sort | clean up | sort out) [all] [my | the | these] tabs [by site | by website | for me]`
+- `put [all] [my | the] tabs (in | into) groups`
+
+**Take the tabs out of their groups.** For example: "ungroup my tabs".
+
+- `ungroup [all] [my | the | these] tabs`
+- `(remove | undo | clear | delete) [all] [the | my] tab groups`
+- `(take | remove) [all] [my | the] tabs out of [their | the] groups`
 
 **Remove this page's bookmark.** For example: "remove this bookmark".
 

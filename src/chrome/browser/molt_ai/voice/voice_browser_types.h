@@ -76,6 +76,11 @@ enum class BrowserAction : uint8_t {
   // The window's tabs grouped by site (TabGroupsBySite()), or every group
   // undone (|flag| false).
   kGroupTabs,
+  // |text| (the field |target|'s value) rewritten by the on-device model in
+  // the style |index| (RewriteStyle); read, then planned with
+  // PlanBrowserItems(): one item, the rewrite as its |title|. The reply's
+  // |flag|: the browser already said why there is none.
+  kRewriteText,
 };
 
 // The browser's lists voice mode reads.
@@ -86,6 +91,7 @@ enum class BrowserListKind : uint8_t {
   kDownloads,
   kBrowserUi,  // the browser's buttons, or a menu's items
   kMemory,     // pages from the AI memory, best first
+  kRewrite,    // a field's text rewritten (one item; never a list read)
 };
 
 // One entry of a browser list. Titles and names are the user's or a page's

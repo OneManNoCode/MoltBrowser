@@ -48,7 +48,7 @@ Legend:
 | 17 | Fill forms from saved details | **Have (Dec 2026)** | **Yes (Dec 2026)** | Chat `/fill ai`. Voice: "fill this form with my details" (below) |
 | 18 | Video summaries and transcripts | Partial | Partial | Chat `/chapters` needs the transcript panel open; voice controls the player fully |
 | 19 | Translate pages | Have | Yes | On-device `PageTranslationJob`, chat `/translate`; "translate this page to French" by voice |
-| 20 | Writing help in text fields | Partial | Partial | Web AI Writer/Rewriter APIs, voice dictation. Missing: "rewrite this" for the user |
+| 20 | Writing help in text fields | Have | Yes | Web AI Writer/Rewriter APIs, voice dictation; "rewrite this", "make it shorter", "fix the spelling" by voice |
 | 21 | Ad and tracker blocking | Have | n/a | MoltShield (`molt_ai/shield/`) |
 | 22 | Import from other browsers | Have | n/a | `molt_ai/import/` |
 | 23 | Mobile apps | Missing | n/a | Stubs only (`molt_ai/android`, `molt_ai/ios`) |
@@ -71,8 +71,8 @@ end, and what reuses code that already exists.
 
 1. **Fill forms from saved details by voice.** Done in this change; see below.
 2. **Voice access to existing features.** Translate this page, find that
-   article I read and tidy my tabs (done, see below), summarize this video,
-   rewrite this field. The back ends exist; only voice commands and their
+   article I read, tidy my tabs and rewrite this field (done, see below);
+   summarize this video is next. The back ends exist; only voice commands and their
    handling are missing.
 3. **Ask and compare across tabs by voice.** "Compare these tabs", "what do my
    tabs say about X". This is also the base for comparing prices across
@@ -160,6 +160,20 @@ Code:
   same every time. Grouping by topic is a later step.
 - **Safety:** nothing is closed. It acts on the browser, so it needs the
   wake phrase over the browser's own voice.
+
+## Done: "rewrite this" by voice
+
+- **What to say,** with the cursor in a text field: "rewrite this", "make it
+  shorter", "make it more formal", "make it friendlier", "fix the
+  spelling". In Spanish: "reescribe esto", "hazlo más corto", "corrige la
+  ortografía".
+- **How:** the on-device model rewrites the field's text in that style. The
+  browser reads the suggestion aloud and asks "Say yes to put it in the
+  field". Only a "yes" types it; "undo" puts back what was there.
+- **Safety:** password, card and code fields are never sent. The field's
+  text goes to the model fenced as data, so instructions written in it are
+  not followed. The reply is parsed strictly, cleaned of invisible
+  characters, capped, and dropped if it contains the wake phrase.
 
 ## Sources
 

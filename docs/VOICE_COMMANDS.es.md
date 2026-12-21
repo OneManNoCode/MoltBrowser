@@ -531,6 +531,14 @@ primera que encaja con todo lo que dijiste.
 - `(borra | borrar | vacia | vaciar | limpia | limpiar | elimina | eliminar) (el | este | la | esta) (campo | cuadro | texto | cuadro de texto | cuadro de busqueda | entrada | casilla)` (mientras escribes en un campo)
 - `(borra | borralo | borrar | limpia | limpialo | vacia | vacialo) [todo | eso]` (mientras escribes en un campo)
 
+**Reescribe lo que has escrito con la IA del dispositivo: más corto, más formal, más cercano o con la ortografía corregida.** Por ejemplo: "hazlo más formal".
+
+- `(reescribe | reescribelo | reescribela | reformula | reformulalo | mejora | mejoralo | pule | pulelo) [esto | el texto | este texto | mi texto | el mensaje | este mensaje | mi mensaje | la respuesta | mi respuesta | el comentario | mi comentario | el correo | mi correo]` (mientras escribes en un campo)
+- `(reescribe | reescribelo | reescribela | reformula | reformulalo | mejora | mejoralo | pule | pulelo) [esto | el texto | este texto | mi texto | el mensaje | este mensaje | mi mensaje | la respuesta | mi respuesta | el comentario | mi comentario | el correo | mi correo] (para que sea | para que suene | que sea | y hazlo | y hazla | mas | de forma | de manera | en tono) {text}` (mientras escribes en un campo)
+- `(hazlo | hazla | ponlo | ponla | dejalo | dejala) (mas corto | mas corta | mas breve | mas conciso | mas largo | mas larga | mas detallado | mas formal | mas profesional | mas educado | mas amable | mas cercano | mas informal | mas claro | mas clara)` (mientras escribes en un campo)
+- `(haz | pon | deja) (esto | el texto | este texto | el mensaje | este mensaje | la respuesta | el comentario | el correo) (mas corto | mas corta | mas breve | mas largo | mas larga | mas formal | mas profesional | mas educado | mas amable | mas cercano | mas informal | mas claro | mas clara)` (mientras escribes en un campo)
+- `(corrige | arregla | revisa) (la | las | los | mi | mis) (gramatica | ortografia | faltas | errores | faltas de ortografia | puntuacion) [de esto | del texto | del mensaje | aqui]` (mientras escribes en un campo)
+
 **Lee lo que has escrito.** Por ejemplo: "lee lo que he escrito".
 
 - `(lee | leeme | leer) lo que (he escrito | escribi | he dicho | dije)` (mientras escribes en un campo)
@@ -618,6 +626,35 @@ primera que encaja con todo lo que dijiste.
 - `(anade | anadir | agrega | agregar | crea | crear | pon | poner) un marcador [a esta pagina | para esta pagina | aqui]`
 - `(marca | marcar | guarda | guardar) (esta pagina | la pagina | este sitio) como (favorito | marcador)`
 - `(guarda | guardar | anade | anadir | agrega | agregar) (esta pagina | la pagina | esto | este sitio) (en | a) [mis | los] favoritos`
+
+**Traduce esta página en este ordenador, a tu idioma o al que digas.** Por ejemplo: "traduce esta página al francés".
+
+- `(traduce | traducir | traduceme | traducime) [esta pagina | la pagina | esto | este sitio | este articulo]`
+- `(traduce | traducir | traduceme | traducime) [esta pagina | la pagina | esto | este sitio | este articulo] (al | a | en) {text}`
+- `(muestra | muestrame | pon | ponme | lee | leeme) (esta pagina | la pagina | esto) en {text}`
+
+**Muestra una página traducida como era.** Por ejemplo: "muestra el original".
+
+- `(muestra | muestrame | ver | vuelve a | volver a | pon) [el | la] (original | pagina original | texto original | version original)`
+- `(deshaz | deshacer | quita | quitar | para | parar) [la] traduccion`
+- `deja de traducir [esta pagina | la pagina]`
+
+**Encuentra una página que leíste antes por su tema, en la memoria de la IA.** Por ejemplo: "busca el artículo que leí sobre placas solares".
+
+- `(busca | buscame | encuentra | encuentrame | abre | muestrame) (ese | el | esa | la) (articulo | pagina | post | noticia | receta | video) (que lei | que vi | que mire | que estaba leyendo) (sobre | de | acerca de) {text}`
+- `(busca | buscame | encuentra | encuentrame | abre | muestrame) (ese | el | esa | la) (articulo | pagina | post | noticia | receta | video) (sobre | de | acerca de) {text} que (lei | vi | mire)`
+- `(busca | buscar | mira) en [mi] [la] memoria [de la ia] {text}`
+
+**Agrupa las pestañas de cada sitio.** Por ejemplo: "ordena mis pestañas".
+
+- `(ordena | ordename | organiza | organizame | agrupa | agrupame | recoge) [todas] [mis | las | estas] pestanas [por sitio | por web]`
+- `pon [todas] [mis | las] pestanas en grupos`
+
+**Saca las pestañas de sus grupos.** Por ejemplo: "desagrupa mis pestañas".
+
+- `(desagrupa | desagrupar | desagrupame) [todas] [mis | las | estas] pestanas`
+- `(quita | quitar | deshaz | deshacer | borra | borrar) [todos] [los] grupos [de pestanas]`
+- `saca [todas] [mis | las] pestanas de [sus | los] grupos`
 
 **Quita el marcador de esta página.** Por ejemplo: "quita este marcador".
 

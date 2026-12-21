@@ -4,7 +4,8 @@
 #include "chrome/browser/molt_ai/voice/voice_ai_answers.h"
 
 #include <algorithm>
-
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -121,6 +122,7 @@ void VoiceAiAnswers::Ask(const std::string& question,
                          DoneCallback done) {
   Cancel();
   language_ = language;
+  rewrite_ = false;
   done_ = std::move(done);
   run_ = ++next_run_;
   const AiQuestionPrompt prompt = BuildAiQuestionPrompt(question, language);
@@ -129,23 +131,53 @@ void VoiceAiAnswers::Ask(const std::string& question,
     return;
   }
   progress_ = std::move(progress);
-  if (progress_) {
-    progress_.Run(Localized(language, kStart));
-  }
-  still_working_after_ = kStillWorking;
-  still_working_timer_.Start(FROM_HERE, still_working_after_,
-                             base::BindOnce(&VoiceAiAnswers::OnStillWorking,
-                                            weak_factory_.GetWeakPtr(), run_));
   ChatPrompt chat;
   chat.system_prompt = prompt.system_prompt;
   chat.user_message = prompt.user_message;
   PromptOptions options;
   options.max_tokens = kAiAnswerMaxTokens;
+  // One bounded string (constrained decoding).
+  options.json_schema = std::string(AiAnswerSchema());
+  Start(std::move(chat), std::move(options));
+}
+
+void VoiceAiAnswers::Rewrite(const std::string& text,
+                             RewriteStyle style,
+                             Language language,
+                             ProgressCallback progress,
+                             DoneCallback done) {
+  Cancel();
+  language_ = language;
+  rewrite_ = true;
+  done_ = std::move(done);
+  run_ = ++next_run_;
+  const RewritePrompt prompt = BuildRewritePrompt(text, style);
+  if (prompt.user_message.empty()) {
+    // The planner sends only text it can rewrite: nothing usable.
+    FinishSoon(std::string());
+    return;
+  }
+  progress_ = std::move(progress);
+  ChatPrompt chat;
+  chat.system_prompt = prompt.system_prompt;
+  chat.user_message = prompt.user_message;
+  PromptOptions options;
+  options.max_tokens = kRewriteMaxTokens;
+  options.json_schema = std::string(RewriteSchema());
+  Start(std::move(chat), std::move(options));
+}
+
+void VoiceAiAnswers::Start(ChatPrompt chat, PromptOptions options) {
+  if (progress_) {
+    progress_.Run(Localized(language_, kStart));
+  }
+  still_working_after_ = kStillWorking;
+  still_working_timer_.Start(FROM_HERE, still_working_after_,
+                             base::BindOnce(&VoiceAiAnswers::OnStillWorking,
+                                            weak_factory_.GetWeakPtr(), run_));
   options.temperature = kTemperature;
   options.top_p = kTopP;
   options.reasoning = ReasoningMode::kOff;
-  // One bounded string (constrained decoding).
-  options.json_schema = std::string(AiAnswerSchema());
   if (HasModelForTesting()) {
     ModelCheck ready;
     ready.ready = true;
@@ -236,6 +268,12 @@ void VoiceAiAnswers::OnReply(int run, GenerationResult result) {
     return;
   }
   // Model output: hostile.
+  if (rewrite_) {
+    std::optional<std::string> rewrite =
+        RewriteFromModel(result.text, language_);
+    Finish(rewrite.value_or(std::string()), rewrite.has_value());
+    return;
+  }
   AiAnswer answer = AiAnswerFromModel(result.text, language_);
   Finish(std::move(answer.text), answer.kind == AiAnswer::Kind::kAnswer);
 }
@@ -269,7 +307,11 @@ void VoiceAiAnswers::Finish(std::string text, bool model) {
   progress_.Reset();
   DoneCallback done = std::move(done_);
   if (done) {
-    std::move(done).Run(SpeechSafeText(text, 2 * kMaxAiAnswerChars), model);
+    // A rewrite is typed as it is (RewriteFromModel() cleaned it).
+    std::move(done).Run(rewrite_ && model
+                            ? std::move(text)
+                            : SpeechSafeText(text, 2 * kMaxAiAnswerChars),
+                        model);
   }
 }
 

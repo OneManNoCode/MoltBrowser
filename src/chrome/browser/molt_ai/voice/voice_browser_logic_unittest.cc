@@ -22,6 +22,7 @@
 #include "chrome/browser/molt_ai/voice/voice_controller_logic.h"
 #include "chrome/browser/molt_ai/voice/voice_dictation.h"
 #include "chrome/browser/molt_ai/voice/voice_media_controls.h"
+#include "chrome/browser/molt_ai/voice/voice_rewrite_style.h"
 #include "chrome/browser/molt_ai/voice/voice_undo.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -1390,6 +1391,112 @@ TEST(VoiceTabGroupsTest, InSpanish) {
   EXPECT_EQ(Said(c.Say("ordena mis pestañas")),
             "He agrupado 2 pestañas en 1 grupo: news.example. Di desagrupa "
             "mis pestañas para deshacerlo.");
+}
+
+TEST(VoiceRewriteTest, TheCommandsAndStyles) {
+  ParseContext field;
+  field.text_field_focused = true;
+  struct Case {
+    std::string_view said;
+    RewriteStyle style;
+  };
+  const Case english[] = {
+      {"rewrite this", RewriteStyle::kClearer},
+      {"rephrase my message", RewriteStyle::kClearer},
+      {"rewrite it to be more formal", RewriteStyle::kFormal},
+      {"rewrite this more professionally", RewriteStyle::kFormal},
+      {"make it shorter", RewriteStyle::kShorter},
+      {"make this more casual", RewriteStyle::kFriendly},
+      {"make my reply longer", RewriteStyle::kLonger},
+      {"fix the spelling", RewriteStyle::kGrammar},
+      {"fix the grammar in this message", RewriteStyle::kGrammar},
+  };
+  for (const Case& c : english) {
+    const VoiceCommand command = ParseVoiceCommand(c.said, field);
+    EXPECT_EQ(command.kind, CK::kRewriteField) << c.said;
+    EXPECT_EQ(RewriteStyleFor(command.heard), c.style) << c.said;
+  }
+  field.language = Language::kSpanish;
+  const Case spanish[] = {
+      {"reescribe esto", RewriteStyle::kClearer},
+      {"hazlo más corto", RewriteStyle::kShorter},
+      {"hazlo más formal", RewriteStyle::kFormal},
+      {"reescribe el mensaje para que suene más cercano",
+       RewriteStyle::kFriendly},
+      {"corrige la ortografía", RewriteStyle::kGrammar},
+  };
+  for (const Case& c : spanish) {
+    const VoiceCommand command = ParseVoiceCommand(c.said, field);
+    EXPECT_EQ(command.kind, CK::kRewriteField) << c.said;
+    EXPECT_EQ(RewriteStyleFor(command.heard), c.style) << c.said;
+  }
+  // "Informal" isn't "formal".
+  EXPECT_EQ(RewriteStyleFor("make it more informal"), RewriteStyle::kFriendly);
+  // Without a focused field, these are dictation's words, not commands.
+  EXPECT_NE(Parse("make it shorter").kind, CK::kRewriteField);
+}
+
+TEST(VoiceRewriteTest, TheTurns) {
+  Conversation c(BuildPageMap(VideoPage()), Env());
+  c.Say("click comment");
+  VoiceTurn turn = c.Say("make it more formal");
+  const VoiceStep* asked = BrowserStep(turn);
+  ASSERT_TRUE(asked);
+  EXPECT_EQ(asked->browser_action, BA::kRewriteText);
+  EXPECT_EQ(asked->text, "Nice");
+  EXPECT_EQ(asked->index, static_cast<int>(RewriteStyle::kFormal));
+  EXPECT_TRUE(asked->target.valid());
+  const VoiceStep asked_copy = *asked;
+
+  // The rewrite is read, and typed only after a "yes".
+  BrowserItem rewrite;
+  rewrite.title = "This is very good.";
+  turn = c.Items(asked_copy, {rewrite});
+  EXPECT_FALSE(FindStep(turn, SK::kSetText));
+  EXPECT_NE(Said(turn).find("The AI suggests: This is very good."),
+            std::string::npos)
+      << Said(turn);
+  EXPECT_NE(Said(turn).find("put it in the field"), std::string::npos)
+      << Said(turn);
+  turn = c.Say("yes");
+  const VoiceStep* set = FindStep(turn, SK::kSetText);
+  ASSERT_TRUE(set);
+  EXPECT_EQ(set->text, "This is very good.");
+  EXPECT_EQ(set->target, asked_copy.target);
+  // "Undo" puts back what was written.
+  turn = c.Say("undo");
+  set = FindStep(turn, SK::kSetText);
+  ASSERT_TRUE(set);
+  EXPECT_EQ(set->text, "Nice");
+
+  // A "no" types nothing.
+  c.Items(asked_copy, {rewrite});
+  EXPECT_FALSE(FindStep(c.Say("no"), SK::kSetText));
+
+  // No rewrite: said why, once.
+  EXPECT_EQ(Said(c.Items(asked_copy, {})),
+            "The AI couldn't rewrite it. Try again, or ask for it another "
+            "way.");
+  VoiceStep explained = asked_copy;
+  explained.flag = true;
+  EXPECT_EQ(Said(c.Items(explained, {})), "");
+  BrowserItem same;
+  same.title = "Nice";
+  EXPECT_EQ(Said(c.Items(asked_copy, {same})), "The AI left it as it was.");
+}
+
+TEST(VoiceRewriteTest, NotForEmptyFields) {
+  TreeBuilder b("Contact");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Contact", 0);
+  b.Add(root, PageRole::kTextField, "Message", kField);
+  Conversation c(BuildPageMap(b.Take()), Env());
+  c.Say("click message");
+  const VoiceTurn turn = c.Say("rewrite this");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "Message is empty. Type something first, then ask me to rewrite "
+            "it.");
 }
 
 TEST(VoiceBrowserLogicTest, NothingInMoltNet) {
