@@ -31,6 +31,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/functional/bind.h"
@@ -555,10 +556,10 @@ class VoiceBackgroundTaskBrowserTest : public VoiceBrowserActionsBrowserTest {
   }
 
  protected:
-  // Waits until what was said since the last call holds |text|; returns
-  // all of it.
-  std::string WaitToHear(std::string_view text) {
-    std::string heard;
+  // Waits until |heard| plus what is said from now on holds |text|;
+  // returns all of it. (A scripted run can end before the test first looks,
+  // so what was heard already counts.)
+  std::string WaitToHear(std::string_view text, std::string heard = {}) {
     EXPECT_TRUE(base::test::RunUntil([&]() {
       heard += tts_.TakeSpoken();
       return heard.find(text) != std::string::npos;
@@ -587,11 +588,13 @@ IN_PROC_BROWSER_TEST_F(VoiceBackgroundTaskBrowserTest,
   Open(Url("/molt_voice/article.html"));
   const size_t before = WindowCount();
   Say("sum up the review in the background");
-  EXPECT_NE(tts_.TakeSpoken().find("I'm doing that in the background"),
-            std::string::npos);
+  std::string started = tts_.TakeSpoken();
+  EXPECT_NE(started.find("I'm doing that in the background"), std::string::npos)
+      << started;
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return WindowCount() == before + 1; }));
-  const std::string heard = WaitToHear("The review likes the battery.");
+  const std::string heard =
+      WaitToHear("The review likes the battery.", std::move(started));
   EXPECT_NE(heard.find("Your background task is done."), std::string::npos)
       << heard;
   EXPECT_GE(asked, 1);
