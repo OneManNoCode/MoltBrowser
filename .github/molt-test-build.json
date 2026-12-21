@@ -1,12 +1,12 @@
 {
- "resume_run": "50719659911",
+ "resume_run": "50730972754",
  "run_tests": true,
  "e2e_only": false,
  "e2e_runs": "typed",
  "e2e_speech_check": false,
  "e2e_field_trials": "",
  "e2e_model": "qwen3.5-4b",
- "request": "Ninety-second build (incremental on the ninety-first, run 50719659911): the rewrite command no longer takes \"so it is\" wordings, whose word \"so\" let a misheard \"two\" after the wake phrase be repaired into a command (VoiceRepairTest.TheWakePhrasesLastSoundAsAWordOfItsOwn). Runs the unit and browser tests and the typed spoken suite.",
+ "request": "Ninety-third build (incremental on the ninety-second, run 50730972754): comparing tabs, the browsing model chosen by the browser, and tasks in the background. Runs the unit and browser tests and the typed spoken suite.",
  "e2e_scenarios": "",
  "vendor_dump": false
 }
