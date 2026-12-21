@@ -974,6 +974,9 @@ VoiceEnvironment VoiceController::Environment() {
       info.title =
           SpeechSafeText(base::UTF16ToUTF8(tab->GetTitle()), kMaxTabTitleChars);
       info.host = std::string(tab->GetLastCommittedURL().host());
+      info.web = tab->GetLastCommittedURL().SchemeIsHTTPOrHTTPS();
+      info.pinned = tabs->IsTabPinned(i);
+      info.grouped = tabs->GetTabGroupForTab(i).has_value();
       env.tabs.push_back(std::move(info));
     }
     env.active_tab = std::max(tabs->active_index(), 0);
@@ -1751,7 +1754,7 @@ void VoiceController::AskAboutPage(const VoiceStep& step) {
   // Voice mode is off in MoltNet windows: no step gets here, and nothing of
   // a MoltNet page ever reaches the model.
   if (IsMoltNet() || step.index < 0 ||
-      step.index > static_cast<int>(PageQuestionKind::kMore)) {
+      step.index > static_cast<int>(PageQuestionKind::kVideo)) {
     return;
   }
   // The page's text as reading takes it (the reader's host checks it is an
@@ -2359,9 +2362,13 @@ void VoiceController::OnTreeChanged() {
     return;
   }
   // A page whose tree never rests (a clock, a playing video) is read once
-  // it has had a few seconds.
-  if (wait_->navigated &&
-      base::TimeTicks::Now() - wait_->committed > kMaxSettle) {
+  // it has had a few seconds; so is a transcript panel opened over a
+  // playing video, where nothing navigates.
+  const base::TimeTicks now = base::TimeTicks::Now();
+  if ((wait_->navigated && now - wait_->committed > kMaxSettle) ||
+      (!wait_->navigated &&
+       wait_->step.follow_up == FollowUpKind::kSummarizeVideo &&
+       now - wait_->started > kMaxSettle)) {
     OnQuiet();
     return;
   }

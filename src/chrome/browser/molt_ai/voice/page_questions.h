@@ -84,6 +84,9 @@ struct PageQuestion {
   // model is asked to answer in it, and the browser's sentences around the
   // answer are said in it.
   Language language = Language::kEnglish;
+  // kVideo: the page's transcript is what the model is given
+  // (BuildVideoQuestionPrompt()); else the page's own text.
+  bool from_transcript = false;
 };
 
 // |kind| and |text| from the grammar (VoiceCommand::page_question and
@@ -204,6 +207,13 @@ PageQuestionPrompt BuildPageQuestionPrompt(const PageQuestion& question,
                                            const PageExcerpt& excerpt,
                                            bool more);
 
+// "Summarize this video" from its transcript: the page's title and
+// |transcript| (TranscriptExcerpt()'s lines) inside the untrusted fence,
+// then the question.
+PageQuestionPrompt BuildVideoQuestionPrompt(const PageQuestion& question,
+                                            std::string_view title,
+                                            std::string_view transcript);
+
 // ---------------------------------------------------------------------------
 // The answer
 // ---------------------------------------------------------------------------
@@ -227,6 +237,14 @@ struct PageAnswer {
   // kMaxPageAnswerChars plus the preface.
   std::string text;
 };
+
+// The model's reply (|reply|, JSON text under PageAnswerSchema();
+// untrusted), parsed strictly and checked: kAnswer with |text| the cleaned
+// answer alone (no preface), kNotOnPage with no text (the caller says it in
+// its own words), kWithheld or kNoAnswer with the browser's sentence in
+// |language|. PageAnswerFromModel() and the tabs' comparison
+// (voice_compare_tabs.h) build on it.
+PageAnswer ParsePageAnswerReply(std::string_view reply, Language language);
 
 // The model's reply (|reply|, JSON text the inference service produced
 // under PageAnswerSchema(); untrusted) as what the browser says.

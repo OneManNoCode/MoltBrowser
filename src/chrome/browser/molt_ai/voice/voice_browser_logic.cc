@@ -4,8 +4,11 @@
 #include "chrome/browser/molt_ai/voice/voice_browser_logic.h"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
@@ -90,6 +93,7 @@ std::pair<std::string_view, std::string_view> ListWords(BrowserListKind kind,
     case BrowserListKind::kBookmarks:
       return {"bookmark", "bookmarks"};
     case BrowserListKind::kHistory:
+    case BrowserListKind::kMemory:
       return {"page", "pages"};
     case BrowserListKind::kDownloads:
       return {"download", "downloads"};
@@ -98,6 +102,7 @@ std::pair<std::string_view, std::string_view> ListWords(BrowserListKind kind,
                                                                   "menu items"}
                   : std::pair<std::string_view, std::string_view>{"button",
                                                                   "buttons"};
+    case BrowserListKind::kRewrite:
     case BrowserListKind::kNone:
       break;
   }
@@ -114,6 +119,10 @@ BrowserListKind ListKindFor(BrowserAction action) {
       return BrowserListKind::kDownloads;
     case BrowserAction::kListBrowserUi:
       return BrowserListKind::kBrowserUi;
+    case BrowserAction::kSearchMemory:
+      return BrowserListKind::kMemory;
+    case BrowserAction::kRewriteText:
+      return BrowserListKind::kRewrite;
     default:
       return BrowserListKind::kNone;
   }
@@ -225,7 +234,8 @@ void ActOnItem(BrowserListKind kind,
   p.State().browser.offered.clear();
   switch (kind) {
     case BrowserListKind::kBookmarks:
-    case BrowserListKind::kHistory: {
+    case BrowserListKind::kHistory:
+    case BrowserListKind::kMemory: {
       // Only a web address (the browser gathers only those).
       if (!item.url.starts_with("https://") &&
           !item.url.starts_with("http://")) {
@@ -297,9 +307,42 @@ void ActOnItem(BrowserListKind kind,
       }
       return;
     }
+    case BrowserListKind::kRewrite:
     case BrowserListKind::kNone:
       return;
   }
+}
+
+// The field's text rewritten (kRewriteText): read aloud, and put in the
+// field only on a "yes". |asked.text| is what the field held.
+void PlanRewrite(const VoiceStep& asked,
+                 const std::vector<BrowserItem>& items,
+                 TurnPlanner& p) {
+  if (items.empty() || items.front().title.empty()) {
+    if (!asked.flag) {
+      p.Say(
+          "The AI couldn't rewrite it. Try again, or ask for it another "
+          "way.");
+    }
+    return;
+  }
+  const std::string& rewrite = items.front().title;
+  if (rewrite == asked.text) {
+    p.Say("The AI left it as it was.");
+    return;
+  }
+  // Model output: said as page text, typed only once the user has heard it
+  // and said yes.
+  p.Say(Tr(p, "The AI suggests: {0}", {PageText(rewrite)}));
+  std::vector<VoiceStep> steps;
+  VoiceStep type = Step(VoiceStepKind::kSetText);
+  type.target = asked.target;
+  type.text = rewrite;
+  steps.push_back(std::move(type));
+  steps.push_back(SpeakStep(Said(
+      p.Env().language, "Done. Say undo to put back what you wrote.", {})));
+  p.AskToConfirm(std::move(steps),
+                 Said(p.Env().language, "put it in the field", {}));
 }
 
 // Offers the close entries |close| of the browser's list to choose from.
@@ -453,6 +496,230 @@ void MoveMatch(bool next, TurnPlanner& p) {
 }
 
 // ---- The browser itself --------------------------------------------------
+
+// Translation on the device (translate/molt_translate_driver.h): the page's
+// text never leaves the computer.
+void Translate(const VoiceCommand& command, TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  const BrowserEnvironment& b = env.browser;
+  if (!env.web_page) {
+    p.Say("I can only translate web pages.");
+    return;
+  }
+  if (b.known && !b.can_translate) {
+    p.Say("This page can't be translated.");
+    return;
+  }
+  std::optional<TranslationLanguage> into;
+  if (!command.text.empty()) {
+    into = FindTranslationLanguage(command.text, env.language);
+    if (!into) {
+      p.Say(Tr(p,
+               "I don't know the language {0}. Say translate this page to "
+               "French, for example.",
+               {PageText(command.text)}));
+      return;
+    }
+  }
+  if (b.known && b.translated && (!into || into->code == b.translated_to)) {
+    p.Say(
+        "This page is already translated. Say show the original to go "
+        "back.");
+    return;
+  }
+  VoiceStep step = BrowserStep(BrowserAction::kTranslatePage);
+  if (into) {
+    step.text = into->code;
+  }
+  p.Add(std::move(step));
+  p.Status("Translating");
+  p.Say(into ? Tr(p, "Translating this page into {0}, on this computer.",
+                  {into->name})
+             : std::string("Translating this page, on this computer."));
+}
+
+void ShowOriginal(TurnPlanner& p) {
+  const BrowserEnvironment& b = p.Env().browser;
+  if (!p.Env().web_page || (b.known && !b.translated)) {
+    p.Say("This page isn't translated.");
+    return;
+  }
+  p.Add(BrowserStep(BrowserAction::kShowOriginal));
+  p.Status("Showing the original");
+  p.Say("Showing the original.");
+}
+
+// The AI memory (memory/memory_service.h): pages the user read, kept on
+// the device only when they turned memory on.
+void FindInMemory(const VoiceCommand& command, TurnPlanner& p) {
+  const BrowserEnvironment& b = p.Env().browser;
+  if (b.private_window) {
+    p.Say("Private windows don't use your AI memory.");
+    return;
+  }
+  if (b.known && !b.memory_on) {
+    p.Say(
+        "Your AI memory is off, so I have no pages to search. You can turn "
+        "it on in the memory settings.");
+    return;
+  }
+  const std::string what = PageText(command.text);
+  if (what.empty()) {
+    p.Say("Find what? Say find that article I read about, then the topic.");
+    return;
+  }
+  VoiceStep search = BrowserStep(BrowserAction::kSearchMemory);
+  search.text = what;
+  p.Add(std::move(search));
+  p.Status("Searching your AI memory");
+}
+
+// The window's tabs grouped by site (TabGroupsBySite()); "ungroup my tabs"
+// undoes it.
+void TidyTabs(TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  const std::vector<TabSiteGroup> groups = TabGroupsBySite(env.tabs);
+  if (groups.empty()) {
+    p.Say(
+        "Your tabs are already tidy: no site has two tabs outside a "
+        "group.");
+    return;
+  }
+  size_t tabs = 0;
+  std::string names;
+  constexpr size_t kNamesSaid = 5;
+  for (size_t i = 0; i < groups.size(); ++i) {
+    tabs += groups[i].tabs.size();
+    if (i < kNamesSaid) {
+      if (!names.empty()) {
+        names.append(", ");
+      }
+      names.append(PageText(groups[i].name));
+    }
+  }
+  VoiceStep group = BrowserStep(BrowserAction::kGroupTabs);
+  group.flag = true;
+  p.Add(std::move(group));
+  p.Status("Grouping your tabs");
+  p.Say(Tr(p, "Grouped {0} into {1}: {2}. Say ungroup my tabs to undo.",
+           {CountOf(tabs, Said(env.language, "tab", {}),
+                    Said(env.language, "tabs", {})),
+            CountOf(groups.size(), Said(env.language, "group", {}),
+                    Said(env.language, "groups", {})),
+            names}));
+}
+
+// "Compare these tabs [on price]", "what do my tabs say about X": the
+// window's web pages to the on-device model (voice_compare_tabs.h). Not in
+// a private window's: its pages stay out of the model as they stay out of
+// the memory.
+void CompareTabs(const VoiceCommand& command, TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  if (env.browser.known && env.browser.private_window) {
+    p.Say("I don't compare tabs in a private window.");
+    return;
+  }
+  const size_t web = static_cast<size_t>(
+      std::count_if(env.tabs.begin(), env.tabs.end(),
+                    [](const TabInfo& tab) { return tab.web; }));
+  if (web < kMinComparedTabs) {
+    p.Say("Open at least two web pages in this window to compare them.");
+    return;
+  }
+  VoiceStep compare = BrowserStep(BrowserAction::kCompareTabs);
+  compare.text = PageText(command.text);
+  p.Add(std::move(compare));
+  p.Status("Comparing your tabs");
+  if (web > kMaxComparedTabs) {
+    p.Say(Tr(p, "I'll compare the first {0} of your {1} tabs.",
+             {std::to_string(kMaxComparedTabs), std::to_string(web)}));
+  }
+}
+
+// "Find flights to Lisbon in the background": the web agent in a minimized
+// window of its own (voice_background_task.h). One at a time; never from a
+// private window, whose pages and sign-ins a new window would not share.
+void BackgroundTask(const VoiceCommand& command, TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  if (env.browser.known && env.browser.private_window) {
+    p.Say("I don't run background tasks from a private window.");
+    return;
+  }
+  if (env.browser.background_task_running) {
+    p.Say(
+        "A background task is already running. Say stop the background "
+        "task to stop it, or show the background task to see it.");
+    return;
+  }
+  const std::string goal = PageText(command.text);
+  if (goal.empty()) {
+    p.Say("What should I do in the background?");
+    return;
+  }
+  VoiceStep task = BrowserStep(BrowserAction::kBackgroundTask);
+  task.text = goal;
+  p.Add(std::move(task));
+  p.Status("Starting a background task");
+}
+
+// "Stop the background task", "show the background task". Shown while it
+// waits for a "yes", the question is asked instead (its window stays out
+// of the way): a "yes" answers it, anything else leaves it waiting.
+void BackgroundTaskWindow(BrowserAction action, TurnPlanner& p) {
+  const BrowserEnvironment& b = p.Env().browser;
+  if (b.known && !b.background_task) {
+    p.Say("There's no background task.");
+    return;
+  }
+  const std::string question = PageText(b.background_task_question);
+  if (action == BrowserAction::kShowBackgroundTask && !question.empty()) {
+    VoiceStep answer = BrowserStep(BrowserAction::kAnswerBackgroundTask);
+    answer.flag = true;
+    std::vector<VoiceStep> steps;
+    steps.push_back(std::move(answer));
+    p.Say("The background task is waiting for you.");
+    p.AskToConfirm(std::move(steps), question);
+    return;
+  }
+  p.Add(BrowserStep(action));
+}
+
+// "Check my email", "do I have any email from Ana", "what's on my calendar
+// today", "open my email": the user's own webmail or web calendar
+// (voice_mail.h), its tab brought forward or the site they last used
+// opened; read by the on-device model unless only opened. The browser
+// finds the site and reads the page; a sign-in page is never read.
+void Mail(const VoiceCommand& command,
+          bool calendar,
+          bool read,
+          TurnPlanner& p) {
+  VoiceStep step =
+      BrowserStep(read ? BrowserAction::kCheckMail : BrowserAction::kOpenMail);
+  step.flag = calendar;
+  if (read) {
+    step.text = PageText(command.text);
+  }
+  p.Add(std::move(step));
+  if (read) {
+    p.Status(calendar ? "Checking your calendar" : "Checking your email");
+  } else {
+    p.Status(calendar ? "Opening your calendar" : "Opening your email");
+  }
+}
+
+void UngroupTabs(TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  if (std::none_of(env.tabs.begin(), env.tabs.end(),
+                   [](const TabInfo& tab) { return tab.grouped; })) {
+    p.Say("None of your tabs are in groups.");
+    return;
+  }
+  VoiceStep ungroup = BrowserStep(BrowserAction::kGroupTabs);
+  ungroup.flag = false;
+  p.Add(std::move(ungroup));
+  p.Status("Ungrouping your tabs");
+  p.Say("Your tabs are out of their groups.");
+}
 
 void Bookmark(bool add, TurnPlanner& p) {
   const VoiceEnvironment& env = p.Env();
@@ -809,6 +1076,128 @@ bool PlanBrowserFirst(const VoiceCommand& command, TurnPlanner& p) {
   }
 }
 
+namespace {
+
+// The languages voice mode translates into by name: the code the page's
+// translation takes, the names said in English and Spanish, and the folded
+// words (spoken_text.h) that name it.
+struct TranslationName {
+  std::string_view code;
+  std::string_view english;
+  std::string_view spanish;
+  // Up to six names; the rest empty.
+  std::array<std::string_view, 6> said;
+};
+
+const TranslationName kTranslationNames[] = {
+    {"en", "English", "inglés", {"english", "ingles"}},
+    {"es", "Spanish", "español",
+     {"spanish", "castilian", "espanol", "castellano"}},
+    {"fr", "French", "francés", {"french", "frances"}},
+    {"de", "German", "alemán", {"german", "aleman"}},
+    {"it", "Italian", "italiano", {"italian", "italiano"}},
+    {"pt", "Portuguese", "portugués", {"portuguese", "portugues"}},
+    {"nl", "Dutch", "neerlandés", {"dutch", "holandes", "neerlandes"}},
+    {"ru", "Russian", "ruso", {"russian", "ruso"}},
+    {"zh-CN", "Chinese", "chino",
+     {"chinese", "mandarin", "simplified chinese", "chino", "mandarin chino",
+      "chino simplificado"}},
+    {"zh-TW", "traditional Chinese", "chino tradicional",
+     {"traditional chinese", "chino tradicional"}},
+    {"ja", "Japanese", "japonés", {"japanese", "japones"}},
+    {"ko", "Korean", "coreano", {"korean", "coreano"}},
+    {"hi", "Hindi", "hindi", {"hindi"}},
+    {"ar", "Arabic", "árabe", {"arabic", "arabe"}},
+    {"tr", "Turkish", "turco", {"turkish", "turco"}},
+    {"pl", "Polish", "polaco", {"polish", "polaco"}},
+    {"sv", "Swedish", "sueco", {"swedish", "sueco"}},
+    {"uk", "Ukrainian", "ucraniano", {"ukrainian", "ucraniano"}},
+    {"vi", "Vietnamese", "vietnamita", {"vietnamese", "vietnamita"}},
+    {"id", "Indonesian", "indonesio", {"indonesian", "indonesio"}},
+    {"el", "Greek", "griego", {"greek", "griego"}},
+    {"th", "Thai", "tailandés", {"thai", "tailandes"}},
+    {"bn", "Bengali", "bengalí", {"bengali", "bangla"}},
+    {"ta", "Tamil", "tamil", {"tamil"}},
+    {"te", "Telugu", "telugu", {"telugu"}},
+    {"mr", "Marathi", "maratí", {"marathi", "marati"}},
+    {"ur", "Urdu", "urdu", {"urdu"}},
+    {"fa", "Persian", "persa", {"persian", "farsi", "persa"}},
+};
+
+// "the French language", "el idioma francés": the name alone.
+std::string_view WithoutLanguageWords(std::string_view words) {
+  for (std::string_view prefix :
+       {"the ", "el idioma ", "la lengua ", "el ", "idioma ", "lengua "}) {
+    if (words.substr(0, prefix.size()) == prefix) {
+      words.remove_prefix(prefix.size());
+      break;
+    }
+  }
+  for (std::string_view suffix : {" language"}) {
+    if (words.size() > suffix.size() &&
+        words.substr(words.size() - suffix.size()) == suffix) {
+      words.remove_suffix(suffix.size());
+    }
+  }
+  return words;
+}
+
+}  // namespace
+
+TabSiteGroup::TabSiteGroup() = default;
+TabSiteGroup::~TabSiteGroup() = default;
+TabSiteGroup::TabSiteGroup(const TabSiteGroup&) = default;
+TabSiteGroup& TabSiteGroup::operator=(const TabSiteGroup&) = default;
+TabSiteGroup::TabSiteGroup(TabSiteGroup&&) = default;
+TabSiteGroup& TabSiteGroup::operator=(TabSiteGroup&&) = default;
+
+std::vector<TabSiteGroup> TabGroupsBySite(const std::vector<TabInfo>& tabs) {
+  std::vector<TabSiteGroup> groups;
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    const TabInfo& tab = tabs[i];
+    if (!tab.web || tab.pinned || tab.grouped || tab.host.empty()) {
+      continue;
+    }
+    std::string_view site = tab.host;
+    if (site.starts_with("www.")) {
+      site.remove_prefix(4);
+    }
+    auto it =
+        std::find_if(groups.begin(), groups.end(),
+                     [&](const TabSiteGroup& g) { return g.name == site; });
+    if (it == groups.end()) {
+      TabSiteGroup group;
+      group.name = std::string(site);
+      groups.push_back(std::move(group));
+      it = groups.end() - 1;
+    }
+    it->tabs.push_back(static_cast<int>(i));
+  }
+  std::erase_if(groups,
+                [](const TabSiteGroup& g) { return g.tabs.size() < 2; });
+  return groups;
+}
+
+std::optional<TranslationLanguage> FindTranslationLanguage(
+    std::string_view said,
+    Language language) {
+  const std::string folded = FoldForComparison(said);
+  const std::string_view words = WithoutLanguageWords(folded);
+  for (const TranslationName& entry : kTranslationNames) {
+    for (std::string_view name : entry.said) {
+      if (!name.empty() && words == name) {
+        TranslationLanguage found;
+        found.code = std::string(entry.code);
+        found.name = std::string(language == Language::kSpanish
+                                     ? entry.spanish
+                                     : entry.english);
+        return found;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
 void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
   switch (command.kind) {
     case K::kSetSpeed:
@@ -853,6 +1242,39 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
       ListBrowser(BrowserAction::kListHistory, what, p);
       return;
     }
+    case K::kFindInMemory:
+      FindInMemory(command, p);
+      return;
+    case K::kTidyTabs:
+      TidyTabs(p);
+      return;
+    case K::kUngroupTabs:
+      UngroupTabs(p);
+      return;
+    case K::kCompareTabs:
+      CompareTabs(command, p);
+      return;
+    case K::kBackgroundTask:
+      BackgroundTask(command, p);
+      return;
+    case K::kStopBackgroundTask:
+      BackgroundTaskWindow(BrowserAction::kStopBackgroundTask, p);
+      return;
+    case K::kShowBackgroundTask:
+      BackgroundTaskWindow(BrowserAction::kShowBackgroundTask, p);
+      return;
+    case K::kCheckMail:
+      Mail(command, /*calendar=*/false, /*read=*/true, p);
+      return;
+    case K::kOpenMail:
+      Mail(command, /*calendar=*/false, /*read=*/false, p);
+      return;
+    case K::kCheckCalendar:
+      Mail(command, /*calendar=*/true, /*read=*/true, p);
+      return;
+    case K::kOpenCalendar:
+      Mail(command, /*calendar=*/true, /*read=*/false, p);
+      return;
     case K::kReopenTab:
       p.Add(BrowserStep(BrowserAction::kReopenTab));
       p.Status("Reopening the closed tab");
@@ -886,6 +1308,12 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
       return;
     case K::kOpenAIChat:
       OpenAIChat(p);
+      return;
+    case K::kTranslatePage:
+      Translate(command, p);
+      return;
+    case K::kShowOriginal:
+      ShowOriginal(p);
       return;
     case K::kShowBrowserButtons:
       ListBrowser(BrowserAction::kListBrowserUi, std::string(), p);
@@ -1118,6 +1546,10 @@ void PlanBrowserItemsRead(const VoiceStep& asked,
   if (kind == BrowserListKind::kNone) {
     return;
   }
+  if (kind == BrowserListKind::kRewrite) {
+    PlanRewrite(asked, items, p);
+    return;
+  }
   if (items.size() > kMaxBrowserItems) {
     items.resize(kMaxBrowserItems);
   }
@@ -1141,9 +1573,17 @@ void PlanBrowserItemsRead(const VoiceStep& asked,
       case BrowserListKind::kDownloads:
         p.Say("You have no downloads.");
         return;
+      case BrowserListKind::kMemory:
+        p.Say(asked.flag
+                  ? std::string("I can't search your AI memory right now. "
+                                "Try again in a moment.")
+                  : Tr(p, "I found nothing about {0} in your AI memory.",
+                       {PageText(asked.text)}));
+        return;
       case BrowserListKind::kBrowserUi:
         p.Say("I can't find any of the browser's buttons to press here.");
         return;
+      case BrowserListKind::kRewrite:
       case BrowserListKind::kNone:
         return;
     }
@@ -1158,8 +1598,9 @@ void PlanBrowserItemsRead(const VoiceStep& asked,
   s.browser.list_expires_ms = env.now_ms + kBrowserListHoldMs;
   s.browser.current = 0;
   s.browser.offered.clear();
-  // A name to find in it ("open the bookmark news").
-  if (!asked.text.empty()) {
+  // A name to find in it ("open the bookmark news"). The memory's pages
+  // are already what was asked for.
+  if (!asked.text.empty() && kind != BrowserListKind::kMemory) {
     std::optional<ChoiceRef> ref =
         ParseChoiceRef(asked.text, env.language, /*bare_numbers=*/false);
     if (ref && ChooseItem(kind, s.browser.items, *ref, p)) {

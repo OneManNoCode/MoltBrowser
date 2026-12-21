@@ -4,7 +4,8 @@
 #include "chrome/browser/molt_ai/voice/voice_ai_answers.h"
 
 #include <algorithm>
-
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -15,10 +16,10 @@
 #include "base/no_destructor.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "chrome/browser/molt_ai/runtime/browsing_model_loader.h"
 #include "chrome/browser/molt_ai/voice/ai_questions.h"
 #include "chrome/browser/molt_ai/voice/page_map_text.h"
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
-#include "chrome/browser/molt_ai/web_ai/web_ai_policy.h"
 
 namespace molt_ai {
 namespace voice {
@@ -30,8 +31,6 @@ namespace {
 constexpr std::string_view kStart = SaidLater("Let me think.");
 constexpr std::string_view kStillWorkingText =
     SaidLater("Still working on it.");
-constexpr std::string_view kNoModel = SaidLater(
-    "The on-device AI isn't set up. You can download a model in settings.");
 constexpr std::string_view kUnsupported =
     SaidLater("The on-device AI can't run on this computer.");
 constexpr std::string_view kLoadFailed = SaidLater(
@@ -57,6 +56,11 @@ VoiceAiAnswers::ModelForTesting& TestingModel() {
 struct VoiceAiAnswers::ModelCheck {
   bool ready = false;
   std::string_view problem;
+  // No browsing model downloaded.
+  bool no_model = false;
+  // The browsing model chosen for this computer (to download, when it
+  // isn't).
+  std::string model_name;
 };
 
 // static
@@ -77,41 +81,26 @@ VoiceAiAnswers::~VoiceAiAnswers() {
 
 // static
 VoiceAiAnswers::ModelCheck VoiceAiAnswers::EnsureModel() {
-  // As questions about the page do (voice_page_questions.cc): the model
-  // loaded, else the one pages would get (web_ai_policy.h).
+  // The browser's own browsing model (browsing_model_loader.h), as
+  // questions about the page and the planner use.
   ModelCheck check;
-  BrowserAIRuntime& runtime = BrowserAIRuntime::GetInstance();
-  if (!runtime.GetLocalInferenceUnsupportedReason().empty()) {
-    check.problem = kUnsupported;
-    return check;
+  const BrowsingModelLoad load =
+      EnsureBrowsingModel(BrowserAIRuntime::GetInstance());
+  check.model_name = load.model_name;
+  switch (load.problem) {
+    case BrowsingModelLoad::Problem::kNone:
+      check.ready = true;
+      break;
+    case BrowsingModelLoad::Problem::kUnsupported:
+      check.problem = kUnsupported;
+      break;
+    case BrowsingModelLoad::Problem::kNoModel:
+      check.no_model = true;
+      break;
+    case BrowsingModelLoad::Problem::kLoadFailed:
+      check.problem = kLoadFailed;
+      break;
   }
-  if (!runtime.GetLoadedModelId().empty()) {
-    check.ready = true;
-    return check;
-  }
-  runtime.RefreshModelStatus();
-  std::vector<web_ai::ModelCandidate> candidates;
-  for (const ModelInfo& info : runtime.GetAvailableModels()) {
-    web_ai::ModelCandidate candidate;
-    candidate.model_id = info.model_id;
-    candidate.downloaded = info.is_downloaded;
-    candidate.ram_required_bytes = info.ram_required_bytes;
-    candidates.push_back(std::move(candidate));
-  }
-  const std::string model_id = web_ai::PickWebModel(
-      /*loaded_model_id=*/std::string(), /*default_model_id=*/std::string(),
-      candidates);
-  if (model_id.empty()) {
-    check.problem = kNoModel;
-    return check;
-  }
-  std::string error;
-  if (!runtime.LoadModel(model_id, &error)) {
-    LOG(WARNING) << "[MoltVoice] ask the AI: the model didn't load";
-    check.problem = kLoadFailed;
-    return check;
-  }
-  check.ready = true;
   return check;
 }
 
@@ -121,6 +110,7 @@ void VoiceAiAnswers::Ask(const std::string& question,
                          DoneCallback done) {
   Cancel();
   language_ = language;
+  mode_ = Mode::kAsk;
   done_ = std::move(done);
   run_ = ++next_run_;
   const AiQuestionPrompt prompt = BuildAiQuestionPrompt(question, language);
@@ -129,23 +119,116 @@ void VoiceAiAnswers::Ask(const std::string& question,
     return;
   }
   progress_ = std::move(progress);
-  if (progress_) {
-    progress_.Run(Localized(language, kStart));
-  }
-  still_working_after_ = kStillWorking;
-  still_working_timer_.Start(FROM_HERE, still_working_after_,
-                             base::BindOnce(&VoiceAiAnswers::OnStillWorking,
-                                            weak_factory_.GetWeakPtr(), run_));
   ChatPrompt chat;
   chat.system_prompt = prompt.system_prompt;
   chat.user_message = prompt.user_message;
   PromptOptions options;
   options.max_tokens = kAiAnswerMaxTokens;
+  // One bounded string (constrained decoding).
+  options.json_schema = std::string(AiAnswerSchema());
+  Start(std::move(chat), std::move(options));
+}
+
+void VoiceAiAnswers::Rewrite(const std::string& text,
+                             RewriteStyle style,
+                             Language language,
+                             ProgressCallback progress,
+                             DoneCallback done) {
+  Cancel();
+  language_ = language;
+  mode_ = Mode::kRewrite;
+  done_ = std::move(done);
+  run_ = ++next_run_;
+  const RewritePrompt prompt = BuildRewritePrompt(text, style);
+  if (prompt.user_message.empty()) {
+    // The planner sends only text it can rewrite: nothing usable.
+    FinishSoon(std::string());
+    return;
+  }
+  progress_ = std::move(progress);
+  ChatPrompt chat;
+  chat.system_prompt = prompt.system_prompt;
+  chat.user_message = prompt.user_message;
+  PromptOptions options;
+  options.max_tokens = kRewriteMaxTokens;
+  options.json_schema = std::string(RewriteSchema());
+  Start(std::move(chat), std::move(options));
+}
+
+void VoiceAiAnswers::CompareTabs(std::vector<TabText> tabs,
+                                 const std::string& topic,
+                                 Language language,
+                                 ProgressCallback progress,
+                                 DoneCallback done) {
+  Cancel();
+  language_ = language;
+  mode_ = Mode::kTabs;
+  topic_ = topic;
+  done_ = std::move(done);
+  run_ = ++next_run_;
+  const CompareTabsPrompt prompt =
+      BuildCompareTabsPrompt(tabs, topic, language);
+  if (prompt.user_message.empty()) {
+    FinishSoon(Said(language,
+                    "Open at least two web pages in this window to compare "
+                    "them.",
+                    {}));
+    return;
+  }
+  progress_ = std::move(progress);
+  ChatPrompt chat;
+  chat.system_prompt = prompt.system_prompt;
+  chat.user_message = prompt.user_message;
+  PromptOptions options;
+  options.max_tokens = kPageAnswerMaxTokens;
+  options.json_schema = std::string(PageAnswerSchema());
+  Start(std::move(chat), std::move(options));
+}
+
+void VoiceAiAnswers::ReadMail(const MailSite& site,
+                              const std::string& title,
+                              const std::string& text,
+                              const std::string& topic,
+                              Language language,
+                              ProgressCallback progress,
+                              DoneCallback done) {
+  Cancel();
+  language_ = language;
+  mode_ = Mode::kMail;
+  mail_kind_ = site.kind;
+  topic_ = topic;
+  done_ = std::move(done);
+  run_ = ++next_run_;
+  const MailPrompt prompt = BuildMailPrompt(site, title, text, topic, language);
+  if (prompt.user_message.empty()) {
+    FinishSoon(
+        site.kind == MailKind::kMail
+            ? Said(language, "I couldn't see any messages in your inbox.", {})
+            : Said(language, "I couldn't see any events on your calendar.",
+                   {}));
+    return;
+  }
+  progress_ = std::move(progress);
+  ChatPrompt chat;
+  chat.system_prompt = prompt.system_prompt;
+  chat.user_message = prompt.user_message;
+  PromptOptions options;
+  options.max_tokens = kPageAnswerMaxTokens;
+  options.json_schema = std::string(PageAnswerSchema());
+  Start(std::move(chat), std::move(options));
+}
+
+void VoiceAiAnswers::Start(ChatPrompt chat, PromptOptions options) {
+  if (progress_) {
+    progress_.Run(Localized(language_, kStart));
+  }
+  still_working_after_ = kStillWorking;
+  still_working_timer_.Start(FROM_HERE, still_working_after_,
+                             base::BindOnce(&VoiceAiAnswers::OnStillWorking,
+                                            weak_factory_.GetWeakPtr(), run_));
   options.temperature = kTemperature;
   options.top_p = kTopP;
   options.reasoning = ReasoningMode::kOff;
-  // One bounded string (constrained decoding).
-  options.json_schema = std::string(AiAnswerSchema());
   if (HasModelForTesting()) {
     ModelCheck ready;
     ready.ready = true;
@@ -179,9 +262,10 @@ void VoiceAiAnswers::OnModelChecked(int run,
     return;
   }
   if (!check.ready) {
-    Finish(
-        Localized(language_, check.problem.empty() ? kNoModel : check.problem),
-        /*model=*/false);
+    Finish(check.no_model || check.problem.empty()
+               ? NoBrowsingModelSpeech(language_, check.model_name)
+               : Localized(language_, check.problem),
+           /*model=*/false);
     return;
   }
   time_limit_timer_.Start(FROM_HERE, kTimeLimit,
@@ -236,6 +320,23 @@ void VoiceAiAnswers::OnReply(int run, GenerationResult result) {
     return;
   }
   // Model output: hostile.
+  if (mode_ == Mode::kTabs) {
+    PageAnswer answer = TabsAnswerFromModel(result.text, topic_, language_);
+    Finish(std::move(answer.text), answer.kind == PageAnswer::Kind::kAnswer);
+    return;
+  }
+  if (mode_ == Mode::kMail) {
+    PageAnswer answer =
+        MailAnswerFromModel(result.text, mail_kind_, topic_, language_);
+    Finish(std::move(answer.text), answer.kind == PageAnswer::Kind::kAnswer);
+    return;
+  }
+  if (mode_ == Mode::kRewrite) {
+    std::optional<std::string> rewrite =
+        RewriteFromModel(result.text, language_);
+    Finish(rewrite.value_or(std::string()), rewrite.has_value());
+    return;
+  }
   AiAnswer answer = AiAnswerFromModel(result.text, language_);
   Finish(std::move(answer.text), answer.kind == AiAnswer::Kind::kAnswer);
 }
@@ -269,7 +370,13 @@ void VoiceAiAnswers::Finish(std::string text, bool model) {
   progress_.Reset();
   DoneCallback done = std::move(done_);
   if (done) {
-    std::move(done).Run(SpeechSafeText(text, 2 * kMaxAiAnswerChars), model);
+    // A rewrite is typed as it is (RewriteFromModel() cleaned it).
+    std::move(done).Run(mode_ == Mode::kRewrite && model
+                            ? std::move(text)
+                            : SpeechSafeText(text, mode_ == Mode::kTabs
+                                                       ? 2 * kMaxPageAnswerChars
+                                                       : 2 * kMaxAiAnswerChars),
+                        model);
   }
 }
 

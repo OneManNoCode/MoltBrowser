@@ -1,12 +1,12 @@
 {
- "resume_run": "49415965529",
+ "resume_run": "50822393423",
  "run_tests": true,
- "e2e_only": false,
+ "e2e_only": true,
  "e2e_runs": "typed",
  "e2e_speech_check": false,
  "e2e_field_trials": "",
  "e2e_model": "qwen3.5-4b",
- "request": "Eighty-seventh build (incremental on the eighty-sixth, run 49415965529, whose stage 4 lost its Chromium sync to an HTTP 502): the updater's release build number (ReleaseVersionWithBuild, its unit test) and the automatic Mac release pipeline. Runs the unit and browser tests and the typed spoken suite.",
+ "request": "Ninety-eighth build (spoken suite only, on the ninety-seventh's build, run 50822393423): the typed spoken suite, now that its setup carries on when a third-party apt source refuses.",
  "e2e_scenarios": "",
  "vendor_dump": false
 }

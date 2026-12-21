@@ -308,6 +308,10 @@ bool RepairableKind(VoiceCommandKind kind) {
     case K::kZoomIn:
     case K::kZoomOut:
     case K::kZoomReset:
+    case K::kTranslatePage:  // "show the original" brings it back
+    case K::kShowOriginal:
+    case K::kTidyTabs:  // "ungroup my tabs" undoes it
+    case K::kUngroupTabs:
     case K::kPlay:
     case K::kPause:
     case K::kResume:

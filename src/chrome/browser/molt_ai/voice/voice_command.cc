@@ -143,6 +143,20 @@ constexpr std::array<std::string_view, kVoiceCommandKindCount> kKindNames = {
     "show_browser_buttons",
     "open_menu",
     "close_menu",
+    "translate_page",
+    "show_original",
+    "find_in_memory",
+    "tidy_tabs",
+    "ungroup_tabs",
+    "rewrite_field",
+    "compare_tabs",
+    "background_task",
+    "stop_background_task",
+    "show_background_task",
+    "check_mail",
+    "open_mail",
+    "check_calendar",
+    "open_calendar",
 };
 
 // --- Patterns ---------------------------------------------------------------
@@ -1096,6 +1110,9 @@ void SetPageQuestion(PatternVariant variant,
     case PatternVariant::kAskMore:
       command.page_question = PageQuestionKind::kMore;
       break;
+    case PatternVariant::kAskVideo:
+      command.page_question = PageQuestionKind::kVideo;
+      break;
     default:
       command.page_question = PageQuestionKind::kAbout;
       break;
@@ -1260,6 +1277,19 @@ bool ActsOnTheBrowser(VoiceCommandKind kind) {
     case K::kShowBrowserButtons:
     case K::kOpenMenu:
     case K::kCloseMenu:
+    case K::kTranslatePage:
+    case K::kShowOriginal:
+    case K::kFindInMemory:
+    case K::kTidyTabs:
+    case K::kUngroupTabs:
+    case K::kCompareTabs:
+    case K::kBackgroundTask:
+    case K::kStopBackgroundTask:
+    case K::kShowBackgroundTask:
+    case K::kCheckMail:
+    case K::kOpenMail:
+    case K::kCheckCalendar:
+    case K::kOpenCalendar:
       return true;
     default:
       return false;
@@ -1449,6 +1479,7 @@ VoiceCommand ParseVoiceCommand(std::string_view utterance,
       case PatternVariant::kAskTopic:
       case PatternVariant::kAskQuestion:
       case PatternVariant::kAskMore:
+      case PatternVariant::kAskVideo:
         SetPageQuestion(pattern.variant, u, command);
         break;
       case PatternVariant::kSettingsPrivacy:

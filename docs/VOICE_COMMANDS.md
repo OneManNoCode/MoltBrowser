@@ -789,7 +789,7 @@ said.
 
 ## Questions about the page
 
-**Ask about the page you are on: what it is about, its main points, what it says about something, who wrote it, the price. The on-device AI answers from the page's text, briefly, and says when the page doesn't say. "Tell me more" goes on with the next passages.** For example: "what is this page about".
+**Ask about the page you are on: what it is about, its main points, what it says about something, who wrote it, the price. The on-device AI answers from the page's text, briefly, and says when the page doesn't say. "Tell me more" goes on with the next passages. On a video, "summarize this video" opens its transcript and answers from that.** For example: "what is this page about".
 
 - `(tell me more | what else does (it | the page | this page | the article | this article) say)`
 - `(read | tell | give | list | say) [me | us] the (main | key | important | most important) (points | ideas | facts | takeaways | things)`
@@ -799,10 +799,14 @@ said.
 - `(does | do | did) (it | this | the page | this page | the article | this article | the story | this story | the post | this post | the text) (say | mention | tell me) (anything | something) (about | on | regarding) {query}`
 - `(does | do) (it | the page | this page | the article | this article | the text) (mention | talk about | cover | discuss) {query}`
 - `(tell me | read me) what (it | this | the page | this page | the article | this article) says (about | on | regarding) {query}`
-- `(what is | whats) (this | the | this whole | the whole) (page | article | story | post | site | website | text | document | video | piece | essay | thread) about`
+- `(summarize | summarise | sum up | recap) (the | this) (video | clip)`
+- `(what is | whats) (this | the | this whole | the whole) (video | clip) about`
+- `(give me | read me | tell me) [a | the] (summary | short summary | quick summary | gist | overview) of (the | this) (video | clip)`
+- `(what does | what do) (the | this) (video | clip | speaker | presenter) say`
+- `(what is | whats) (this | the | this whole | the whole) (page | article | story | post | site | website | text | document | piece | essay | thread) about`
 - `(what is | whats) (it | this | that) [all] about`
 - `what (does | do) (it | this | the page | this page | the article | this article | the story | this story | the post | this post | the text) say`
-- `(summarize | summarise | sum up | recap) [it | this | that | the (page | article | story | post | text | document | video) | this (page | article | story | post | text | document | video)]`
+- `(summarize | summarise | sum up | recap) [it | this | that | the (page | article | story | post | text | document) | this (page | article | story | post | text | document)]`
 - `(give me | read me | tell me) [a | the] (summary | short summary | quick summary | gist | overview) [of (it | this | that | the (page | article | story | post | text) | this (page | article | story | post | text))]`
 - `(whats | what is) the (gist | summary) [of (it | this | that | the (page | article | story | post | text) | this (page | article | story | post | text))]`
 - `(summary | tldr | tl dr)`
@@ -863,6 +867,13 @@ said.
 
 - `(clear | erase | empty | delete | remove) [the | this] (field | box | text box | text | input | search box | entry)` (while you are typing in a field)
 - `(clear | erase | delete) [it | that | everything | all]` (while you are typing in a field)
+
+**Rewrite what you typed with the on-device AI: shorter, more formal, friendlier, or with the spelling fixed.** For example: "make it more formal".
+
+- `(rewrite | reword | rephrase | polish | improve | clean up | tidy up) [it | this | that | the text | this text | my text | the message | this message | my message | the reply | my reply | the comment | my comment | the email | my email | the post | my post]` (while you are typing in a field)
+- `(rewrite | reword | rephrase | polish | improve | clean up | tidy up) [it | this | that | the text | this text | my text | the message | this message | my message | the reply | my reply | the comment | my comment | the email | my email | the post | my post] (to be | to sound | and make it | making it | to make it | more | in a) {text}` (while you are typing in a field)
+- `make (it | this | that | the text | this text | my text | the message | this message | my message | the reply | my reply | the comment | my comment | the email | my email | the post | my post) (shorter | more concise | briefer | longer | more detailed | more formal | more professional | more polite | friendlier | more friendly | more casual | warmer | clearer)` (while you are typing in a field)
+- `(fix | correct | check) (the | my | all the | any) (grammar | spelling | typos | mistakes | spelling mistakes | punctuation) [in it | in this | in the text | in this message | in my message | here]` (while you are typing in a field)
 
 **Read back what you typed.** For example: "read it back".
 
@@ -955,6 +966,86 @@ said.
 - `(bookmark | bookmarked) (this | it | this page | the page | this site | this tab | that)`
 - `(add | save | put) (this | it | this page | the page | this site | this tab) (to | in | as) [a | my | the] (bookmarks | bookmark)`
 - `(add | make | create) a bookmark [for this page | for this site | here]`
+
+**Translate this page on this computer, into your language or one you name.** For example: "translate this page to French".
+
+- `translate [this | the | that | it | this page | the page | this site | this article] [page]`
+- `translate [this | the | that | it | this page | the page | this site | this article] [page] (to | into | in) {text}`
+- `(show | read | put) (this | the | this page | the page | it) in {text}`
+
+**Show a translated page as it was.** For example: "show the original".
+
+- `(show | go back to | back to | see | switch to | show me) [the] original [page | language | text | version]`
+- `(undo | remove | turn off | stop) [the] translation`
+- `stop translating [this | the page | this page]`
+
+**Find a page you read before by what it was about, in your AI memory.** For example: "find that article I read about solar panels".
+
+- `(find | show me | open | get) (that | the) (article | page | post | story | site | recipe | video) i (read | saw | looked at | visited | found | was reading) (about | on) {text}`
+- `(find | show me | open | get) (that | the) (article | page | post | story | recipe) (about | on) {text} (that | which) i (read | saw | looked at)`
+- `what was (that | the) (article | page | post | story | site) (about | on) {text}`
+- `(search | look in | look through | check) [my] [ai] memory for {text}`
+- `(find | look up) {text} in [my] [ai] memory`
+
+**Group the tabs of each site together.** For example: "tidy my tabs".
+
+- `(tidy | tidy up | organize | organise | group | sort | clean up | sort out) [all] [my | the | these] tabs [by site | by website | for me]`
+- `put [all] [my | the] tabs (in | into) groups`
+
+**Compare the pages open in this window with the on-device AI, or ask what they say about something.** For example: "compare these tabs on price".
+
+- `compare [all] [these | my | the | all the | all my | all of my] [open] (tabs | pages)`
+- `compare [all] [these | my | the | all the | all my | all of my] [open] (tabs | pages) (on | by | for | in terms of | based on) {text}`
+- `(what do | what does) (my | these | the | all my | all the) [open] (tabs | pages) say (about | on) {text}`
+- `(ask | search) (my | these | the | all my) [open] tabs (about | for) {text}`
+
+**Have the AI do a task in a window of its own while you go on; it tells you when it's done, and asks you before anything it can't undo.** For example: "find flights to Lisbon in the background".
+
+- `(do | run) [this | it] in the background {text}`
+- `in the background {text}`
+- `{text} in the background`
+
+**Show the background task's window and hear how it's going.** For example: "show the background task".
+
+- `(show | open) [me] [the | my] background (task | job | window)`
+- `(how is | hows) [the | my] background (task | job) (going | doing)`
+
+**Stop the background task and close its window.** For example: "stop the background task".
+
+- `(stop | cancel | end) [the | my] background (task | job)`
+
+**Hear what's in your inbox, or look for something in it, read by the on-device AI from the webmail you're signed in to.** For example: "do I have any email from Ana".
+
+- `(check | read | summarize | sum up | go through) [me] [my] (email | emails | inbox | mail | e mail | e mails)`
+- `(whats | what is) [new] in my (email | inbox | mail)`
+- `(do | did) i (have | get | got) [any | an | a | new | any new] (email | emails | mail | e mail | e mails | message | messages)`
+- `(any | got any) new (email | emails | mail | messages)`
+- `(do | did) i (have | get | got) [any | an | a | new | any new] (email | emails | mail | e mail | e mails | message | messages) (from | about) {text}`
+- `(check | search | look in | look through) my (email | emails | inbox | mail) for {text}`
+- `(whats | what is) the (email | mail | message) from {text} about`
+
+**Open the webmail you use (Gmail, Outlook and others).** For example: "open my email".
+
+- `(open | show | show me | go to | take me to) [my] (email | emails | inbox | mail | e mail | webmail)`
+
+**Hear what's on your web calendar today, read by the on-device AI.** For example: "what's on my calendar today".
+
+- `(whats | what is) (on | in) my (calendar | schedule | agenda) [today | for today]`
+- `(whats | what is) my (schedule | agenda) [today | for today | like today]`
+- `what do i have (today | on today | on my calendar | scheduled today | planned today)`
+- `(check | read | go through) [me] my (calendar | schedule | agenda)`
+- `(do | did) i have [any] (meeting | meetings | event | events | appointment | appointments) today`
+- `(when is | whens | what time is) my {text}`
+
+**Open the web calendar you use.** For example: "open my calendar".
+
+- `(open | show | show me | go to | take me to) [my] (calendar | schedule | agenda)`
+
+**Take the tabs out of their groups.** For example: "ungroup my tabs".
+
+- `ungroup [all] [my | the | these] tabs`
+- `(remove | undo | clear | delete) [all] [the | my] tab groups`
+- `(take | remove) [all] [my | the] tabs out of [their | the] groups`
 
 **Remove this page's bookmark.** For example: "remove this bookmark".
 

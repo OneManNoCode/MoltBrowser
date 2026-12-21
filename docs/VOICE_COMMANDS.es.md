@@ -465,7 +465,7 @@ primera que encaja con todo lo que dijiste.
 
 ## Preguntas sobre la página
 
-**Pregunta por la página en la que estás: de qué trata, sus puntos principales, qué dice sobre algo, quién la escribió, el precio. La IA del dispositivo responde a partir del texto de la página, brevemente, y dice cuando la página no lo dice. "Cuéntame más" sigue con los pasajes siguientes.** Por ejemplo: "de qué trata esta página".
+**Pregunta por la página en la que estás: de qué trata, sus puntos principales, qué dice sobre algo, quién la escribió, el precio. La IA del dispositivo responde a partir del texto de la página, brevemente, y dice cuando la página no lo dice. "Cuéntame más" sigue con los pasajes siguientes. En un video, "resume este video" abre su transcripción y responde a partir de ella.** Por ejemplo: "de qué trata esta página".
 
 - `(cuentame mas | dime mas | que mas dice [la pagina | el articulo | el texto] | sigue contando)`
 - `(lee | leeme | dime | dame | di | resume) (los puntos | las ideas | los aspectos) (principales | clave | importantes | mas importantes)`
@@ -475,9 +475,13 @@ primera que encaja con todo lo que dijiste.
 - `(dice | menciona | cuenta) (algo | alguna cosa) (sobre | de | acerca de) {query}`
 - `(menciona | habla de | habla sobre | trata sobre | trata de) {query}`
 - `(dime | leeme) que dice (la pagina | esta pagina | el articulo | este articulo | el texto) (sobre | de | acerca de) {query}`
-- `de que (trata | va | habla) [esta pagina | la pagina | este articulo | el articulo | esto | este video | el video | esta web | el texto | este texto | la noticia | esta noticia]`
+- `(resume | resumir | resumeme) (el | este) (video | clip)`
+- `(haz | hazme | dame | dime) un resumen (del | de este) (video | clip)`
+- `de que (trata | va | habla) (este | el) (video | clip)`
+- `que dice (el | este) (video | clip)`
+- `de que (trata | va | habla) [esta pagina | la pagina | este articulo | el articulo | esto | esta web | el texto | este texto | la noticia | esta noticia]`
 - `que dice (la pagina | esta pagina | el articulo | este articulo | el texto | la noticia | esta noticia)`
-- `(resume | resumir | resumeme | haz un resumen de | hazme un resumen de) [esto | eso | la pagina | esta pagina | el articulo | este articulo | el texto | el video | este video]`
+- `(resume | resumir | resumeme | haz un resumen de | hazme un resumen de) [esto | eso | la pagina | esta pagina | el articulo | este articulo | el texto]`
 - `(dame | dime | leeme | hazme | haz) un resumen [de (esto | eso | la pagina | esta pagina | el articulo | este articulo | el texto)]`
 - `(resumen | un resumen)`
 - `quien (escribio | ha escrito | publico | firma) (esto | este articulo | el articulo | la pagina | esta pagina | la noticia | esta noticia)`
@@ -530,6 +534,14 @@ primera que encaja con todo lo que dijiste.
 
 - `(borra | borrar | vacia | vaciar | limpia | limpiar | elimina | eliminar) (el | este | la | esta) (campo | cuadro | texto | cuadro de texto | cuadro de busqueda | entrada | casilla)` (mientras escribes en un campo)
 - `(borra | borralo | borrar | limpia | limpialo | vacia | vacialo) [todo | eso]` (mientras escribes en un campo)
+
+**Reescribe lo que has escrito con la IA del dispositivo: más corto, más formal, más cercano o con la ortografía corregida.** Por ejemplo: "hazlo más formal".
+
+- `(reescribe | reescribelo | reescribela | reformula | reformulalo | mejora | mejoralo | pule | pulelo) [esto | el texto | este texto | mi texto | el mensaje | este mensaje | mi mensaje | la respuesta | mi respuesta | el comentario | mi comentario | el correo | mi correo]` (mientras escribes en un campo)
+- `(reescribe | reescribelo | reescribela | reformula | reformulalo | mejora | mejoralo | pule | pulelo) [esto | el texto | este texto | mi texto | el mensaje | este mensaje | mi mensaje | la respuesta | mi respuesta | el comentario | mi comentario | el correo | mi correo] (para que sea | para que suene | que sea | y hazlo | y hazla | mas | de forma | de manera | en tono) {text}` (mientras escribes en un campo)
+- `(hazlo | hazla | ponlo | ponla | dejalo | dejala) (mas corto | mas corta | mas breve | mas conciso | mas largo | mas larga | mas detallado | mas formal | mas profesional | mas educado | mas amable | mas cercano | mas informal | mas claro | mas clara)` (mientras escribes en un campo)
+- `(haz | pon | deja) (esto | el texto | este texto | el mensaje | este mensaje | la respuesta | el comentario | el correo) (mas corto | mas corta | mas breve | mas largo | mas larga | mas formal | mas profesional | mas educado | mas amable | mas cercano | mas informal | mas claro | mas clara)` (mientras escribes en un campo)
+- `(corrige | arregla | revisa) (la | las | los | mi | mis) (gramatica | ortografia | faltas | errores | faltas de ortografia | puntuacion) [de esto | del texto | del mensaje | aqui]` (mientras escribes en un campo)
 
 **Lee lo que has escrito.** Por ejemplo: "lee lo que he escrito".
 
@@ -618,6 +630,79 @@ primera que encaja con todo lo que dijiste.
 - `(anade | anadir | agrega | agregar | crea | crear | pon | poner) un marcador [a esta pagina | para esta pagina | aqui]`
 - `(marca | marcar | guarda | guardar) (esta pagina | la pagina | este sitio) como (favorito | marcador)`
 - `(guarda | guardar | anade | anadir | agrega | agregar) (esta pagina | la pagina | esto | este sitio) (en | a) [mis | los] favoritos`
+
+**Traduce esta página en este ordenador, a tu idioma o al que digas.** Por ejemplo: "traduce esta página al francés".
+
+- `(traduce | traducir | traduceme | traducime) [esta pagina | la pagina | esto | este sitio | este articulo]`
+- `(traduce | traducir | traduceme | traducime) [esta pagina | la pagina | esto | este sitio | este articulo] (al | a | en) {text}`
+- `(muestra | muestrame | pon | ponme | lee | leeme) (esta pagina | la pagina | esto) en {text}`
+
+**Muestra una página traducida como era.** Por ejemplo: "muestra el original".
+
+- `(muestra | muestrame | ver | vuelve a | volver a | pon) [el | la] (original | pagina original | texto original | version original)`
+- `(deshaz | deshacer | quita | quitar | para | parar) [la] traduccion`
+- `deja de traducir [esta pagina | la pagina]`
+
+**Encuentra una página que leíste antes por su tema, en la memoria de la IA.** Por ejemplo: "busca el artículo que leí sobre placas solares".
+
+- `(busca | buscame | encuentra | encuentrame | abre | muestrame) (ese | el | esa | la) (articulo | pagina | post | noticia | receta | video) (que lei | que vi | que mire | que estaba leyendo) (sobre | de | acerca de) {text}`
+- `(busca | buscame | encuentra | encuentrame | abre | muestrame) (ese | el | esa | la) (articulo | pagina | post | noticia | receta | video) (sobre | de | acerca de) {text} que (lei | vi | mire)`
+- `(busca | buscar | mira) en [mi] [la] memoria [de la ia] {text}`
+
+**Agrupa las pestañas de cada sitio.** Por ejemplo: "ordena mis pestañas".
+
+- `(ordena | ordename | organiza | organizame | agrupa | agrupame | recoge) [todas] [mis | las | estas] pestanas [por sitio | por web]`
+- `pon [todas] [mis | las] pestanas en grupos`
+
+**Compara las páginas abiertas en esta ventana con la IA del dispositivo, o pregunta qué dicen sobre algo.** Por ejemplo: "compara estas pestañas por precio".
+
+- `compara [todas] [estas | mis | las] [pestanas | paginas] [abiertas]`
+- `compara [todas] [estas | mis | las] (pestanas | paginas) [abiertas] (en | por | segun | en cuanto a) {text}`
+- `que dicen (mis | estas | las) [pestanas | paginas] [abiertas] (sobre | de | acerca de) {text}`
+
+**Pide a la IA una tarea en una ventana aparte mientras sigues; te avisa al terminar, y te pregunta antes de nada que no se pueda deshacer.** Por ejemplo: "busca vuelos a Lisboa en segundo plano".
+
+- `en segundo plano {text}`
+- `{text} en segundo plano`
+
+**Muestra la ventana de la tarea en segundo plano y di cómo va.** Por ejemplo: "muestra la tarea en segundo plano".
+
+- `(muestra | muestrame | ensena | ensename | abre) la tarea [que esta] en segundo plano`
+- `como va la tarea [que esta] en segundo plano`
+
+**Detén la tarea en segundo plano y cierra su ventana.** Por ejemplo: "para la tarea en segundo plano".
+
+- `(para | deten | cancela | termina) la tarea [que esta] en segundo plano`
+
+**Escucha qué hay en tu bandeja de entrada, o busca algo en ella: lo lee la IA del dispositivo en el correo web donde tienes la sesión.** Por ejemplo: "tengo algún correo de Ana".
+
+- `(revisa | revisame | lee | leeme | resume | resumeme | mira) [mi] (correo | email | emails | bandeja de entrada | correo electronico)`
+- `que hay [de nuevo | nuevo] en mi (correo | email | bandeja de entrada)`
+- `(tengo | hay) [algun | un] (correo | correos | email | emails | mensaje | mensajes) [nuevo | nuevos]`
+- `(tengo | hay) [algun | un] (correo | correos | email | emails | mensaje | mensajes) (de | sobre) {text}`
+- `busca en mi (correo | email | bandeja de entrada) {text}`
+
+**Abre el correo web que usas (Gmail, Outlook y otros).** Por ejemplo: "abre mi correo".
+
+- `(abre | muestrame | ensename | ve a | llevame a) [mi] (correo | email | bandeja de entrada | correo electronico)`
+
+**Escucha qué tienes hoy en tu calendario web, leído por la IA del dispositivo.** Por ejemplo: "qué tengo hoy".
+
+- `que tengo (hoy | para hoy | en mi calendario | en mi agenda)`
+- `que hay en mi (calendario | agenda) [hoy | para hoy]`
+- `(revisa | revisame | lee | leeme | mira) mi (calendario | agenda)`
+- `(tengo | hay) [alguna | algun] (reunion | reuniones | cita | citas | evento | eventos) hoy`
+- `(cuando es | a que hora es) mi {text}`
+
+**Abre el calendario web que usas.** Por ejemplo: "abre mi calendario".
+
+- `(abre | muestrame | ensename | ve a | llevame a) [mi] (calendario | agenda)`
+
+**Saca las pestañas de sus grupos.** Por ejemplo: "desagrupa mis pestañas".
+
+- `(desagrupa | desagrupar | desagrupame) [todas] [mis | las | estas] pestanas`
+- `(quita | quitar | deshaz | deshacer | borra | borrar) [todos] [los] grupos [de pestanas]`
+- `saca [todas] [mis | las] pestanas de [sus | los] grupos`
 
 **Quita el marcador de esta página.** Por ejemplo: "quita este marcador".
 

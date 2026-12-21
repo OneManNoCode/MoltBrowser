@@ -47,8 +47,11 @@
 #include "base/task/cancelable_task_tracker.h"
 #include "base/time/time.h"
 #include "base/values.h"
+#include "chrome/browser/molt_ai/automation/voice_background_task.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_types.h"
+#include "chrome/browser/molt_ai/voice/voice_compare_tabs.h"
 #include "chrome/browser/molt_ai/voice/voice_controller_logic.h"
+#include "chrome/browser/molt_ai/voice/voice_mail.h"
 #include "chrome/browser/molt_ai/voice/voice_media_controls.h"
 #include "components/sessions/core/session_id.h"
 
@@ -193,6 +196,52 @@ class VoiceBrowserActions {
   Result ReopenTab(const VoiceStep& step);
   Result Bookmark(const VoiceStep& step, bool add);
   Result OpenSettings(const VoiceStep& step);
+  // The page translated on the device, and back.
+  Result TranslatePage(const VoiceStep& step);
+  Result ShowOriginal();
+  // The AI memory searched by meaning (memory/memory_service.h).
+  void SearchMemory(const VoiceStep& step, int run);
+  // The window's tabs grouped by site, or out of every group.
+  Result GroupTabs(bool group);
+  // The field's text rewritten by the on-device model (voice_rewrite.h).
+  Result RewriteText(const VoiceStep& step, int run);
+  // The window's web tabs compared by the on-device model
+  // (voice_compare_tabs.h): their text read, then CompareTabTexts().
+  Result CompareTabs(const VoiceStep& step, int run);
+  void CompareTabTexts(int run, std::vector<TabText> tabs, std::string topic);
+  // The web agent in a minimized window of its own
+  // (automation/voice_background_task.h): started, stopped, shown, its
+  // question answered; what it reports said, with a notification.
+  Result StartBackgroundTask(const VoiceStep& step);
+  Result StopBackgroundTask();
+  Result ShowBackgroundTask();
+  Result AnswerBackgroundTask(bool yes);
+  void OnBackgroundTaskReport(
+      const automation::VoiceBackgroundTask::Report& report);
+  // The user's webmail or web calendar (voice_mail.h): the site found (a
+  // tab on it, else the history), its tab brought forward or opened, and,
+  // when |read|, its page read by the on-device model once it shows enough.
+  Result Mail(const VoiceStep& step, int run, bool read);
+  void OnMailHistory(int run,
+                     VoiceStep step,
+                     bool read,
+                     std::vector<VisitedPage> pages);
+  void OpenMailSite(int run,
+                    VoiceStep step,
+                    bool read,
+                    const MailSite* site,
+                    int tab_index);
+  void ReadMailPage(int run,
+                    base::WeakPtr<content::WebContents> contents,
+                    std::string topic,
+                    const MailSite* site,
+                    base::TimeTicks until);
+  void OnMailPageText(int run,
+                      base::WeakPtr<content::WebContents> contents,
+                      std::string topic,
+                      const MailSite* site,
+                      base::TimeTicks until,
+                      std::string text);
   void SetAlwaysListening(bool on);
   Result NewWindow(const VoiceStep& step);
   Result CloseWindow();
@@ -227,6 +276,9 @@ class VoiceBrowserActions {
   // Always listening, as settings last said.
   bool always_listening_ = false;
   std::unique_ptr<VoiceAiAnswers> ai_answers_;
+  // The background task this window started; a new utterance never stops
+  // it, only "stop the background task" does.
+  std::unique_ptr<automation::VoiceBackgroundTask> background_;
   base::CancelableTaskTracker history_tracker_;
   base::WeakPtrFactory<VoiceBrowserActions> run_weak_factory_{this};
   base::WeakPtrFactory<VoiceBrowserActions> weak_factory_{this};

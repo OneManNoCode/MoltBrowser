@@ -12,6 +12,11 @@ source_set("molt_ai_runtime") {
   sources = [
     "runtime/browser_ai_runtime.cc",
     "runtime/browser_ai_runtime.h",
+
+    # The browser's own model for browsing (voice mode's planner, page
+    # questions, "ask the AI"): web_ai/browsing_model.h's choice, loaded.
+    "runtime/browsing_model_loader.cc",
+    "runtime/browsing_model_loader.h",
     "runtime/gpu_inference_prefs.cc",
     "runtime/gpu_inference_prefs.h",
     "runtime/inference_process_host.cc",
@@ -37,6 +42,9 @@ source_set("molt_ai_runtime") {
 
     # When a model's files count as downloaded (std-only).
     "//chrome/browser/molt_ai/models:download_policy",
+
+    # Which model browsing uses (std-only).
+    "//chrome/browser/molt_ai/web_ai:logic",
     "//chrome/services/molt_ai/inference/engine:image_input",
     "//chrome/services/molt_ai/inference/engine:stream_filters",
 
@@ -163,6 +171,14 @@ source_set("molt_ai_agents") {
   deps += [
     "//chrome/browser/molt_ai/voice:page_map",
     "//chrome/browser/molt_ai/web_ai:logic",
+  ]
+
+  # "Fill this form with my details" by voice: the request, and the saved
+  # profile it fills from (read as the chat's /fill ai reads it).
+  deps += [
+    "//chrome/browser/molt_ai/agents:voice_form_fill",
+    "//chrome/browser/molt_ai/common",
+    "//chrome/browser/molt_ai/profile",
   ]
 
   # web_agent.h exposes agent_safety types (navigation allowlist, element

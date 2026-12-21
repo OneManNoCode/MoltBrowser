@@ -93,6 +93,7 @@ enum class PatternVariant : uint8_t {
   kAskTopic,
   kAskQuestion,
   kAskMore,
+  kAskVideo,
   // kOpenSettings's page (SettingsPage; none: the main page).
   kSettingsPrivacy,
   kSettingsAI,

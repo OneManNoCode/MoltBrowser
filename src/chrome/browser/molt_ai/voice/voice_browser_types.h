@@ -66,6 +66,40 @@ enum class BrowserAction : uint8_t {
   kOpenAIChat,
   kOpenMenu,
   kCloseMenu,
+  // The active tab's page translated on the device into |text| (a language
+  // code; "": the user's usual language), or shown as it was.
+  kTranslatePage,
+  kShowOriginal,
+  // The AI memory searched by meaning for |text|; read, then planned with
+  // PlanBrowserItems(). The reply's |flag|: the search couldn't run now.
+  kSearchMemory,
+  // The window's tabs grouped by site (TabGroupsBySite()), or every group
+  // undone (|flag| false).
+  kGroupTabs,
+  // |text| (the field |target|'s value) rewritten by the on-device model in
+  // the style |index| (RewriteStyle); read, then planned with
+  // PlanBrowserItems(): one item, the rewrite as its |title|. The reply's
+  // |flag|: the browser already said why there is none.
+  kRewriteText,
+  // The window's web tabs (at most kMaxComparedTabs, the active one first)
+  // compared by the on-device model, or asked about |text|; the answer is
+  // read as page text.
+  kCompareTabs,
+  // The web agent given |text| as its goal in a minimized window of its
+  // own, starting from the active tab's page; it reports when done.
+  kBackgroundTask,
+  // The background task stopped and its window closed.
+  kStopBackgroundTask,
+  // The background task's window shown, and how it is going said.
+  kShowBackgroundTask,
+  // The question the background task waits on answered: |flag| yes.
+  kAnswerBackgroundTask,
+  // The user's webmail, or web calendar when |flag| (voice_mail.h): its tab
+  // brought forward, or the site they last used opened.
+  kOpenMail,
+  // The same, then its page read by the on-device model: summed up, or
+  // asked about |text|. The answer is read as page text.
+  kCheckMail,
 };
 
 // The browser's lists voice mode reads.
@@ -75,6 +109,8 @@ enum class BrowserListKind : uint8_t {
   kHistory,
   kDownloads,
   kBrowserUi,  // the browser's buttons, or a menu's items
+  kMemory,     // pages from the AI memory, best first
+  kRewrite,    // a field's text rewritten (one item; never a list read)
 };
 
 // One entry of a browser list. Titles and names are the user's or a page's
@@ -127,6 +163,13 @@ struct BrowserEnvironment {
   std::string page_title;
   bool can_bookmark = true;
   bool bookmarked = false;
+  // The page can be translated (on the device), and is now: |translated_to|
+  // its language code.
+  bool can_translate = true;
+  bool translated = false;
+  std::string translated_to;
+  // The AI memory records and can be searched (opt-in; not paused).
+  bool memory_on = true;
   // An off-the-record window (a private window): no history.
   bool private_window = false;
   // The profile's other windows voice mode can move to (not MoltNet
@@ -136,6 +179,13 @@ struct BrowserEnvironment {
   bool always_listening = false;
   // The on-device AI chat is open beside the page.
   bool ai_chat_open = false;
+  // A background task this window started: running, or done with its
+  // window still open.
+  bool background_task = false;
+  bool background_task_running = false;
+  // What it waits for a "yes" to, as voice mode asks it after "Say yes to "
+  // (English; empty when it waits for nothing).
+  std::string background_task_question;
   // A menu of the browser shows, and its items (the browser's buttons when
   // the browser's list read last is theirs).
   bool menu_open = false;

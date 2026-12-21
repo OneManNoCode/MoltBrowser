@@ -201,6 +201,8 @@ constexpr SpokenAnswer kAnswers[] = {
      "Solo puedo responder preguntas sobre páginas web."},
     {"Looking for more on the page", "Buscando más en la página"},
     {"Looking at the page", "Mirando la página"},
+    {"Looking at the video", "Mirando el video"},
+    {"Opening the transcript", "Abriendo la transcripción"},
     {"Reading the results", "Leyendo los resultados"},
     {"Results for {0}", "Resultados de {0}"},
     {"result", "resultado"},
@@ -870,12 +872,17 @@ constexpr SpokenAnswer kAnswers[] = {
     {"I stopped: {0}. Say what can I say to hear the commands I know.",
      "Me he detenido: {0}. Di qué puedo decir para oír las órdenes que "
      "conozco."},
-    {"I can't do that by myself yet: no on-device AI model is installed. You "
-     "can add one in the AI settings. Say what can I say to hear the "
-     "commands I know.",
-     "Todavía no puedo hacer eso yo solo: no hay ningún modelo de IA "
-     "instalado en este dispositivo. Puedes añadir uno en la configuración "
-     "de IA. Di qué puedo decir para oír las órdenes que conozco."},
+    {"I can't do that by myself yet: I need {0}, the model chosen for this "
+     "computer. You can download it in the AI settings. Say what can I say "
+     "to hear the commands I know.",
+     "Todavía no puedo hacer eso yo solo: necesito {0}, el modelo elegido "
+     "para este ordenador. Puedes descargarlo en la configuración de la IA. "
+     "Di qué puedo decir para oír las órdenes que conozco."},
+    {"I can't do that by myself: this computer doesn't have enough memory "
+     "for the on-device AI. Say what can I say to hear the commands I know.",
+     "No puedo hacer eso yo solo: este ordenador no tiene memoria suficiente "
+     "para la IA del dispositivo. Di qué puedo decir para oír las órdenes "
+     "que conozco."},
     {"The on-device AI can't run on this computer. Say what can I say to "
      "hear the commands I know.",
      "La IA del dispositivo no puede funcionar en este ordenador. Di qué "
@@ -952,12 +959,41 @@ constexpr SpokenAnswer kAnswers[] = {
      "El texto de la página intentó hacerme decir una orden de voz, así que "
      "he omitido su respuesta."},
     {"The page says: {0}", "La página dice: {0}"},
+    {"The video says: {0}", "El video dice: {0}"},
+    {"Across your tabs: {0}", "En tus pestañas: {0}"},
+    {"Your tabs don't say enough to compare them.",
+     "Tus pestañas no dicen lo bastante para compararlas."},
+    {"Your tabs don't seem to say anything about {0}.",
+     "Tus pestañas no parecen decir nada sobre {0}."},
+    {"I don't compare tabs in a private window.",
+     "No comparo pestañas en una ventana privada."},
+    {"Open at least two web pages in this window to compare them.",
+     "Abre al menos dos páginas web en esta ventana para compararlas."},
+    {"I'll compare the first {0} of your {1} tabs.",
+     "Compararé las {0} primeras de tus {1} pestañas."},
+    {"Comparing your tabs", "Comparando tus pestañas"},
+    {"I couldn't read enough of your tabs to compare them. Switch to each "
+     "one, then ask again.",
+     "No he podido leer lo bastante de tus pestañas para compararlas. Pasa "
+     "por cada una y vuelve a preguntar."},
+    {"I couldn't tell from the transcript what the video is about.",
+     "No he podido saber por la transcripción de qué trata el video."},
+    {"Let me read the video's transcript.",
+     "Voy a leer la transcripción del video."},
+    {"I can't find this video's transcript, so I'll go by its page.",
+     "No encuentro la transcripción de este video, así que me guiaré por su "
+     "página."},
+    {"That's all I can say about the video.",
+     "Eso es todo lo que puedo decir del video."},
     {"Let me look at the page.", "Voy a mirar la página."},
     {"Let me look further.", "Voy a mirar más."},
     {"Still working on it.", "Sigo con ello."},
-    {"The on-device AI isn't set up. You can download a model in settings.",
-     "La IA del dispositivo no está configurada. Puedes descargar un modelo "
-     "en la configuración."},
+    {"The on-device AI needs {0}, the model chosen for this computer. You can "
+     "download it in the AI settings.",
+     "La IA del dispositivo necesita {0}, el modelo elegido para este "
+     "ordenador. Puedes descargarlo en la configuración de la IA."},
+    {"This computer doesn't have enough memory for the on-device AI.",
+     "Este ordenador no tiene memoria suficiente para la IA del dispositivo."},
     {"The on-device AI can't run on this computer, so I can't answer "
      "questions about pages.",
      "La IA del dispositivo no puede funcionar en este ordenador, así que no "
@@ -1101,13 +1137,113 @@ constexpr SpokenAnswer kAnswers[] = {
     {"buttons", "botones"},
     {"menu item", "opción del menú"},
     {"menu items", "opciones del menú"},
+    // --- A task in the background (voice_background_task.h) ---------------
+    {"Here's the background task's window.",
+     "Aquí está la ventana de la tarea en segundo plano."},
+    {"Here's the background task. It's still working, {0} so far.",
+     "Aquí está la tarea en segundo plano. Sigue trabajando, {0} hasta "
+     "ahora."},
+    {"I couldn't start the background task.",
+     "No he podido empezar la tarea en segundo plano."},
+    {"I don't run background tasks from a private window.",
+     "No hago tareas en segundo plano desde una ventana privada."},
+    {"I stopped the background task and closed its window.",
+     "He detenido la tarea en segundo plano y he cerrado su ventana."},
+    {"I'm doing that in the background and I'll tell you when it's done. "
+     "Say show the background task to see it.",
+     "Lo hago en segundo plano y te aviso cuando termine. Di muestra la "
+     "tarea en segundo plano para verla."},
+    {"Okay, the background task goes on.",
+     "Vale, la tarea en segundo plano sigue."},
+    {"The background task isn't waiting for anything now.",
+     "La tarea en segundo plano no está esperando nada ahora."},
+    {"The background task's window is gone.",
+     "La ventana de la tarea en segundo plano ya no está."},
+    {"The background task's window was closed, so it stopped.",
+     "Se cerró la ventana de la tarea en segundo plano, así que se ha "
+     "detenido."},
+    {"There's no background task.", "No hay ninguna tarea en segundo plano."},
+    {"Your background task is done.",
+     "Tu tarea en segundo plano ha terminado."},
+    {"Your background task is waiting for you. Say show the background task "
+     "to answer.",
+     "Tu tarea en segundo plano te está esperando. Di muestra la tarea en "
+     "segundo plano para responder."},
+    {"Your background task stopped.", "Tu tarea en segundo plano se detuvo."},
+    {"A background task is already running. Say stop the background task to "
+     "stop it, or show the background task to see it.",
+     "Ya hay una tarea en segundo plano. Di para la tarea en segundo plano "
+     "para detenerla, o muestra la tarea en segundo plano para verla."},
+    {"Starting a background task", "Empezando una tarea en segundo plano"},
+    {"The background task is waiting for you.",
+     "La tarea en segundo plano te está esperando."},
+    {"What should I do in the background?", "¿Qué hago en segundo plano?"},
+    {"step", "paso"},
+    {"steps", "pasos"},
     {"tab", "pestaña"},
     {"tabs", "pestañas"},
+    {"group", "grupo"},
+    {"groups", "grupos"},
     {"blocked", "bloqueada"},
     {"not finished", "sin terminar"},
     {"more options", "más opciones"},
     {"on", "activado"},
     {"turned off", "desactivado"},
+    {"I can't search your AI memory right now. Try again in a moment.",
+     "Ahora no puedo buscar en la memoria de la IA. Inténtalo de nuevo en un "
+     "momento."},
+    {"I found nothing about {0} in your AI memory.",
+     "No he encontrado nada sobre {0} en la memoria de la IA."},
+    {"Private windows don't use your AI memory.",
+     "Las ventanas privadas no usan la memoria de la IA."},
+    {"Your AI memory is off, so I have no pages to search. You can turn it on "
+     "in the memory settings.",
+     "La memoria de la IA está desactivada, así que no tengo páginas en las "
+     "que buscar. Puedes activarla en los ajustes de la memoria."},
+    {"Find what? Say find that article I read about, then the topic.",
+     "¿Buscar qué? Di busca el artículo que leí sobre, y luego el tema."},
+    {"Searching your AI memory", "Buscando en la memoria de la IA"},
+    {"Your tabs are already tidy: no site has two tabs outside a group.",
+     "Tus pestañas ya están ordenadas: ningún sitio tiene dos pestañas fuera "
+     "de un grupo."},
+    {"Grouping your tabs", "Agrupando tus pestañas"},
+    {"Grouped {0} into {1}: {2}. Say ungroup my tabs to undo.",
+     "He agrupado {0} en {1}: {2}. Di desagrupa mis pestañas para "
+     "deshacerlo."},
+    {"None of your tabs are in groups.",
+     "Ninguna de tus pestañas está en un grupo."},
+    {"Ungrouping your tabs", "Desagrupando tus pestañas"},
+    {"Your tabs are out of their groups.",
+     "Tus pestañas ya no están en grupos."},
+    {"{0} is empty. Type something first, then ask me to rewrite it.",
+     "{0} está vacío. Escribe algo primero y luego pídeme que lo reescriba."},
+    {"{0} holds too much text for me to rewrite.",
+     "{0} tiene demasiado texto para que lo reescriba."},
+    {"Rewriting", "Reescribiendo"},
+    {"The AI couldn't rewrite it. Try again, or ask for it another way.",
+     "La IA no ha podido reescribirlo. Inténtalo de nuevo o pídelo de otra "
+     "forma."},
+    {"The AI left it as it was.", "La IA lo ha dejado como estaba."},
+    {"The AI suggests: {0}", "La IA propone: {0}"},
+    {"Done. Say undo to put back what you wrote.",
+     "Hecho. Di deshacer para recuperar lo que escribiste."},
+    {"put it in the field", "ponerlo en el campo"},
+    {"I can only translate web pages.", "Solo puedo traducir páginas web."},
+    {"This page can't be translated.", "Esta página no se puede traducir."},
+    {"I don't know the language {0}. Say translate this page to French, for "
+     "example.",
+     "No conozco el idioma {0}. Di, por ejemplo, traduce esta página al "
+     "francés."},
+    {"This page is already translated. Say show the original to go back.",
+     "Esta página ya está traducida. Di muestra el original para volver."},
+    {"Translating", "Traduciendo"},
+    {"Translating this page into {0}, on this computer.",
+     "Traduciendo esta página al {0}, en este ordenador."},
+    {"Translating this page, on this computer.",
+     "Traduciendo esta página, en este ordenador."},
+    {"This page isn't translated.", "Esta página no está traducida."},
+    {"Showing the original", "Mostrando el original"},
+    {"Showing the original.", "Muestro el original."},
     {"I can only bookmark web pages.",
      "Solo puedo añadir páginas web a los marcadores."},
     {"This page is already bookmarked.",
@@ -1332,9 +1468,52 @@ constexpr SpokenAnswer kAnswers[] = {
     {"fill a one-time code field on {0}",
      "rellenar un campo de código de un solo uso en {0}"},
     {"fill a form field on {0}", "rellenar un campo de formulario en {0}"},
+    {"fill 1 field on {0} with your saved details",
+     "rellenar 1 campo en {0} con tus datos guardados"},
+    {"fill {0} fields on {1} with your saved details",
+     "rellenar {0} campos en {1} con tus datos guardados"},
+    {"I couldn't read your saved details: your system keyring may be "
+     "locked. Unlock it and try again.",
+     "No he podido leer tus datos guardados: puede que el llavero del "
+     "sistema esté bloqueado. Desbloquéalo y vuelve a intentarlo."},
+    {"You have no saved details yet. Add them in the AI chat with slash "
+     "profile, then ask me again.",
+     "Aún no tienes datos guardados. Añádelos en el chat de IA con barra "
+     "profile y vuelve a pedírmelo."},
     {"use the page's {0} tool", "usar la herramienta {0} de la página"},
     {"use another site's {0} tool, in a frame on {1}",
      "usar la herramienta {0} de otro sitio, en un marco de {1}"},
+    // El correo y el calendario web (voice_mail.h).
+    {"Checking your email", "Revisando tu correo"},
+    {"Checking your calendar", "Revisando tu calendario"},
+    {"Opening your email", "Abriendo tu correo"},
+    {"Opening your calendar", "Abriendo tu calendario"},
+    {"From your email: {0}", "En tu correo: {0}"},
+    {"From your calendar: {0}", "En tu calendario: {0}"},
+    {"I didn't find anything about {0} in your inbox.",
+     "No encontré nada sobre {0} en tu bandeja de entrada."},
+    {"I didn't find anything about {0} on your calendar.",
+     "No encontré nada sobre {0} en tu calendario."},
+    {"I couldn't see any messages in your inbox.",
+     "No vi ningún mensaje en tu bandeja de entrada."},
+    {"I couldn't see any events on your calendar.",
+     "No vi ningún evento en tu calendario."},
+    {"I don't know which webmail you use yet. Open it once, for example say "
+     "open gmail dot com, then ask again.",
+     "Aún no sé qué correo web usas. Ábrelo una vez, por ejemplo di abre "
+     "gmail punto com, y vuelve a preguntar."},
+    {"I don't know which web calendar you use yet. Open it once, then ask "
+     "again.",
+     "Aún no sé qué calendario web usas. Ábrelo una vez y vuelve a "
+     "preguntar."},
+    {"Here's {0}.", "Aquí tienes {0}."},
+    {"The {0} tab was closed.", "La pestaña de {0} se cerró."},
+    {"Sign in to {0} in this tab, then ask again. I don't type passwords.",
+     "Inicia sesión en {0} en esta pestaña y vuelve a preguntar. Yo no "
+     "escribo contraseñas."},
+    {"I couldn't read {0}. Check that you're signed in, then ask again.",
+     "No pude leer {0}. Comprueba que tienes la sesión iniciada y vuelve a "
+     "preguntar."},
 };
 
 }  // namespace

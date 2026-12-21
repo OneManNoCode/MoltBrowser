@@ -20,6 +20,9 @@ import("//components/on_device_translation/buildflags/features.gni")
 # too.
 source_set("logic") {
   sources = [
+    # The browser's own model for browsing: the best measured one that fits.
+    "browsing_model.cc",
+    "browsing_model.h",
     "web_ai_conversation.cc",
     "web_ai_conversation.h",
     "web_ai_policy.cc",
@@ -179,6 +182,7 @@ source_set("settings_switch") {
 source_set("unit_tests") {
   testonly = true
   sources = [
+    "browsing_model_unittest.cc",
     "molt_ai_manager_unittest.cc",
     "web_ai_conversation_unittest.cc",
     "web_ai_policy_unittest.cc",

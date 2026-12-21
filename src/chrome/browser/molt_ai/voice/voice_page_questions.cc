@@ -15,9 +15,11 @@
 #include "base/no_destructor.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "chrome/browser/molt_ai/runtime/browsing_model_loader.h"
+#include "chrome/browser/molt_ai/voice/ai_questions.h"
 #include "chrome/browser/molt_ai/voice/page_map_text.h"
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
-#include "chrome/browser/molt_ai/web_ai/web_ai_policy.h"
+#include "chrome/browser/molt_ai/voice/video_transcript.h"
 
 namespace molt_ai {
 namespace voice {
@@ -29,10 +31,14 @@ namespace {
 // OnPageAnswer(): whole sentences of the catalog, spoken_answers.h).
 constexpr std::string_view kStart = SaidLater("Let me look at the page.");
 constexpr std::string_view kStartMore = SaidLater("Let me look further.");
+constexpr std::string_view kStartVideo =
+    SaidLater("Let me read the video's transcript.");
+constexpr std::string_view kStartNoTranscript =
+    SaidLater("I can't find this video's transcript, so I'll go by its page.");
+constexpr std::string_view kNoMoreVideo =
+    SaidLater("That's all I can say about the video.");
 constexpr std::string_view kStillWorkingText =
     SaidLater("Still working on it.");
-constexpr std::string_view kNoModel = SaidLater(
-    "The on-device AI isn't set up. You can download a model in settings.");
 constexpr std::string_view kUnsupported = SaidLater(
     "The on-device AI can't run on this computer, so I can't answer "
     "questions about pages.");
@@ -72,12 +78,17 @@ struct VoicePageQuestions::Followed {
   PageQuestion question;
   ReadingDocument document;
   GivenBlocks given;
+  // "Summarize this video": the page's transcript (video_transcript.h).
+  std::vector<TranscriptLine> transcript;
 };
 
 struct VoicePageQuestions::ModelCheck {
   bool ready = false;
   // When not ready: the words the browser says.
   std::string problem;
+  // No browsing model downloaded: |model_name| is the one to download.
+  bool no_model = false;
+  std::string model_name;
 };
 
 // static
@@ -98,43 +109,26 @@ VoicePageQuestions::~VoicePageQuestions() {
 
 // static
 VoicePageQuestions::ModelCheck VoicePageQuestions::EnsureModel() {
-  // As the planner fallback does (agents/voice_agent_planner.cc): the
-  // model loaded, else the one pages would get (web_ai_policy.h).
+  // The browser's own browsing model (browsing_model_loader.h), as the
+  // planner and "ask the AI" use.
   ModelCheck check;
-  BrowserAIRuntime& runtime = BrowserAIRuntime::GetInstance();
-  if (!runtime.GetLocalInferenceUnsupportedReason().empty()) {
-    check.problem = kUnsupported;
-    return check;
+  const BrowsingModelLoad load =
+      EnsureBrowsingModel(BrowserAIRuntime::GetInstance());
+  check.model_name = load.model_name;
+  switch (load.problem) {
+    case BrowsingModelLoad::Problem::kNone:
+      check.ready = true;
+      break;
+    case BrowsingModelLoad::Problem::kUnsupported:
+      check.problem = kUnsupported;
+      break;
+    case BrowsingModelLoad::Problem::kNoModel:
+      check.no_model = true;
+      break;
+    case BrowsingModelLoad::Problem::kLoadFailed:
+      check.problem = kLoadFailed;
+      break;
   }
-  if (!runtime.GetLoadedModelId().empty()) {
-    check.ready = true;
-    return check;
-  }
-  runtime.RefreshModelStatus();
-  std::vector<web_ai::ModelCandidate> candidates;
-  for (const ModelInfo& info : runtime.GetAvailableModels()) {
-    web_ai::ModelCandidate candidate;
-    candidate.model_id = info.model_id;
-    candidate.downloaded = info.is_downloaded;
-    candidate.ram_required_bytes = info.ram_required_bytes;
-    candidates.push_back(std::move(candidate));
-  }
-  const std::string model_id = web_ai::PickWebModel(
-      /*loaded_model_id=*/std::string(), /*default_model_id=*/std::string(),
-      candidates);
-  if (model_id.empty()) {
-    check.problem = kNoModel;
-    return check;
-  }
-  std::string error;
-  if (!runtime.LoadModel(model_id, &error)) {
-    // The runtime's reason goes to the log, not to the voice: the user
-    // hears what to do.
-    LOG(WARNING) << "[MoltVoice] page questions: the model didn't load";
-    check.problem = kLoadFailed;
-    return check;
-  }
-  check.ready = true;
   return check;
 }
 
@@ -163,9 +157,13 @@ void VoicePageQuestions::Ask(PageQuestionKind kind,
     auto followed = std::make_unique<Followed>();
     followed->page_id = page_id;
     followed->question = MakePageQuestion(kind, text, language_);
+    if (kind == PageQuestionKind::kVideo) {
+      followed->transcript = FindTranscript(tree);
+      followed->question.from_transcript = !followed->transcript.empty();
+    }
     followed->document = QuestionDocument(tree, skill);
     last_.reset();
-    if (followed->document.blocks.empty()) {
+    if (followed->document.blocks.empty() && followed->transcript.empty()) {
       FinishSoon(kNoText);
       return;
     }
@@ -177,25 +175,45 @@ void VoicePageQuestions::Ask(PageQuestionKind kind,
       HasModelForTesting()
           ? 0
           : BrowserAIRuntime::GetInstance().GetLoadedContextTokens();
-  const PageExcerpt excerpt =
-      SelectPageText(last_->document, last_->question,
-                     PageTextBudgetFor(context_tokens), &last_->given, more);
-  if (excerpt.parts.empty()) {
-    const bool topic = last_->question.kind == PageQuestionKind::kTopic ||
-                       last_->question.kind == PageQuestionKind::kQuestion;
-    FinishSoon(more ? (topic ? kNoMoreTopic : kNoMorePage) : kNoText);
-    return;
+  const PageTextBudget budget = PageTextBudgetFor(context_tokens);
+  const bool video = last_->question.kind == PageQuestionKind::kVideo;
+  const bool transcript = video && last_->question.from_transcript;
+  PageQuestionPrompt prompt;
+  if (transcript) {
+    // The transcript was summarized whole (or evenly through): there is
+    // no "more" of it.
+    if (more) {
+      FinishSoon(kNoMoreVideo);
+      return;
+    }
+    const std::string lines =
+        TranscriptExcerpt(last_->transcript, budget.max_bytes);
+    prompt =
+        BuildVideoQuestionPrompt(last_->question, last_->document.title, lines);
+    DVLOG(1) << "[MoltVoice] video question: " << last_->transcript.size()
+             << " transcript line(s), " << lines.size() << " bytes given";
+  } else {
+    const PageExcerpt excerpt = SelectPageText(last_->document, last_->question,
+                                               budget, &last_->given, more);
+    if (excerpt.parts.empty()) {
+      const bool topic = last_->question.kind == PageQuestionKind::kTopic ||
+                         last_->question.kind == PageQuestionKind::kQuestion;
+      FinishSoon(more ? (topic ? kNoMoreTopic : kNoMorePage) : kNoText);
+      return;
+    }
+    prompt = BuildPageQuestionPrompt(last_->question, excerpt, more);
+    DVLOG(1) << "[MoltVoice] page question: " << excerpt.parts.size()
+             << " part(s), " << excerpt.bytes << " bytes"
+             << (excerpt.capped ? ", capped" : "");
   }
-  const PageQuestionPrompt prompt =
-      BuildPageQuestionPrompt(last_->question, excerpt, more);
-  DVLOG(1) << "[MoltVoice] page question: " << excerpt.parts.size()
-           << " part(s), " << excerpt.bytes << " bytes"
-           << (excerpt.capped ? ", capped" : "");
 
   question_ = last_->question;
   progress_ = std::move(progress);
   if (progress_) {
-    progress_.Run(std::string(more ? kStartMore : kStart));
+    progress_.Run(std::string(
+        more ? kStartMore
+             : (video ? (transcript ? kStartVideo : kStartNoTranscript)
+                      : kStart)));
   }
   still_working_after_ = kStillWorking;
   still_working_timer_.Start(FROM_HERE, still_working_after_,
@@ -250,7 +268,9 @@ void VoicePageQuestions::OnModelChecked(int run,
     return;
   }
   if (!check.ready) {
-    Finish(check.problem.empty() ? std::string(kNoModel) : check.problem,
+    Finish(check.no_model || check.problem.empty()
+               ? NoBrowsingModelSpeech(language_, check.model_name)
+               : check.problem,
            /*from_page=*/false);
     return;
   }

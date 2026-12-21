@@ -29,6 +29,11 @@ source_set("automation") {
     "automation_scheduler_factory.h",
     "automation_scheduler_service.cc",
     "automation_scheduler_service.h",
+
+    # Voice mode's background task: the web agent in a minimized window of
+    # its own (voice_background_task.h).
+    "voice_background_task.cc",
+    "voice_background_task.h",
   ]
 
   # automation_notification.cc is a single cross-platform implementation
@@ -50,6 +55,10 @@ source_set("automation") {
     # Site-tool steps: the runner lists and calls a page's tools with the
     # web agent's SiteToolHost, while #molt-agent-site-tools is on.
     "//chrome/browser/molt_ai/agents:features",
+
+    # The web agent's questions as voice mode asks them
+    # (voice_background_task.cc).
+    "//chrome/browser/molt_ai/agents:voice_agent_speech",
     "//chrome/browser/molt_ai/common",
     "//chrome/browser/molt_ai:molt_ai_agents",
     "//chrome/browser/molt_ai:molt_ai_runtime",

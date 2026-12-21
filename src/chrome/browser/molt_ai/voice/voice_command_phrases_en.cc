@@ -106,6 +106,57 @@ constexpr CommandPattern kPatterns[] = {
     // --- The rest of the browser (voice_browser_logic.h) ------------------
     // Before sites and choices: "open my bookmarks" is no site called "my
     // bookmarks", and "open the last download" no item of the page.
+    // A task in the background (the web agent in a window of its own,
+    // |text| its goal), stopped or shown; before dictation and searches:
+    // "search for flights to Paris in the background" is a task.
+    {K::kStopBackgroundTask,
+     "(stop|cancel|end) [the|my] background (task|job)"},
+    {K::kShowBackgroundTask,
+     "(show|open) [me] [the|my] background (task|job|window)"},
+    {K::kShowBackgroundTask,
+     "(how is|hows) [the|my] background (task|job) (going|doing)"},
+    {K::kBackgroundTask, "(do|run) [this|it] in the background {text}"},
+    {K::kBackgroundTask, "in the background {text}"},
+    {K::kBackgroundTask, "{text} in the background"},
+    // The user's webmail and web calendar, read by the on-device model
+    // (voice_mail.h); |text|: what to look for. Before sites: "open my
+    // email" is no site called "my email".
+    {K::kOpenMail,
+     "(open|show|show me|go to|take me to) [my] (email|emails|inbox|mail|"
+     "e mail|webmail)"},
+    {K::kOpenCalendar,
+     "(open|show|show me|go to|take me to) [my] (calendar|schedule|agenda)"},
+    {K::kCheckMail,
+     "(check|read|summarize|sum up|go through) [me] [my] (email|emails|"
+     "inbox|mail|e mail|e mails)"},
+    {K::kCheckMail, "(whats|what is) [new] in my (email|inbox|mail)"},
+    {K::kCheckMail,
+     "(do|did) i (have|get|got) [any|an|a|new|any new] (email|emails|mail|"
+     "e mail|e mails|message|messages)"},
+    {K::kCheckMail, "(any|got any) new (email|emails|mail|messages)"},
+    {K::kCheckMail,
+     "(do|did) i (have|get|got) [any|an|a|new|any new] (email|emails|mail|"
+     "e mail|e mails|message|messages) (from|about) {text}"},
+    {K::kCheckMail,
+     "(check|search|look in|look through) my (email|emails|inbox|mail) for "
+     "{text}"},
+    {K::kCheckMail,
+     "(whats|what is) the (email|mail|message) from {text} "
+     "about"},
+    {K::kCheckCalendar,
+     "(whats|what is) (on|in) my (calendar|schedule|agenda) [today|for "
+     "today]"},
+    {K::kCheckCalendar,
+     "(whats|what is) my (schedule|agenda) [today|for today|like today]"},
+    {K::kCheckCalendar,
+     "what do i have (today|on today|on my calendar|scheduled today|planned "
+     "today)"},
+    {K::kCheckCalendar,
+     "(check|read|go through) [me] my (calendar|schedule|agenda)"},
+    {K::kCheckCalendar,
+     "(do|did) i have [any] (meeting|meetings|event|events|appointment|"
+     "appointments) today"},
+    {K::kCheckCalendar, "(when is|whens|what time is) my {text}"},
     {K::kStartOver,
      "(start over|start again|begin again|lets start over|lets start again|"
      "start from scratch|start afresh|reset|reset everything|clear "
@@ -136,6 +187,55 @@ constexpr CommandPattern kPatterns[] = {
      "as) [a|my|the] (bookmarks|bookmark)"},
     {K::kBookmarkPage,
      "(add|make|create) a bookmark [for this page|for this site|here]"},
+    // Translation. "Translate" alone means this page; a language comes
+    // after "to", "into" or "in".
+    {K::kTranslatePage,
+     "translate [this|the|that|it|this page|the page|this site|this "
+     "article] [page]"},
+    {K::kTranslatePage,
+     "translate [this|the|that|it|this page|the page|this site|this "
+     "article] [page] (to|into|in) {text}"},
+    {K::kTranslatePage,
+     "(show|read|put) (this|the|this page|the page|it) in {text}"},
+    {K::kShowOriginal,
+     "(show|go back to|back to|see|switch to|show me) [the] original [page|"
+     "language|text|version]"},
+    {K::kShowOriginal, "(undo|remove|turn off|stop) [the] translation"},
+    {K::kShowOriginal, "stop translating [this|the page|this page]"},
+    // The AI memory: a page read before, found by what it was about.
+    {K::kFindInMemory,
+     "(find|show me|open|get) (that|the) (article|page|post|story|site|"
+     "recipe|video) i (read|saw|looked at|visited|found|was reading) "
+     "(about|on) {text}"},
+    {K::kFindInMemory,
+     "(find|show me|open|get) (that|the) (article|page|post|story|recipe) "
+     "(about|on) {text} (that|which) i (read|saw|looked at)"},
+    {K::kFindInMemory,
+     "what was (that|the) (article|page|post|story|site) (about|on) {text}"},
+    {K::kFindInMemory,
+     "(search|look in|look through|check) [my] [ai] memory for {text}"},
+    {K::kFindInMemory, "(find|look up) {text} in [my] [ai] memory"},
+    // The window's pages compared by the on-device model.
+    {K::kCompareTabs,
+     "compare [all] [these|my|the|all the|all my|all of my] [open] (tabs|"
+     "pages)"},
+    {K::kCompareTabs,
+     "compare [all] [these|my|the|all the|all my|all of my] [open] (tabs|"
+     "pages) (on|by|for|in terms of|based on) {text}"},
+    {K::kCompareTabs,
+     "(what do|what does) (my|these|the|all my|all the) [open] (tabs|pages) "
+     "say (about|on) {text}"},
+    {K::kCompareTabs,
+     "(ask|search) (my|these|the|all my) [open] tabs (about|for) {text}"},
+    // Tabs grouped by site.
+    {K::kTidyTabs,
+     "(tidy|tidy up|organize|organise|group|sort|clean up|sort out) [all] "
+     "[my|the|these] tabs [by site|by website|for me]"},
+    {K::kTidyTabs, "put [all] [my|the] tabs (in|into) groups"},
+    {K::kUngroupTabs, "ungroup [all] [my|the|these] tabs"},
+    {K::kUngroupTabs, "(remove|undo|clear|delete) [all] [the|my] tab groups"},
+    {K::kUngroupTabs,
+     "(take|remove) [all] [my|the] tabs out of [their|the] groups"},
     {K::kListBookmarks,
      "(open|show|read|list|tell me) [me] [all] my bookmarks"},
     {K::kListBookmarks,
@@ -341,6 +441,33 @@ constexpr CommandPattern kPatterns[] = {
     {K::kReadBack, "(readed|reddit) (back|beck)", C::kTextField},
     {K::kReadBack, "read back [what i (typed|wrote)]", C::kTextField},
     {K::kReadBack, "(what did i (type|write)|read what i (typed|wrote))",
+     C::kTextField},
+    // A rewrite by the on-device model; the style is in the words
+    // (voice_rewrite_style.h).
+    {K::kRewriteField,
+     "(rewrite|reword|rephrase|polish|improve|clean up|tidy up) [it|this|"
+     "that|the text|this text|my text|the message|this message|my message|"
+     "the reply|my reply|the comment|my comment|the email|my email|the "
+     "post|my post]",
+     C::kTextField},
+    {K::kRewriteField,
+     "(rewrite|reword|rephrase|polish|improve|clean up|tidy up) [it|this|"
+     "that|the text|this text|my text|the message|this message|my message|"
+     "the reply|my reply|the comment|my comment|the email|my email|the "
+     "post|my post] (to be|to sound|and make it|making it|"
+     "to make it|more|in a) {text}",
+     C::kTextField},
+    {K::kRewriteField,
+     "make (it|this|that|the text|this text|my text|the message|this "
+     "message|my message|the reply|my reply|the comment|my comment|the "
+     "email|my email|the post|my post) (shorter|more concise|briefer|"
+     "longer|more detailed|more formal|more professional|more polite|"
+     "friendlier|more friendly|more casual|warmer|clearer)",
+     C::kTextField},
+    {K::kRewriteField,
+     "(fix|correct|check) (the|my|all the|any) (grammar|spelling|typos|"
+     "mistakes|spelling mistakes|punctuation) [in it|in this|in the text|"
+     "in this message|in my message|here]",
      C::kTextField},
     {K::kSubmit,
      "(submit|send|enter|go|search|done|send it|submit it|send the message)",
@@ -643,9 +770,21 @@ constexpr CommandPattern kPatterns[] = {
      "(tell me|read me) what (it|this|the page|this page|the article|this "
      "article) says (about|on|regarding) {query}",
      C::kAlways, V::kAskTopic},
+    {K::kAskPage, "(summarize|summarise|sum up|recap) (the|this) (video|clip)",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage,
+     "(what is|whats) (this|the|this whole|the whole) (video|clip) about",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage,
+     "(give me|read me|tell me) [a|the] (summary|short summary|quick "
+     "summary|gist|overview) of (the|this) (video|clip)",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage,
+     "(what does|what do) (the|this) (video|clip|speaker|presenter) say",
+     C::kAlways, V::kAskVideo},
     {K::kAskPage,
      "(what is|whats) (this|the|this whole|the whole) (page|article|story|"
-     "post|site|website|text|document|video|piece|essay|thread) about",
+     "post|site|website|text|document|piece|essay|thread) about",
      C::kAlways, V::kAskAbout},
     {K::kAskPage, "(what is|whats) (it|this|that) [all] about", C::kAlways,
      V::kAskAbout},
@@ -655,8 +794,8 @@ constexpr CommandPattern kPatterns[] = {
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "(summarize|summarise|sum up|recap) [it|this|that|the (page|article|"
-     "story|post|text|document|video)|this (page|article|story|post|text|"
-     "document|video)]",
+     "story|post|text|document)|this (page|article|story|post|text|"
+     "document)]",
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "(give me|read me|tell me) [a|the] (summary|short summary|quick "
@@ -897,7 +1036,9 @@ constexpr CommandInfo kInfos[] = {
      "Ask about the page you are on: what it is about, its main points, "
      "what it says about something, who wrote it, the price. The on-device "
      "AI answers from the page's text, briefly, and says when the page "
-     "doesn't say. \"Tell me more\" goes on with the next passages.",
+     "doesn't say. \"Tell me more\" goes on with the next passages. On a "
+     "video, \"summarize this video\" opens its transcript and answers from "
+     "that.",
      "what is this page about"},
     // Choosing.
     {K::kChoose, "Choosing",
@@ -914,6 +1055,10 @@ constexpr CommandInfo kInfos[] = {
      "delete the last word", C::kTextField},
     {K::kClearField, "Typing", "Clear the field.", "clear the field",
      C::kTextField},
+    {K::kRewriteField, "Typing",
+     "Rewrite what you typed with the on-device AI: shorter, more formal, "
+     "friendlier, or with the spelling fixed.",
+     "make it more formal", C::kTextField},
     {K::kReadBack, "Typing", "Read back what you typed.", "read it back",
      C::kTextField},
     {K::kSubmit, "Typing", "Send what you typed.", "submit", C::kTextField},
@@ -953,6 +1098,45 @@ constexpr CommandInfo kInfos[] = {
     // The browser itself.
     {K::kBookmarkPage, "The browser itself", "Bookmark this page.",
      "bookmark this page"},
+    {K::kTranslatePage, "The browser itself",
+     "Translate this page on this computer, into your language or one you "
+     "name.",
+     "translate this page to French"},
+    {K::kShowOriginal, "The browser itself",
+     "Show a translated page as it was.", "show the original"},
+    {K::kFindInMemory, "The browser itself",
+     "Find a page you read before by what it was about, in your AI memory.",
+     "find that article I read about solar panels"},
+    {K::kTidyTabs, "The browser itself",
+     "Group the tabs of each site together.", "tidy my tabs"},
+    {K::kCompareTabs, "The browser itself",
+     "Compare the pages open in this window with the on-device AI, or ask "
+     "what they say about something.",
+     "compare these tabs on price"},
+    {K::kBackgroundTask, "The browser itself",
+     "Have the AI do a task in a window of its own while you go on; it "
+     "tells you when it's done, and asks you before anything it can't "
+     "undo.",
+     "find flights to Lisbon in the background"},
+    {K::kShowBackgroundTask, "The browser itself",
+     "Show the background task's window and hear how it's going.",
+     "show the background task"},
+    {K::kStopBackgroundTask, "The browser itself",
+     "Stop the background task and close its window.",
+     "stop the background task"},
+    {K::kCheckMail, "The browser itself",
+     "Hear what's in your inbox, or look for something in it, read by the "
+     "on-device AI from the webmail you're signed in to.",
+     "do I have any email from Ana"},
+    {K::kOpenMail, "The browser itself",
+     "Open the webmail you use (Gmail, Outlook and others).", "open my email"},
+    {K::kCheckCalendar, "The browser itself",
+     "Hear what's on your web calendar today, read by the on-device AI.",
+     "what's on my calendar today"},
+    {K::kOpenCalendar, "The browser itself", "Open the web calendar you use.",
+     "open my calendar"},
+    {K::kUngroupTabs, "The browser itself",
+     "Take the tabs out of their groups.", "ungroup my tabs"},
     {K::kRemoveBookmark, "The browser itself", "Remove this page's bookmark.",
      "remove this bookmark"},
     {K::kListBookmarks, "The browser itself",

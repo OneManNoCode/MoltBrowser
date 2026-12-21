@@ -296,6 +296,16 @@ source_set("page_reading") {
   ]
 }
 
+# The style a rewrite is asked in ("make it shorter"): std-only, for the
+# planner (voice_loop) and the rewrite's prompt (page_questions).
+source_set("rewrite_style") {
+  sources = [
+    "voice_rewrite_style.cc",
+    "voice_rewrite_style.h",
+  ]
+  deps = [ ":spoken_choice" ]
+}
+
 # Questions about the page (TOUCHLESS_BROWSING.md §5.4): the page's text
 # picked for a question and the model's budget, the prompt with that text
 # inside the untrusted fence, and the model's answer read as hostile.
@@ -309,9 +319,30 @@ source_set("page_questions") {
     "ai_questions.h",
     "page_questions.cc",
     "page_questions.h",
+
+    # "Summarize this video": the transcript the page shows
+    # (video_transcript.h).
+    "video_transcript.cc",
+    "video_transcript.h",
+
+    # "Compare these tabs": the window's pages to the model
+    # (voice_compare_tabs.h).
+    "voice_compare_tabs.cc",
+    "voice_compare_tabs.h",
+
+    # The user's webmail and web calendar read by the on-device model
+    # (voice_mail.h).
+    "voice_mail.cc",
+    "voice_mail.h",
+
+    # "Rewrite this", "make it shorter": the focused field's text rewritten
+    # by the on-device model (voice_rewrite.h).
+    "voice_rewrite.cc",
+    "voice_rewrite.h",
   ]
 
   public_deps = [
+    ":rewrite_style",
     ":page_map",
     ":page_reading",
     ":voice_command",
@@ -324,6 +355,9 @@ source_set("page_questions") {
     # Words folded and compared as voice mode does; the wake phrase.
     ":spoken_choice",
     "//base",
+
+    # Invisible and reordering characters dropped from a rewrite.
+    "//chrome/browser/molt_ai/agents:hidden_chars",
 
     # The untrusted fence (FenceUntrustedText()).
     "//chrome/browser/molt_ai/security:agent_safety",
@@ -352,7 +386,8 @@ source_set("voice_page_questions") {
     "//chrome/browser/molt_ai:molt_ai_runtime",
   ]
 
-  # Which model to load: the one pages get (web_ai_policy.h).
+  # Which model to load: the browser's browsing model
+  # (runtime/browsing_model_loader.h, in :molt_ai_runtime).
   deps = [ "//chrome/browser/molt_ai/web_ai:logic" ]
 }
 
@@ -362,7 +397,12 @@ source_set("voice_page_questions") {
 # Picked up by :unit_tests.
 source_set("page_questions_unit_tests") {
   testonly = true
-  sources = [ "page_questions_unittest.cc" ]
+  sources = [
+    "page_questions_unittest.cc",
+    "video_transcript_unittest.cc",
+    "voice_compare_tabs_unittest.cc",
+    "voice_mail_unittest.cc",
+  ]
 
   deps = [
     ":page_map_test_support",
@@ -380,10 +420,10 @@ source_set("page_questions_unit_tests") {
 }
 
 # Questions about the page through the whole loop, with a scripted model
-# and a fake TTS platform (chrome/test/data/molt_voice/article.html and
-# injection.html): the fenced prompt, the answer said, a page that tells the
-# model to say a voice command, "stop", MoltNet. Picked up by
-# :browser_tests.
+# and a fake TTS platform (chrome/test/data/molt_voice/article.html,
+# injection.html and transcript.html): the fenced prompt, the answer said, a
+# page that tells the model to say a voice command, "stop", MoltNet, a
+# video summarized from its transcript. Picked up by :browser_tests.
 source_set("voice_page_questions_browser_tests") {
   testonly = true
   defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
@@ -420,9 +460,9 @@ source_set("voice_page_questions_browser_tests") {
 # The rest of the browser by voice through the whole loop, with a fake TTS
 # platform (chrome/test/data/molt_voice/player.html, frame_player*.html,
 # tool.bat): bookmarks, history and the closed tab, downloads, settings,
-# windows, the AI chat with a scripted model, undo, the app menu, the
-# player's speed, volume and captions, a player in a frame. Picked up by
-# :browser_tests.
+# windows, the AI chat with a scripted model, comparing tabs, undo, the app
+# menu, the player's speed, volume and captions, a player in a frame. Picked
+# up by :browser_tests.
 source_set("voice_browser_actions_browser_tests") {
   testonly = true
   defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
@@ -438,7 +478,12 @@ source_set("voice_browser_actions_browser_tests") {
     "//base",
     "//base/test:test_support",
     "//chrome/browser/bookmarks",
+
+    # A task in the background, with the web agent's scripted model.
+    "//chrome/browser/molt_ai:molt_ai_agents",
+    "//chrome/browser/molt_ai/agents:features",
     "//chrome/browser/molt_ai:molt_ai_runtime",
+    "//chrome/browser/molt_ai/security:agent_safety",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui",
     "//chrome/browser/ui/browser_window",
@@ -708,6 +753,7 @@ source_set("voice_loop") {
   ]
 
   public_deps = [
+    ":rewrite_style",
     ":page_map",
 
     # Reading aloud (voice_reader.h reads page_reading.h's documents).
@@ -925,6 +971,11 @@ source_set("voice_controller") {
     # policy, kept in the profile's own storage (:voice_routine_store).
     "//chrome/browser/molt_ai/automation:automation_policy",
 
+    # A task in the background: the web agent in a minimized window of its
+    # own, and the notification when it ends
+    # (automation/voice_background_task.h).
+    "//chrome/browser/molt_ai/automation",
+
     # A dangerous download kept or discarded as the download bubble does
     # (through its own DownloadBubbleUIController, which records the
     # warning's actions), and the password manager's save bubble answered as
@@ -976,6 +1027,19 @@ source_set("voice_controller") {
     "//components/keyed_service/core",
     "//components/sessions",
     "//content/public/common",
+
+    # The page translated on the device (translate/molt_translate_driver.h),
+    # through the tab's TranslateManager.
+    "//chrome/browser/translate",
+    "//components/translate/core/browser",
+
+    # "Find that article I read about ...": the AI memory, searched by
+    # meaning on the device (memory/memory_service.h).
+    "//chrome/browser/molt_ai/memory",
+
+    # "Tidy my tabs": the window's tabs grouped by site.
+    "//chrome/browser/ui/tabs:tab_group",
+    "//components/tab_groups",
 
     # The default search engine, for names the browser doesn't know.
     "//chrome/browser/search_engines",
@@ -1084,6 +1148,7 @@ source_set("voice_loop_unit_tests") {
     "voice_reader_unittest.cc",
     "voice_routine_store_unittest.cc",
     "voice_routines_logic_unittest.cc",
+    "voice_rewrite_unittest.cc",
     "voice_routines_unittest.cc",
     "voice_sites_agent_safety_unittest.cc",
     "voice_sites_unittest.cc",

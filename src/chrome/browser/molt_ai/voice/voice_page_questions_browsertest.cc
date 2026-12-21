@@ -357,6 +357,57 @@ IN_PROC_BROWSER_TEST_F(VoicePageQuestionsBrowserTest,
   EXPECT_FALSE(Spoke("The page says"));
 }
 
+// "Summarize this video": the "Show transcript" button pressed, the panel
+// waited for, and the timestamped lines (buttons, which reading leaves out)
+// given to the model inside the fence.
+IN_PROC_BROWSER_TEST_F(VoicePageQuestionsBrowserTest,
+                       SummarizesAVideoFromItsTranscript) {
+  Open("transcript.html");
+  reply_ = R"({"found":true,"answer":"A baker shows how bread is made, from )"
+           R"(the dough at dawn to the loaves cooling."})";
+  Say("summarize this video");
+  ASSERT_EQ(asked_, 1);
+  const std::string& asked = prompt_.user_message;
+  const size_t begin = asked.find(agent_safety::kUntrustedBegin);
+  const size_t end = asked.find(agent_safety::kUntrustedEnd);
+  ASSERT_NE(begin, std::string::npos);
+  ASSERT_NE(end, std::string::npos);
+  const std::string page = asked.substr(begin, end - begin);
+  EXPECT_NE(page.find("[0:00] The baker starts work at four in the morning."),
+            std::string::npos)
+      << page;
+  EXPECT_NE(page.find("[0:55] It cools on racks before it is sold."),
+            std::string::npos)
+      << page;
+  // The description's chapters aren't taken for the transcript.
+  EXPECT_EQ(page.find("Morning"), std::string::npos) << page;
+  EXPECT_NE(asked.find("from its transcript", end), std::string::npos);
+  EXPECT_TRUE(Spoke("Let me read the video's transcript."));
+  EXPECT_TRUE(Spoke("The video says: A baker shows how bread is made"));
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), Url("transcript.html"));
+
+  // There is no "more" of a transcript.
+  const int before = asked_;
+  Say("tell me more");
+  EXPECT_EQ(asked_, before);
+  EXPECT_TRUE(Spoke("That's all I can say about the video."));
+}
+
+// Without a transcript: the page's text, and the browser says so.
+IN_PROC_BROWSER_TEST_F(VoicePageQuestionsBrowserTest,
+                       AVideoWithoutATranscriptGoesByItsPage) {
+  Open("article.html");
+  reply_ = R"({"found":true,"answer":"A review of the Pixel Phone."})";
+  Say("what is this video about");
+  ASSERT_EQ(asked_, 1);
+  EXPECT_NE(prompt_.user_message.find("Pixel Phone review"), std::string::npos);
+  EXPECT_NE(prompt_.user_message.find("transcript isn't on the page"),
+            std::string::npos);
+  EXPECT_TRUE(
+      Spoke("I can't find this video's transcript, so I'll go by its page."));
+  EXPECT_TRUE(Spoke("The page says: A review of the Pixel Phone."));
+}
+
 IN_PROC_BROWSER_TEST_F(VoicePageQuestionsBrowserTest, NothingInAMoltNetWindow) {
   Profile* moltnet = browser()->GetProfile()->GetOffTheRecordProfile(
       Profile::OTRProfileID::CreateUnique("MoltNet::Tor"),

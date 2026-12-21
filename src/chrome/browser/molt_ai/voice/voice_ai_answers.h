@@ -19,6 +19,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
@@ -26,6 +27,9 @@
 #include "base/timer/timer.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
+#include "chrome/browser/molt_ai/voice/voice_compare_tabs.h"
+#include "chrome/browser/molt_ai/voice/voice_mail.h"
+#include "chrome/browser/molt_ai/voice/voice_rewrite.h"
 
 namespace molt_ai {
 namespace voice {
@@ -68,6 +72,37 @@ class VoiceAiAnswers {
            ProgressCallback progress,
            DoneCallback done);
 
+  // Rewrites |text| (a field's value) in |style| (voice_rewrite.h). |done|
+  // gets the rewrite with |model| true (cleaned, not yet speech-safe: it is
+  // typed), else the browser's words, or "" when the model gave no usable
+  // rewrite. Ends the one running.
+  void Rewrite(const std::string& text,
+               RewriteStyle style,
+               Language language,
+               ProgressCallback progress,
+               DoneCallback done);
+
+  // Compares |tabs| (voice_compare_tabs.h), or asks them about |topic|
+  // when it isn't empty. |done| gets "Across your tabs: ..." with |model|
+  // true, else the browser's words. Ends the one running.
+  void CompareTabs(std::vector<TabText> tabs,
+                   const std::string& topic,
+                   Language language,
+                   ProgressCallback progress,
+                   DoneCallback done);
+
+  // The page of |site| (the user's webmail or web calendar; its |title| and
+  // visible |text|, voice_mail.h) summed up, or asked about |topic| when it
+  // isn't empty. |done| gets "From your email: ..." with |model| true, else
+  // the browser's words. Ends the one running.
+  void ReadMail(const MailSite& site,
+                const std::string& title,
+                const std::string& text,
+                const std::string& topic,
+                Language language,
+                ProgressCallback progress,
+                DoneCallback done);
+
   void Cancel();
 
   bool running() const { return run_ != 0 && static_cast<bool>(done_); }
@@ -76,6 +111,8 @@ class VoiceAiAnswers {
   struct ModelCheck;
 
   static ModelCheck EnsureModel();
+  // Runs |chat| with |options| (Ask() and Rewrite()).
+  void Start(ChatPrompt chat, PromptOptions options);
   void OnModelChecked(int run,
                       ChatPrompt prompt,
                       PromptOptions options,
@@ -91,6 +128,13 @@ class VoiceAiAnswers {
   int run_ = 0;
   int next_run_ = 0;
   Language language_ = Language::kEnglish;
+  // What the run is: a question (Ask()), a rewrite (Rewrite()), a
+  // comparison of tabs (CompareTabs(), about |topic_|) or the user's mail
+  // or calendar read (ReadMail(), of |mail_kind_|).
+  enum class Mode { kAsk, kRewrite, kTabs, kMail };
+  Mode mode_ = Mode::kAsk;
+  MailKind mail_kind_ = MailKind::kMail;
+  std::string topic_;
   uint64_t request_id_ = 0;
   bool generating_ = false;
   ProgressCallback progress_;

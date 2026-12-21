@@ -19,6 +19,7 @@
 #include "chrome/browser/molt_ai/voice/voice_dictation.h"
 #include "chrome/browser/molt_ai/voice/voice_gesture_channel.h"
 #include "chrome/browser/molt_ai/voice/voice_repair.h"
+#include "chrome/browser/molt_ai/voice/voice_rewrite_style.h"
 #include "chrome/browser/molt_ai/voice/voice_sites.h"
 #include "chrome/browser/molt_ai/voice/voice_speech_text.h"
 #include "chrome/services/molt_ai/inference/engine/raw_ptr_exclusion.h"
@@ -760,6 +761,7 @@ class Planner : public TurnPlanner {
       case K::kClearField:
       case K::kReadBack:
       case K::kSubmit:
+      case K::kRewriteField:
         Dictation(command);
         break;
 
@@ -922,6 +924,19 @@ class Planner : public TurnPlanner {
       case K::kShowBrowserButtons:
       case K::kOpenMenu:
       case K::kCloseMenu:
+      case K::kTranslatePage:
+      case K::kShowOriginal:
+      case K::kFindInMemory:
+      case K::kTidyTabs:
+      case K::kUngroupTabs:
+      case K::kCompareTabs:
+      case K::kBackgroundTask:
+      case K::kStopBackgroundTask:
+      case K::kShowBackgroundTask:
+      case K::kCheckMail:
+      case K::kOpenMail:
+      case K::kCheckCalendar:
+      case K::kOpenCalendar:
         PlanBrowserCommand(command, *this);
         break;
     }
@@ -1187,6 +1202,11 @@ class Planner : public TurnPlanner {
         } else {
           Say(title.empty() ? std::string("The page is open.")
                             : Tr("{0} is open.", {title}));
+        }
+        break;
+      case FollowUpKind::kSummarizeVideo:
+        if (env_.web_page) {
+          AskVideo();
         }
         break;
     }
@@ -2403,12 +2423,43 @@ class Planner : public TurnPlanner {
       Say("I can only answer questions about web pages.");
       return;
     }
+    if (command.page_question == PageQuestionKind::kVideo) {
+      SummarizeVideo();
+      return;
+    }
     VoiceStep ask = Step(VoiceStepKind::kAskPage);
     ask.text = SpeechSafeText(command.text, kMaxCommandTextBytes);
     ask.index = static_cast<int>(command.page_question);
     Status(command.page_question == PageQuestionKind::kMore
                ? "Looking for more on the page"
                : "Looking at the page");
+    Add(std::move(ask));
+  }
+
+  // "Summarize this video": from its transcript (video_transcript.h). A
+  // page whose transcript is behind a button (YouTube's "Show transcript")
+  // gets it pressed first, and the question is asked once the panel has
+  // come; a page without one is summarized from its own text, which the
+  // browser says.
+  void SummarizeVideo() {
+    const PageItem* button = ItemSaying(
+        map_, ItemKind::kButton,
+        {"show transcript", "open transcript", "mostrar transcripcion",
+         "ver transcripcion", "abrir transcripcion"});
+    if (button && !button->disabled) {
+      Add(NodeStep(VoiceStepKind::kPress, button->handle,
+                   PageText(button->label)));
+      Status("Opening the transcript");
+      Add(WaitStep(FollowUpKind::kSummarizeVideo, std::string()));
+      return;
+    }
+    AskVideo();
+  }
+
+  void AskVideo() {
+    VoiceStep ask = Step(VoiceStepKind::kAskPage);
+    ask.index = static_cast<int>(PageQuestionKind::kVideo);
+    Status("Looking at the video");
     Add(std::move(ask));
   }
 
@@ -2861,6 +2912,10 @@ class Planner : public TurnPlanner {
       Say(Tr("I can't type in {0}.", {name}));
       return;
     }
+    if (command.kind == K::kRewriteField) {
+      Rewrite(*field, name, complete, command);
+      return;
+    }
     std::string text;
     std::string said;
     switch (command.kind) {
@@ -2918,6 +2973,42 @@ class Planner : public TurnPlanner {
     }
     Add(NodeStep(VoiceStepKind::kSetText, field->handle, text));
     Say(said);
+  }
+
+  // The field's text rewritten by the on-device model (voice_rewrite.h):
+  // read aloud, then put in the field after a "yes"
+  // (PlanBrowserItems()).
+  void Rewrite(const PageItem& field,
+               const std::string& name,
+               bool complete,
+               const VoiceCommand& command) {
+    const std::string& value = field.value;
+    if (value.find_first_not_of(" \n\t") == std::string::npos) {
+      Say(Tr("{0} is empty. Type something first, then ask me to rewrite it.",
+             {name}));
+      return;
+    }
+    if (!complete || CountCodePoints(value) > kMaxRewriteInputChars) {
+      Say(Tr("{0} holds too much text for me to rewrite.", {name}));
+      return;
+    }
+    // "Undo" puts back what the field holds now (voice_undo.h), once the
+    // rewrite is in (until then it puts back the same text).
+    UndoEntry undo;
+    undo.kind = UndoKind::kRestoreText;
+    undo.page_id = env_.page_id;
+    undo.tab = env_.active_tab;
+    undo.field = field.handle;
+    undo.text = value;
+    undo.name = name;
+    NoteUndo(state().browser.undo, std::move(undo));
+    VoiceStep rewrite = Step(VoiceStepKind::kBrowserAction);
+    rewrite.browser_action = BrowserAction::kRewriteText;
+    rewrite.target = field.handle;
+    rewrite.text = value;
+    rewrite.index = static_cast<int>(RewriteStyleFor(command.heard));
+    Add(std::move(rewrite));
+    Status(Tr("Rewriting"));
   }
 
   void Submit(const PageItem& field, const std::string& name) {

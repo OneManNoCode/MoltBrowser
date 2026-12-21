@@ -72,6 +72,11 @@ struct PromptInput {
   // observation through the page map, agent_page_map.h): the rules
   // describe SELECT. Without, the prompt doesn't mention it.
   bool with_select = false;
+  // The user's saved details for a form fill (voice_form_fill.h: the saved
+  // profile as "key: value" lines, read by the browser), fenced here like
+  // page text; empty for any other run, and then the prompt doesn't
+  // mention them. With them the rules say to fill only from them.
+  std::string user_data;
   // The run's plan (agent_plan::DescribePlan(): model output, written from
   // the goal and page text), fenced here; empty without a plan, and then
   // the prompt doesn't mention plans.

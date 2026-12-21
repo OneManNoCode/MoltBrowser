@@ -339,6 +339,17 @@ class WebAgent : public content::WebContentsObserver,
       const agent_actions::Observation& observation)>;
   void SetReplayPicker(ReplayPicker pick) { replay_pick_ = std::move(pick); }
 
+  // A form fill from the user's saved details (voice_form_fill.h): |data|
+  // (the saved profile as "key: value" lines, read by the browser) goes
+  // with every action request as MY SAVED DETAILS, the model may only
+  // choose from |actions|, no plan is written, and every FILL_FORM asks
+  // first (its ConfirmRequest::spoken is voice_agent::
+  // ProfileFillQuestion()), sensitive field or not. Set before Start().
+  void SetUserData(std::string data, agent_actions::ActionSet actions) {
+    user_data_ = std::move(data);
+    allowed_actions_ = actions;
+  }
+
   // How this run has observed pages so far.
   const ObservationCounts& observation_counts() const {
     return observation_counts_;
@@ -376,6 +387,7 @@ class WebAgent : public content::WebContentsObserver,
   void DoClick();             // probe, confirm if needed, then click()
   void DoType();              // probe, confirm if needed, then set value
   void DoFillForm();          // Several text fields
+  void DoFillFormAllowed();   // SetUserData(): after the user's "yes"
   void DoScroll();            // window.scrollBy, then observe
   void DoObserve();           // Just ObservePage (explicit OBSERVE action)
   void DoCallTool();          // a site tool: ask if needed, then call it
@@ -586,6 +598,11 @@ class WebAgent : public content::WebContentsObserver,
   bool use_page_map_ = false;
   // SetReplayPicker()'s: the run replays a step instead of asking a model.
   ReplayPicker replay_pick_;
+  // SetUserData(): the saved details, the actions the run may take, and
+  // whether the user allowed the FILL_FORM now running.
+  std::string user_data_;
+  agent_actions::ActionSet allowed_actions_ = ~agent_actions::ActionSet{0};
+  bool fill_allowed_ = false;
   bool holds_page_ = false;
   struct PendingMap {
     PendingMap();

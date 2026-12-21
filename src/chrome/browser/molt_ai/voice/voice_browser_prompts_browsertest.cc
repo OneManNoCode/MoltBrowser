@@ -17,6 +17,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "base/functional/bind.h"
@@ -360,7 +361,7 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserPromptsBrowserTest,
 
   // The prompt is still on screen; dismiss it, and ask again: the old word
   // (a replay) is another word of the list now, which refuses the prompt.
-  prompts->Dismiss(PromptOptions(std::monostate()));
+  prompts->Dismiss(std::monostate());
   EXPECT_TRUE(WaitForLog("notify:default"));
   const std::string second = AskNotifications();
   ASSERT_NE(first, second);

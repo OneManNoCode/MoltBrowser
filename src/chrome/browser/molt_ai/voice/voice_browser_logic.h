@@ -37,6 +37,7 @@
 #ifndef CHROME_BROWSER_MOLT_AI_VOICE_VOICE_BROWSER_LOGIC_H_
 #define CHROME_BROWSER_MOLT_AI_VOICE_VOICE_BROWSER_LOGIC_H_
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -78,6 +79,34 @@ bool PlanBrowserFirst(const VoiceCommand& command, TurnPlanner& planner);
 // The grammar's commands for the rest of the browser (kSetSpeed to
 // kCloseMenu, voice_command.h).
 void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& planner);
+
+// A language a page can be translated into, as said ("French", "francés",
+// "Mandarin"): its code ("fr", "zh-CN"), and its name as the browser says
+// it in |language|. nullopt for a language voice mode doesn't know.
+struct TranslationLanguage {
+  std::string code;
+  std::string name;
+};
+std::optional<TranslationLanguage> FindTranslationLanguage(
+    std::string_view said,
+    Language language);
+
+// "Tidy my tabs": the web tabs of each site with two or more of them, not
+// pinned and in no group yet, as one group named after the site (its host
+// without "www."). Groups in the order of their first tab; indices into
+// |tabs|, in order.
+struct TabSiteGroup {
+  TabSiteGroup();
+  ~TabSiteGroup();
+  TabSiteGroup(const TabSiteGroup&);
+  TabSiteGroup& operator=(const TabSiteGroup&);
+  TabSiteGroup(TabSiteGroup&&);
+  TabSiteGroup& operator=(TabSiteGroup&&);
+
+  std::string name;
+  std::vector<int> tabs;
+};
+std::vector<TabSiteGroup> TabGroupsBySite(const std::vector<TabInfo>& tabs);
 
 // Media. |kind| kSpeedUp or kSlowDown (one step), kNormalSpeed, or kSetSpeed
 // with |rate| (hundredths).

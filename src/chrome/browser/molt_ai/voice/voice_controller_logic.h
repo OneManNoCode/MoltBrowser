@@ -260,6 +260,7 @@ enum class FollowUpKind : uint8_t {
   kAnnouncePage,    // the title, and its list ("20 items. Say ...")
   kReadResults,     // a search for <subject>: read its results
   kPlayOpened,      // a video page opened for <subject>: play it
+  kSummarizeVideo,  // the video's transcript opened: summarize it
 };
 
 struct VoiceStep {

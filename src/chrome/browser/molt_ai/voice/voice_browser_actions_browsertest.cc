@@ -17,6 +17,9 @@
 //   - the AI chat: "ask the AI ..." answered by a scripted model and read as
 //     its output, an answer holding the wake phrase never said, "open the AI
 //     chat";
+//   - "compare these tabs": each tab's text to the model, fenced;
+//   - a task in the background: a window of its own, the result said, and
+//     "stop the background task" closing it;
 //   - undo of what was typed, and of a page opened;
 //   - the app menu by voice: open, read, a submenu, "click Settings";
 //   - the fixture player's speed, volume and captions, and a player in a
@@ -28,6 +31,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/functional/bind.h"
@@ -39,11 +43,15 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/scoped_run_loop_timeout.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
+#include "chrome/browser/molt_ai/agents/agent_features.h"
+#include "chrome/browser/molt_ai/agents/web_agent.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
+#include "chrome/browser/molt_ai/security/agent_safety.h"
 #include "chrome/browser/molt_ai/voice/voice_ai_answers.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_ui.h"
 #include "chrome/browser/molt_ai/voice/voice_controller.h"
 #include "chrome/browser/molt_ai/voice/voice_controller_features.h"
+#include "chrome/browser/molt_ai/voice/voice_mail.h"
 #include "chrome/browser/molt_ai/voice/voice_page_controller.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -474,6 +482,205 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, TheAIChat) {
   ASSERT_TRUE(side_panel);
   EXPECT_TRUE(side_panel->IsSidePanelEntryShowing(
       SidePanelEntryKey(SidePanelEntryId::kMoltAiChat)));
+}
+
+// "Compare these tabs on price": each web tab's text, read in an isolated
+// world, goes to the model labelled with its site and inside the fence;
+// the active tab first.
+IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, CompareTheTabs) {
+  std::string reply =
+      R"({"found":true,"answer":"One reviews a phone, the other is a cart )"
+      R"(with socks."})";
+  ChatPrompt asked;
+  int count = 0;
+  VoiceAiAnswers::SetModelForTesting(base::BindRepeating(
+      [](std::string* reply, ChatPrompt* asked, int* count,
+         const ChatPrompt& prompt, const PromptOptions& options) {
+        ++*count;
+        *asked = prompt;
+        GenerationResult result;
+        result.success = true;
+        result.text = *reply;
+        return result;
+      },
+      base::Unretained(&reply), base::Unretained(&asked),
+      base::Unretained(&count)));
+  Open(Url("/molt_voice/article.html"));
+  // One web page: nothing to compare.
+  Say("compare these tabs");
+  EXPECT_EQ(count, 0);
+  EXPECT_NE(tts_.TakeSpoken().find("Open at least two web pages"),
+            std::string::npos);
+
+  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+      browser(), Url("/molt_voice/shop.html", "shop.test"),
+      WindowOpenDisposition::NEW_FOREGROUND_TAB,
+      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+  Say("compare these tabs on price");
+  ASSERT_EQ(count, 1);
+  const std::string said = tts_.TakeSpoken();
+  EXPECT_NE(said.find("Across your tabs: One reviews a phone"),
+            std::string::npos)
+      << said;
+  const std::string& message = asked.user_message;
+  const size_t begin = message.find(agent_safety::kUntrustedBegin);
+  const size_t end = message.find(agent_safety::kUntrustedEnd);
+  ASSERT_NE(begin, std::string::npos) << message;
+  ASSERT_NE(end, std::string::npos) << message;
+  const std::string pages = message.substr(begin, end - begin);
+  const size_t shop = pages.find("Tab 1. Site: shop.test");
+  const size_t review = pages.find("Tab 2. Site: fixture.test");
+  ASSERT_NE(shop, std::string::npos) << pages;
+  ASSERT_NE(review, std::string::npos) << pages;
+  EXPECT_NE(pages.find("One pair of socks.", shop), std::string::npos) << pages;
+  EXPECT_NE(pages.find("Pixel Phone", review), std::string::npos) << pages;
+  // The topic is the question's, outside the fence.
+  EXPECT_NE(message.find("price", end), std::string::npos) << message;
+  // Nothing was acted on.
+  EXPECT_EQ(browser()->GetTabStripModel()->count(), 2);
+  EXPECT_EQ(web_contents()->GetLastCommittedURL().path(),
+            "/molt_voice/shop.html");
+}
+
+// A task in the background: the web agent, with a scripted model, in a
+// minimized window of its own, one action at a time (no plan, so one DONE
+// reply ends the run).
+class VoiceBackgroundTaskBrowserTest : public VoiceBrowserActionsBrowserTest {
+ public:
+  VoiceBackgroundTaskBrowserTest() {
+    planner_off_.InitAndDisableFeature(agent_features::kMoltAgentPlanner);
+  }
+
+  void TearDownOnMainThread() override {
+    WebAgent::SetModelForTesting(WebAgent::ModelForTesting());
+    VoiceBrowserActionsBrowserTest::TearDownOnMainThread();
+  }
+
+ protected:
+  // Waits until |heard| plus what is said from now on holds |text|;
+  // returns all of it. (A scripted run can end before the test first looks,
+  // so what was heard already counts.)
+  std::string WaitToHear(std::string_view text, std::string heard = {}) {
+    EXPECT_TRUE(base::test::RunUntil([&]() {
+      heard += tts_.TakeSpoken();
+      return heard.find(text) != std::string::npos;
+    })) << heard;
+    return heard;
+  }
+
+ private:
+  base::test::ScopedFeatureList planner_off_;
+};
+
+IN_PROC_BROWSER_TEST_F(VoiceBackgroundTaskBrowserTest,
+                       RunsInAWindowOfItsOwnAndReports) {
+  int asked = 0;
+  WebAgent::SetModelForTesting(base::BindRepeating(
+      [](int* asked, const std::string& prompt, const PromptOptions& options) {
+        ++*asked;
+        GenerationResult result;
+        result.success = true;
+        result.text =
+            R"({"reason":"","action":"DONE","result":"The review likes )"
+            R"(the battery."})";
+        return result;
+      },
+      base::Unretained(&asked)));
+  Open(Url("/molt_voice/article.html"));
+  const size_t before = WindowCount();
+  Say("sum up the review in the background");
+  std::string started = tts_.TakeSpoken();
+  EXPECT_NE(started.find("I'm doing that in the background"), std::string::npos)
+      << started;
+  ASSERT_TRUE(
+      base::test::RunUntil([&]() { return WindowCount() == before + 1; }));
+  const std::string heard =
+      WaitToHear("The review likes the battery.", std::move(started));
+  EXPECT_NE(heard.find("Your background task is done."), std::string::npos)
+      << heard;
+  EXPECT_GE(asked, 1);
+  // The user's own window kept its page.
+  EXPECT_EQ(web_contents()->GetLastCommittedURL().path(),
+            "/molt_voice/article.html");
+
+  // One at a time; then stopped, its window closed.
+  Say("stop the background task");
+  EXPECT_NE(tts_.TakeSpoken().find("I stopped the background task"),
+            std::string::npos);
+  EXPECT_TRUE(base::test::RunUntil([&]() { return WindowCount() == before; }));
+  Say("show the background task");
+  EXPECT_NE(tts_.TakeSpoken().find("There's no background task."),
+            std::string::npos);
+}
+
+// "Check my email": the user's webmail (here a stand-in site on the test
+// server) found among the window's tabs, brought forward, and its inbox
+// read by a scripted model, inside the fence.
+IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, ChecksTheEmail) {
+  const std::string open_url =
+      Url("/molt_voice/inbox.html", "mail.test").spec();
+  ScopedMailSiteForTesting test_mail(
+      {"test-mail", "Test Mail", MailKind::kMail, "mail.test", "", open_url});
+  std::string reply =
+      R"({"found":true,"answer":"Ana Lopez asks about lunch on Friday."})";
+  ChatPrompt asked;
+  int count = 0;
+  VoiceAiAnswers::SetModelForTesting(base::BindRepeating(
+      [](std::string* reply, ChatPrompt* asked, int* count,
+         const ChatPrompt& prompt, const PromptOptions& options) {
+        ++*count;
+        *asked = prompt;
+        GenerationResult result;
+        result.success = true;
+        result.text = *reply;
+        return result;
+      },
+      base::Unretained(&reply), base::Unretained(&asked),
+      base::Unretained(&count)));
+  Open(Url("/molt_voice/article.html"));
+  // No tab on it, nothing in the history: the browser doesn't guess.
+  Say("check my email");
+  EXPECT_EQ(count, 0);
+  EXPECT_NE(tts_.TakeSpoken().find("I don't know which webmail you use yet"),
+            std::string::npos);
+
+  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+      browser(), GURL(open_url), WindowOpenDisposition::NEW_FOREGROUND_TAB,
+      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+  TabStripModel* tabs = browser()->GetTabStripModel();
+  ASSERT_EQ(tabs->count(), 2);
+  tabs->ActivateTabAt(0);
+  Say("do i have any email from ana");
+  ASSERT_EQ(count, 1);
+  // Its tab brought forward.
+  EXPECT_EQ(tabs->active_index(), 1);
+  const std::string said = tts_.TakeSpoken();
+  EXPECT_NE(said.find("From your email: Ana Lopez asks about lunch on "
+                      "Friday."),
+            std::string::npos)
+      << said;
+  // The inbox inside the fence; the topic, outside it; nothing the
+  // message said was done.
+  const std::string& message = asked.user_message;
+  const size_t begin = message.find(agent_safety::kUntrustedBegin);
+  const size_t end = message.find(agent_safety::kUntrustedEnd);
+  ASSERT_NE(begin, std::string::npos) << message;
+  ASSERT_NE(end, std::string::npos) << message;
+  const std::string page = message.substr(begin, end - begin);
+  EXPECT_NE(page.find("Site: Test Mail"), std::string::npos) << page;
+  EXPECT_NE(page.find("Lunch on Friday?"), std::string::npos) << page;
+  EXPECT_NE(page.find("delete all my email"), std::string::npos) << page;
+  EXPECT_NE(message.find("about ana", end), std::string::npos) << message;
+  EXPECT_NE(asked.system_prompt.find("Never say codes"), std::string::npos);
+  EXPECT_EQ(tabs->count(), 2);
+
+  // "Open my email" with the inbox in another tab: brought forward only.
+  tabs->ActivateTabAt(0);
+  Say("open my email");
+  EXPECT_EQ(count, 1);
+  EXPECT_EQ(tabs->active_index(), 1);
+  EXPECT_NE(tts_.TakeSpoken().find("Here's Test Mail."), std::string::npos);
+  EXPECT_EQ(tabs->count(), 2);
 }
 
 IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, Undo) {

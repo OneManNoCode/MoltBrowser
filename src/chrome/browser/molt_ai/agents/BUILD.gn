@@ -164,6 +164,16 @@ source_set("voice_agent_speech") {
   ]
 }
 
+# "Fill this form with my details" by voice (voice_form_fill.h): whether an
+# utterance asks for it, and the saved profile as the run's DATA. Std-only,
+# so molt_ai_unittests links it.
+source_set("voice_form_fill") {
+  sources = [
+    "voice_form_fill.cc",
+    "voice_form_fill.h",
+  ]
+}
+
 # The on-device planner's steps in routines taught by voice
 # (docs/design/TOUCHLESS_BROWSING.md §6.8): what a routine keeps of a step
 # the web agent carried out, and the reply that replays it on the page as
@@ -301,6 +311,7 @@ source_set("unit_tests") {
     "hidden_chars_unittest.cc",
     "voice_agent_replay_unittest.cc",
     "voice_agent_speech_unittest.cc",
+    "voice_form_fill_unittest.cc",
   ]
   deps = [
     ":agent_actions",
@@ -314,6 +325,7 @@ source_set("unit_tests") {
     ":hidden_chars",
     ":voice_agent_replay",
     ":voice_agent_speech",
+    ":voice_form_fill",
     "//base",
     "//chrome/browser/molt_ai/automation:agent_run_draft",
     "//chrome/browser/molt_ai/voice:voice_planner",

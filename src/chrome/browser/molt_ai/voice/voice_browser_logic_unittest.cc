@@ -8,6 +8,7 @@
 
 #include "chrome/browser/molt_ai/voice/voice_browser_logic.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,6 +22,7 @@
 #include "chrome/browser/molt_ai/voice/voice_controller_logic.h"
 #include "chrome/browser/molt_ai/voice/voice_dictation.h"
 #include "chrome/browser/molt_ai/voice/voice_media_controls.h"
+#include "chrome/browser/molt_ai/voice/voice_rewrite_style.h"
 #include "chrome/browser/molt_ai/voice/voice_undo.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -392,6 +394,8 @@ TEST(VoiceBrowserGrammarTest, CommandWordsAndActsOnTheBrowser) {
   EXPECT_TRUE(ActsOnTheBrowser(CK::kNewWindow));
   EXPECT_TRUE(ActsOnTheBrowser(CK::kOpenDownload));
   EXPECT_TRUE(ActsOnTheBrowser(CK::kAskAI));
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kTranslatePage));
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kShowOriginal));
   EXPECT_FALSE(ActsOnTheBrowser(CK::kSetSpeed));
   EXPECT_FALSE(ActsOnTheBrowser(CK::kNextMatch));
   EXPECT_FALSE(ActsOnTheBrowser(CK::kPause));
@@ -1136,6 +1140,618 @@ TEST(VoiceBrowserLogicTest, InSpanish) {
   EXPECT_EQ(BrowserStep(turn)->index, 150);
 }
 
+
+TEST(VoiceTranslateTest, TheCommands) {
+  VoiceCommand c = Parse("translate this page to French");
+  EXPECT_EQ(c.kind, CK::kTranslatePage);
+  EXPECT_EQ(c.text, "French");
+  c = Parse("translate this page");
+  EXPECT_EQ(c.kind, CK::kTranslatePage);
+  EXPECT_EQ(c.text, "");
+  EXPECT_EQ(Parse("show the original").kind, CK::kShowOriginal);
+  EXPECT_EQ(Parse("undo the translation").kind, CK::kShowOriginal);
+  c = Parse("traduce esta página al francés", Language::kSpanish);
+  EXPECT_EQ(c.kind, CK::kTranslatePage);
+  EXPECT_EQ(c.text, "francés");
+  EXPECT_EQ(Parse("muestra el original", Language::kSpanish).kind,
+            CK::kShowOriginal);
+  // Not a translation.
+  EXPECT_NE(Parse("translate the cart to my address").kind,
+            CK::kTranslatePage);
+}
+
+TEST(VoiceTranslateTest, TheLanguages) {
+  std::optional<TranslationLanguage> found =
+      FindTranslationLanguage("French", Language::kEnglish);
+  ASSERT_TRUE(found);
+  EXPECT_EQ(found->code, "fr");
+  EXPECT_EQ(found->name, "French");
+  found = FindTranslationLanguage("the  Simplified Chinese language",
+                                  Language::kEnglish);
+  ASSERT_TRUE(found);
+  EXPECT_EQ(found->code, "zh-CN");
+  found = FindTranslationLanguage("Alemán", Language::kSpanish);
+  ASSERT_TRUE(found);
+  EXPECT_EQ(found->code, "de");
+  EXPECT_EQ(found->name, "alemán");
+  EXPECT_FALSE(FindTranslationLanguage("Klingon", Language::kEnglish));
+  EXPECT_FALSE(FindTranslationLanguage("", Language::kEnglish));
+}
+
+TEST(VoiceTranslateTest, TheTurns) {
+  Conversation c(BuildPageMap(TextPage()), Env());
+  VoiceTurn turn = c.Say("translate this page to German");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kTranslatePage);
+  EXPECT_EQ(BrowserStep(turn)->text, "de");
+  EXPECT_EQ(Said(turn), "Translating this page into German, on this computer.");
+
+  turn = c.Say("translate this page");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->text, "");
+
+  turn = c.Say("translate this page to Klingon");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "I don't know the language Klingon. Say translate this page to "
+            "French, for example.");
+
+  // Nothing to put back yet.
+  turn = c.Say("show the original");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "This page isn't translated.");
+
+  c.env().browser.translated = true;
+  c.env().browser.translated_to = "de";
+  turn = c.Say("translate this page to German");
+  EXPECT_FALSE(BrowserStep(turn));
+  turn = c.Say("translate this page to French");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->text, "fr");
+  turn = c.Say("show the original");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kShowOriginal);
+
+  c.env().browser.can_translate = false;
+  c.env().browser.translated = false;
+  EXPECT_EQ(Said(c.Say("translate this page")),
+            "This page can't be translated.");
+}
+
+TEST(VoiceTranslateTest, InSpanish) {
+  Conversation c(BuildPageMap(TextPage()), Env(Language::kSpanish));
+  VoiceTurn turn = c.Say("traduce esta página al inglés");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->text, "en");
+  EXPECT_EQ(Said(turn), "Traduciendo esta página al inglés, en este ordenador.");
+}
+
+TEST(VoiceMemoryTest, TheCommands) {
+  for (std::string_view said :
+       {"find that article I read about solar panels",
+        "show me the page I saw about solar panels",
+        "find the article about solar panels that I read",
+        "what was that article about solar panels",
+        "search my memory for solar panels",
+        "look up solar panels in my AI memory"}) {
+    const VoiceCommand c = Parse(said);
+    EXPECT_EQ(c.kind, CK::kFindInMemory) << said;
+    EXPECT_EQ(c.text, "solar panels") << said;
+  }
+  for (std::string_view said :
+       {"busca el artículo que leí sobre placas solares",
+        "encuentra la página sobre placas solares que vi",
+        "busca en mi memoria placas solares"}) {
+    const VoiceCommand c = Parse(said, Language::kSpanish);
+    EXPECT_EQ(c.kind, CK::kFindInMemory) << said;
+    EXPECT_EQ(c.text, "placas solares") << said;
+  }
+  // It reads the user's own pages aloud: never over the browser's voice
+  // without the wake phrase.
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kFindInMemory));
+}
+
+TEST(VoiceMemoryTest, TheTurns) {
+  Conversation c(BuildPageMap(TextPage()), Env());
+  VoiceTurn turn = c.Say("find that article I read about solar panels");
+  const VoiceStep* asked = BrowserStep(turn);
+  ASSERT_TRUE(asked);
+  EXPECT_EQ(asked->browser_action, BA::kSearchMemory);
+  EXPECT_EQ(asked->text, "solar panels");
+  const VoiceStep asked_copy = *asked;
+
+  // The pages found, best first, read as a list to choose from.
+  turn = c.Items(asked_copy, {Item("Solar panels explained", "energy.example",
+                                   "https://energy.example/solar"),
+                              Item("Roof panels, a year on", "blog.example",
+                                   "https://blog.example/roof")});
+  EXPECT_EQ(Said(turn).rfind("2 pages.", 0), 0u) << Said(turn);
+  EXPECT_NE(Said(turn).find("1: Solar panels explained, energy.example"),
+            std::string::npos)
+      << Said(turn);
+  turn = c.Say("open number two");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kOpenUrl);
+  EXPECT_EQ(BrowserStep(turn)->url, "https://blog.example/roof");
+
+  // Nothing, or no search now.
+  EXPECT_EQ(Said(c.Items(asked_copy, {})),
+            "I found nothing about solar panels in your AI memory.");
+  VoiceStep unavailable = asked_copy;
+  unavailable.flag = true;
+  EXPECT_EQ(Said(c.Items(unavailable, {})),
+            "I can't search your AI memory right now. Try again in a moment.");
+
+  // A page without a web address isn't opened.
+  c.Items(asked_copy, {Item("Notes", "", "file:///home/notes.html")});
+  turn = c.Say("open number one");
+  EXPECT_FALSE(BrowserStep(turn));
+
+  c.env().browser.memory_on = false;
+  EXPECT_FALSE(BrowserStep(c.Say("search my memory for trains")));
+  c.env().browser.memory_on = true;
+  c.env().browser.private_window = true;
+  turn = c.Say("search my memory for trains");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "Private windows don't use your AI memory.");
+}
+
+TEST(VoiceMemoryTest, InSpanish) {
+  Conversation c(BuildPageMap(TextPage()), Env(Language::kSpanish));
+  VoiceTurn turn = c.Say("busca el artículo que leí sobre placas solares");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(Said(c.Items(*BrowserStep(turn), {})),
+            "No he encontrado nada sobre placas solares en la memoria de la "
+            "IA.");
+}
+
+TabInfo Tab(std::string host, bool pinned = false, bool grouped = false) {
+  TabInfo tab;
+  tab.title = host;
+  tab.host = std::move(host);
+  tab.pinned = pinned;
+  tab.grouped = grouped;
+  return tab;
+}
+
+TEST(VoiceTabGroupsTest, TheCommands) {
+  for (std::string_view said :
+       {"tidy my tabs", "tidy up my tabs", "organize my tabs",
+        "group my tabs by site", "put my tabs into groups"}) {
+    EXPECT_EQ(Parse(said).kind, CK::kTidyTabs) << said;
+  }
+  for (std::string_view said : {"ungroup my tabs", "remove the tab groups",
+                                "take my tabs out of their groups"}) {
+    EXPECT_EQ(Parse(said).kind, CK::kUngroupTabs) << said;
+  }
+  EXPECT_EQ(Parse("ordena mis pestañas", Language::kSpanish).kind,
+            CK::kTidyTabs);
+  EXPECT_EQ(Parse("agrupa las pestañas por sitio", Language::kSpanish).kind,
+            CK::kTidyTabs);
+  EXPECT_EQ(Parse("desagrupa mis pestañas", Language::kSpanish).kind,
+            CK::kUngroupTabs);
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kTidyTabs));
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kUngroupTabs));
+}
+
+TEST(VoiceTabGroupsTest, GroupsBySite) {
+  std::vector<TabInfo> tabs = {Tab("www.news.example"),
+                               Tab("mail.example"),
+                               Tab("news.example"),
+                               Tab("video.example"),
+                               Tab("mail.example"),
+                               Tab("video.example", /*pinned=*/true),
+                               Tab("shop.example", false, /*grouped=*/true),
+                               Tab("shop.example"),
+                               Tab("newtab")};
+  tabs.back().web = false;
+  tabs.push_back(Tab("newtab"));
+  tabs.back().web = false;
+  const std::vector<TabSiteGroup> groups = TabGroupsBySite(tabs);
+  ASSERT_EQ(groups.size(), 2u);
+  EXPECT_EQ(groups[0].name, "news.example");
+  EXPECT_EQ(groups[0].tabs, (std::vector<int>{0, 2}));
+  EXPECT_EQ(groups[1].name, "mail.example");
+  EXPECT_EQ(groups[1].tabs, (std::vector<int>{1, 4}));
+}
+
+TEST(VoiceTabGroupsTest, TheTurns) {
+  VoiceEnvironment env = Env();
+  env.tabs = {Tab("news.example"), Tab("mail.example"), Tab("news.example"),
+              Tab("mail.example"), Tab("mail.example")};
+  Conversation c(BuildPageMap(TextPage()), env);
+  VoiceTurn turn = c.Say("tidy my tabs");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kGroupTabs);
+  EXPECT_TRUE(BrowserStep(turn)->flag);
+  EXPECT_EQ(Said(turn),
+            "Grouped 5 tabs into 2 groups: news.example, mail.example. Say "
+            "ungroup my tabs to undo.");
+  turn = c.Say("ungroup my tabs");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "None of your tabs are in groups.");
+
+  for (TabInfo& tab : c.env().tabs) {
+    tab.grouped = true;
+  }
+  turn = c.Say("tidy my tabs");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "Your tabs are already tidy: no site has two tabs outside a "
+            "group.");
+  turn = c.Say("ungroup my tabs");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_FALSE(BrowserStep(turn)->flag);
+}
+
+TEST(VoiceTabGroupsTest, InSpanish) {
+  VoiceEnvironment env = Env(Language::kSpanish);
+  env.tabs = {Tab("news.example"), Tab("news.example")};
+  Conversation c(BuildPageMap(TextPage()), env);
+  EXPECT_EQ(Said(c.Say("ordena mis pestañas")),
+            "He agrupado 2 pestañas en 1 grupo: news.example. Di desagrupa "
+            "mis pestañas para deshacerlo.");
+}
+
+TEST(VoiceRewriteTest, TheCommandsAndStyles) {
+  ParseContext field;
+  field.text_field_focused = true;
+  struct Case {
+    std::string_view said;
+    RewriteStyle style;
+  };
+  const Case english[] = {
+      {"rewrite this", RewriteStyle::kClearer},
+      {"rephrase my message", RewriteStyle::kClearer},
+      {"rewrite it to be more formal", RewriteStyle::kFormal},
+      {"rewrite this more professionally", RewriteStyle::kFormal},
+      {"make it shorter", RewriteStyle::kShorter},
+      {"make this more casual", RewriteStyle::kFriendly},
+      {"make my reply longer", RewriteStyle::kLonger},
+      {"fix the spelling", RewriteStyle::kGrammar},
+      {"fix the grammar in this message", RewriteStyle::kGrammar},
+  };
+  for (const Case& c : english) {
+    const VoiceCommand command = ParseVoiceCommand(c.said, field);
+    EXPECT_EQ(command.kind, CK::kRewriteField) << c.said;
+    EXPECT_EQ(RewriteStyleFor(command.heard), c.style) << c.said;
+  }
+  field.language = Language::kSpanish;
+  const Case spanish[] = {
+      {"reescribe esto", RewriteStyle::kClearer},
+      {"hazlo más corto", RewriteStyle::kShorter},
+      {"hazlo más formal", RewriteStyle::kFormal},
+      {"reescribe el mensaje para que suene más cercano",
+       RewriteStyle::kFriendly},
+      {"corrige la ortografía", RewriteStyle::kGrammar},
+  };
+  for (const Case& c : spanish) {
+    const VoiceCommand command = ParseVoiceCommand(c.said, field);
+    EXPECT_EQ(command.kind, CK::kRewriteField) << c.said;
+    EXPECT_EQ(RewriteStyleFor(command.heard), c.style) << c.said;
+  }
+  // "Informal" isn't "formal".
+  EXPECT_EQ(RewriteStyleFor("make it more informal"), RewriteStyle::kFriendly);
+  // Without a focused field, these are dictation's words, not commands.
+  EXPECT_NE(Parse("make it shorter").kind, CK::kRewriteField);
+}
+
+TEST(VoiceRewriteTest, TheTurns) {
+  Conversation c(BuildPageMap(VideoPage()), Env());
+  c.Say("click comment");
+  VoiceTurn turn = c.Say("make it more formal");
+  const VoiceStep* asked = BrowserStep(turn);
+  ASSERT_TRUE(asked);
+  EXPECT_EQ(asked->browser_action, BA::kRewriteText);
+  EXPECT_EQ(asked->text, "Nice");
+  EXPECT_EQ(asked->index, static_cast<int>(RewriteStyle::kFormal));
+  EXPECT_TRUE(asked->target.valid());
+  const VoiceStep asked_copy = *asked;
+
+  // The rewrite is read, and typed only after a "yes".
+  BrowserItem rewrite;
+  rewrite.title = "This is very good.";
+  turn = c.Items(asked_copy, {rewrite});
+  EXPECT_FALSE(FindStep(turn, SK::kSetText));
+  EXPECT_NE(Said(turn).find("The AI suggests: This is very good."),
+            std::string::npos)
+      << Said(turn);
+  EXPECT_NE(Said(turn).find("put it in the field"), std::string::npos)
+      << Said(turn);
+  turn = c.Say("yes");
+  const VoiceStep* set = FindStep(turn, SK::kSetText);
+  ASSERT_TRUE(set);
+  EXPECT_EQ(set->text, "This is very good.");
+  EXPECT_EQ(set->target, asked_copy.target);
+  // "Undo" puts back what was written.
+  turn = c.Say("undo");
+  set = FindStep(turn, SK::kSetText);
+  ASSERT_TRUE(set);
+  EXPECT_EQ(set->text, "Nice");
+
+  // A "no" types nothing.
+  c.Items(asked_copy, {rewrite});
+  EXPECT_FALSE(FindStep(c.Say("no"), SK::kSetText));
+
+  // No rewrite: said why, once.
+  EXPECT_EQ(Said(c.Items(asked_copy, {})),
+            "The AI couldn't rewrite it. Try again, or ask for it another "
+            "way.");
+  VoiceStep explained = asked_copy;
+  explained.flag = true;
+  EXPECT_EQ(Said(c.Items(explained, {})), "");
+  BrowserItem same;
+  same.title = "Nice";
+  EXPECT_EQ(Said(c.Items(asked_copy, {same})), "The AI left it as it was.");
+}
+
+TEST(VoiceRewriteTest, NotForEmptyFields) {
+  TreeBuilder b("Contact");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Contact", 0);
+  b.Add(root, PageRole::kTextField, "Message", kField);
+  Conversation c(BuildPageMap(b.Take()), Env());
+  c.Say("click message");
+  const VoiceTurn turn = c.Say("rewrite this");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "Message is empty. Type something first, then ask me to rewrite "
+            "it.");
+}
+
+// "Compare these tabs": the window's web pages to the on-device model.
+TEST(VoiceCompareTabsPlanTest, TheCommands) {
+  struct Case {
+    std::string_view said;
+    std::string_view topic;
+  };
+  const Case english[] = {
+      {"compare these tabs", ""},
+      {"compare my open tabs", ""},
+      {"compare all my tabs", ""},
+      {"compare these pages", ""},
+      {"compare these tabs on price", "price"},
+      {"compare my tabs by battery life", "battery life"},
+      {"what do my tabs say about the warranty", "the warranty"},
+      {"ask my tabs about shipping", "shipping"},
+  };
+  for (const Case& c : english) {
+    const VoiceCommand command = Parse(c.said);
+    EXPECT_EQ(command.kind, CK::kCompareTabs) << c.said;
+    EXPECT_EQ(command.text, c.topic) << c.said;
+  }
+  const Case spanish[] = {
+      {"compara estas pestañas", ""},
+      {"compara mis pestañas por precio", "precio"},
+      {"qué dicen mis pestañas sobre el envío", "el envío"},
+  };
+  for (const Case& c : spanish) {
+    const VoiceCommand command = Parse(c.said, Language::kSpanish);
+    EXPECT_EQ(command.kind, CK::kCompareTabs) << c.said;
+    EXPECT_EQ(command.text, c.topic) << c.said;
+  }
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kCompareTabs));
+}
+
+TEST(VoiceCompareTabsPlanTest, TheTurns) {
+  VoiceEnvironment env = Env();
+  env.tabs = {Tab("shop.example"), Tab("other.example")};
+  Conversation c(BuildPageMap(TextPage()), env);
+  VoiceTurn turn = c.Say("compare these tabs on price");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kCompareTabs);
+  EXPECT_EQ(step->text, "price");
+  EXPECT_EQ(Said(turn), "");
+
+  // One web page isn't a comparison.
+  c.env().tabs.back().web = false;
+  turn = c.Say("compare these tabs");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "Open at least two web pages in this window to compare them.");
+
+  // More than four: the first four, said.
+  c.env().tabs = {Tab("a.example"), Tab("b.example"), Tab("c.example"),
+                  Tab("d.example"), Tab("e.example"), Tab("f.example")};
+  turn = c.Say("compare my tabs");
+  EXPECT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "I'll compare the first 4 of your 6 tabs.");
+
+  // Not a private window's pages.
+  c.env().browser.known = true;
+  c.env().browser.private_window = true;
+  turn = c.Say("compare my tabs");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "I don't compare tabs in a private window.");
+}
+
+// "Do this in the background": the web agent in a window of its own.
+TEST(VoiceBackgroundTaskPlanTest, TheCommands) {
+  struct Case {
+    std::string_view said;
+    CK kind;
+    std::string_view goal;
+  };
+  const Case english[] = {
+      {"find flights to lisbon in the background", CK::kBackgroundTask,
+       "find flights to lisbon"},
+      {"in the background check the weather in paris", CK::kBackgroundTask,
+       "check the weather in paris"},
+      {"do this in the background search for cheap hotels in rome",
+       CK::kBackgroundTask, "search for cheap hotels in rome"},
+      {"search for running shoes in the background", CK::kBackgroundTask,
+       "search for running shoes"},
+      {"sum up the review in the background", CK::kBackgroundTask,
+       "sum up the review"},
+      {"stop the background task", CK::kStopBackgroundTask, ""},
+      {"cancel my background job", CK::kStopBackgroundTask, ""},
+      {"show me the background task", CK::kShowBackgroundTask, ""},
+      {"how's the background task going", CK::kShowBackgroundTask, ""},
+  };
+  for (const Case& c : english) {
+    const VoiceCommand command = Parse(c.said);
+    EXPECT_EQ(command.kind, c.kind) << c.said;
+    EXPECT_EQ(command.text, c.goal) << c.said;
+  }
+  const Case spanish[] = {
+      {"busca vuelos a lisboa en segundo plano", CK::kBackgroundTask,
+       "busca vuelos a lisboa"},
+      {"en segundo plano mira el tiempo en parís", CK::kBackgroundTask,
+       "mira el tiempo en parís"},
+      {"para la tarea en segundo plano", CK::kStopBackgroundTask, ""},
+      {"muestra la tarea en segundo plano", CK::kShowBackgroundTask, ""},
+  };
+  for (const Case& c : spanish) {
+    const VoiceCommand command = Parse(c.said, Language::kSpanish);
+    EXPECT_EQ(command.kind, c.kind) << c.said;
+    EXPECT_EQ(command.text, c.goal) << c.said;
+  }
+  for (CK kind : {CK::kBackgroundTask, CK::kStopBackgroundTask,
+                  CK::kShowBackgroundTask}) {
+    EXPECT_TRUE(ActsOnTheBrowser(kind));
+  }
+}
+
+TEST(VoiceBackgroundTaskPlanTest, TheTurns) {
+  VoiceEnvironment env = Env();
+  env.browser.known = true;
+  Conversation c(BuildPageMap(TextPage()), env);
+  VoiceTurn turn = c.Say("find flights to lisbon in the background");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kBackgroundTask);
+  EXPECT_EQ(step->text, "find flights to lisbon");
+
+  // Nothing to stop or show yet.
+  turn = c.Say("stop the background task");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "There's no background task.");
+
+  // One at a time.
+  c.env().browser.background_task = true;
+  c.env().browser.background_task_running = true;
+  turn = c.Say("check the weather in paris in the background");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_NE(Said(turn).find("A background task is already running."),
+            std::string::npos);
+  turn = c.Say("show the background task");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kShowBackgroundTask);
+  turn = c.Say("stop the background task");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kStopBackgroundTask);
+
+  // Waiting for a "yes": showing it asks the question; a "yes" answers it.
+  c.env().browser.background_task_question = "open the site flights.example";
+  turn = c.Say("show the background task");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_NE(Said(turn).find("The background task is waiting for you."),
+            std::string::npos);
+  EXPECT_NE(Said(turn).find("open the site flights.example"),
+            std::string::npos);
+  EXPECT_TRUE(c.state().confirming);
+  turn = c.Say("yes");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kAnswerBackgroundTask);
+  EXPECT_TRUE(step->flag);
+  c.env().browser.background_task_question.clear();
+
+  // Not from a private window.
+  c.env().browser.background_task = false;
+  c.env().browser.background_task_running = false;
+  c.env().browser.private_window = true;
+  turn = c.Say("find flights to lisbon in the background");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "I don't run background tasks from a private window.");
+}
+
+// "Summarize this video": a page question from the transcript, which a
+// "Show transcript" button opens first.
+TEST(VoiceVideoSummaryTest, TheCommands) {
+  for (std::string_view said :
+       {"summarize this video", "summarise the video", "sum up this clip",
+        "what is this video about", "whats the video about",
+        "give me a summary of this video", "what does the video say"}) {
+    const VoiceCommand command = Parse(said);
+    EXPECT_EQ(command.kind, CK::kAskPage) << said;
+    EXPECT_EQ(command.page_question, PageQuestionKind::kVideo) << said;
+  }
+  ParseContext spanish;
+  spanish.language = Language::kSpanish;
+  for (std::string_view said :
+       {"resume este video", "hazme un resumen del video",
+        "de qué trata este video", "qué dice el video"}) {
+    const VoiceCommand command = ParseVoiceCommand(said, spanish);
+    EXPECT_EQ(command.kind, CK::kAskPage) << said;
+    EXPECT_EQ(command.page_question, PageQuestionKind::kVideo) << said;
+  }
+  // The page's own questions stay the page's.
+  EXPECT_EQ(Parse("summarize this page").page_question,
+            PageQuestionKind::kAbout);
+  EXPECT_EQ(Parse("summarize this").page_question, PageQuestionKind::kAbout);
+  EXPECT_EQ(Parse("what is this article about").page_question,
+            PageQuestionKind::kAbout);
+}
+
+TEST(VoiceVideoSummaryTest, OpensTheTranscriptFirst) {
+  TreeBuilder b("A talk - Video");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "A talk", 0);
+  b.Heading(root, 1, "A talk");
+  b.Button(root, "Show transcript");
+  Conversation c(BuildPageMap(b.Take()), Env());
+  VoiceTurn turn = c.Say("summarize this video");
+  const VoiceStep* press = FindStep(turn, SK::kPress);
+  ASSERT_TRUE(press);
+  EXPECT_EQ(press->text, "Show transcript");
+  const VoiceStep* wait = FindStep(turn, SK::kWaitForPage);
+  ASSERT_TRUE(wait);
+  EXPECT_EQ(wait->follow_up, FollowUpKind::kSummarizeVideo);
+  EXPECT_FALSE(FindStep(turn, SK::kAskPage));
+
+  // Once the panel is there: the question.
+  const VoiceStep waited = *wait;
+  turn = c.Loaded(waited, c.map(), c.env().page_id);
+  const VoiceStep* ask = FindStep(turn, SK::kAskPage);
+  ASSERT_TRUE(ask);
+  EXPECT_EQ(ask->index, static_cast<int>(PageQuestionKind::kVideo));
+  EXPECT_FALSE(FindStep(turn, SK::kPress));
+}
+
+TEST(VoiceVideoSummaryTest, AsksStraightAwayWithoutAButton) {
+  Conversation c(BuildPageMap(VideoPage()), Env());
+  const VoiceTurn turn = c.Say("summarize this video");
+  EXPECT_FALSE(FindStep(turn, SK::kPress));
+  const VoiceStep* ask = FindStep(turn, SK::kAskPage);
+  ASSERT_TRUE(ask);
+  EXPECT_EQ(ask->index, static_cast<int>(PageQuestionKind::kVideo));
+
+  // Not on a page that isn't the web.
+  VoiceEnvironment env = Env();
+  env.web_page = false;
+  Conversation settings(BuildPageMap(VideoPage()), env);
+  const VoiceTurn refused = settings.Say("summarize this video");
+  EXPECT_FALSE(FindStep(refused, SK::kAskPage));
+  EXPECT_EQ(Said(refused), "I can only answer questions about web pages.");
+}
+
+TEST(VoiceVideoSummaryTest, ASpanishPagesButton) {
+  TreeBuilder b("Una charla");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Una charla", 0);
+  b.Button(root, "Mostrar transcripción");
+  b.Button(root, "Cerrar transcripción");
+  Conversation c(BuildPageMap(b.Take()), Env());
+  const VoiceTurn turn = c.Say("summarize this video");
+  const VoiceStep* press = FindStep(turn, SK::kPress);
+  ASSERT_TRUE(press);
+  EXPECT_EQ(press->text, "Mostrar transcripción");
+}
+
 TEST(VoiceBrowserLogicTest, NothingInMoltNet) {
   VoiceEnvironment env = Env();
   env.moltnet = true;
@@ -1147,6 +1763,92 @@ TEST(VoiceBrowserLogicTest, NothingInMoltNet) {
     EXPECT_FALSE(BrowserStep(turn)) << said;
     EXPECT_EQ(Said(turn), "Voice mode is off in MoltNet windows.") << said;
   }
+}
+
+TEST(VoiceMailPlanTest, TheCommands) {
+  struct Case {
+    std::string_view said;
+    CK kind;
+    std::string_view topic;
+  };
+  const Case english[] = {
+      {"check my email", CK::kCheckMail, ""},
+      {"read me my emails", CK::kCheckMail, ""},
+      {"summarize my inbox", CK::kCheckMail, ""},
+      {"what's new in my inbox", CK::kCheckMail, ""},
+      {"do i have any new email", CK::kCheckMail, ""},
+      {"did i get an email", CK::kCheckMail, ""},
+      {"any new emails", CK::kCheckMail, ""},
+      {"do i have any email from ana", CK::kCheckMail, "ana"},
+      {"did i get an email about the invoice", CK::kCheckMail, "the invoice"},
+      {"check my inbox for the flight confirmation", CK::kCheckMail,
+       "the flight confirmation"},
+      {"what's the email from the bank about", CK::kCheckMail, "the bank"},
+      {"open my email", CK::kOpenMail, ""},
+      {"show me my inbox", CK::kOpenMail, ""},
+      {"what's on my calendar today", CK::kCheckCalendar, ""},
+      {"what do i have today", CK::kCheckCalendar, ""},
+      {"what's my schedule like today", CK::kCheckCalendar, ""},
+      {"do i have any meetings today", CK::kCheckCalendar, ""},
+      {"when is my dentist appointment", CK::kCheckCalendar,
+       "dentist appointment"},
+      {"open my calendar", CK::kOpenCalendar, ""},
+  };
+  for (const Case& c : english) {
+    const VoiceCommand command = Parse(c.said);
+    EXPECT_EQ(command.kind, c.kind) << c.said;
+    EXPECT_EQ(command.text, c.topic) << c.said;
+  }
+  const Case spanish[] = {
+      {"revisa mi correo", CK::kCheckMail, ""},
+      {"qué hay de nuevo en mi bandeja de entrada", CK::kCheckMail, ""},
+      {"tengo algún correo nuevo", CK::kCheckMail, ""},
+      {"tengo algún correo de ana", CK::kCheckMail, "ana"},
+      {"abre mi correo", CK::kOpenMail, ""},
+      {"qué tengo hoy", CK::kCheckCalendar, ""},
+      {"tengo alguna reunión hoy", CK::kCheckCalendar, ""},
+      {"cuándo es mi cita con el dentista", CK::kCheckCalendar,
+       "cita con el dentista"},
+      {"abre mi calendario", CK::kOpenCalendar, ""},
+  };
+  for (const Case& c : spanish) {
+    const VoiceCommand command = Parse(c.said, Language::kSpanish);
+    EXPECT_EQ(command.kind, c.kind) << c.said;
+    EXPECT_EQ(command.text, c.topic) << c.said;
+  }
+  for (CK kind :
+       {CK::kCheckMail, CK::kOpenMail, CK::kCheckCalendar, CK::kOpenCalendar}) {
+    EXPECT_TRUE(ActsOnTheBrowser(kind));
+  }
+  // Pages' own words stay the page's.
+  EXPECT_NE(Parse("read the email").kind, CK::kCheckMail);
+}
+
+TEST(VoiceMailPlanTest, TheTurns) {
+  VoiceEnvironment env = Env();
+  env.browser.known = true;
+  Conversation c(BuildPageMap(TextPage()), env);
+  VoiceTurn turn = c.Say("do i have any email from ana");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kCheckMail);
+  EXPECT_FALSE(step->flag);
+  EXPECT_EQ(step->text, "ana");
+  EXPECT_EQ(turn.status, "Checking your email");
+
+  turn = c.Say("what's on my calendar today");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kCheckMail);
+  EXPECT_TRUE(step->flag);
+  EXPECT_EQ(step->text, "");
+
+  turn = c.Say("open my calendar");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kOpenMail);
+  EXPECT_TRUE(step->flag);
+  EXPECT_EQ(turn.status, "Opening your calendar");
 }
 
 }  // namespace

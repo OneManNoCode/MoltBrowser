@@ -217,11 +217,41 @@ enum class VoiceCommandKind : uint8_t {
   kShowBrowserButtons,
   kOpenMenu,
   kCloseMenu,
+  // Page translation, on the device (translate/molt_translate_driver.h).
+  kTranslatePage,  // |text|: the language to translate into ("": the usual)
+  kShowOriginal,   // the page as it was before translation
+  // The AI memory (memory/memory_service.h), searched by meaning.
+  kFindInMemory,  // |text|: what the page was about
+  // The window's tabs grouped by site, and out of their groups again.
+  kTidyTabs,
+  kUngroupTabs,
+  // The focused field's text rewritten by the on-device model, in the style
+  // |heard| names (voice_rewrite_style.h), and put back after a "yes".
+  kRewriteField,
+  // The window's open pages compared by the on-device model
+  // (voice_compare_tabs.h); |text|: what to compare them on, if said.
+  kCompareTabs,
+  // A task the web agent does in a window of its own, minimized, while
+  // the user goes on (|text|: the goal); stopping it; showing it.
+  kBackgroundTask,
+  kStopBackgroundTask,
+  kShowBackgroundTask,
+  // The user's webmail and web calendar (voice_mail.h): opened, or read by
+  // the on-device model (|text|: what to look for, if said).
+  kCheckMail,
+  kOpenMail,
+  kCheckCalendar,
+  kOpenCalendar,
 };
+
+// kCompareTabs: the window's web tabs compared at most, and the least that
+// makes a comparison (voice_compare_tabs.h).
+inline constexpr size_t kMaxComparedTabs = 4;
+inline constexpr size_t kMinComparedTabs = 2;
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kCloseMenu;
+    VoiceCommandKind::kOpenCalendar;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 
@@ -268,6 +298,8 @@ enum class PageQuestionKind : uint8_t {
   kTopic,       // "what does it say about the battery?"
   kQuestion,    // "who wrote this?", "what's the price?"
   kMore,        // "tell me more": the next passages for the last question
+  kVideo,       // "summarize this video": from its transcript when the page
+                // shows one (video_transcript.h)
 };
 
 enum class Verbosity : uint8_t {

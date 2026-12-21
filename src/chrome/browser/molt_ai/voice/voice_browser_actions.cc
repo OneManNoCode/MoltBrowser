@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
+#include <string>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -16,9 +18,14 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
+#include "chrome/browser/molt_ai/automation/automation_notification.h"
+#include "chrome/browser/molt_ai/memory/memory_service.h"
+#include "chrome/browser/molt_ai/memory/memory_service_factory.h"
+#include "chrome/browser/molt_ai/memory/memory_types.h"
 #include "chrome/browser/molt_ai/security/agent_safety.h"
 #include "chrome/browser/molt_ai/tor/molt_net_profile_id.h"
 #include "chrome/browser/molt_ai/tor/molt_net_window.h"
+#include "chrome/browser/molt_ai/voice/ai_questions.h"
 #include "chrome/browser/molt_ai/voice/browser_ui_map.h"
 #include "chrome/browser/molt_ai/voice/page_map_text.h"
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
@@ -27,8 +34,10 @@
 #include "chrome/browser/molt_ai/voice/voice_browser_ui.h"
 #include "chrome/browser/molt_ai/voice/voice_controller.h"
 #include "chrome/browser/molt_ai/voice/voice_page_controller.h"
+#include "chrome/browser/molt_ai/voice/voice_speech_text.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/sessions/tab_restore_service_factory.h"
+#include "chrome/browser/translate/chrome_translate_client.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_live_tab_context.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -39,6 +48,7 @@
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/side_panel/side_panel_ui.h"
 #include "chrome/browser/ui/singleton_tabs.h"
+#include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/bookmarks/browser/bookmark_model.h"
@@ -51,12 +61,18 @@
 #include "components/sessions/core/live_tab_context.h"
 #include "components/sessions/core/tab_restore_service.h"
 #include "components/sessions/core/tab_restore_types.h"
+#include "components/tab_groups/tab_group_id.h"
+#include "components/tab_groups/tab_group_visual_data.h"
+#include "components/tabs/public/tab_group.h"
+#include "components/translate/core/browser/language_state.h"
+#include "components/translate/core/browser/translate_manager.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_manager.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/isolated_world_ids.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "ui/base/base_window.h"
 #include "ui/base/models/tree_node_iterator.h"
 #include "ui/base/page_transition_types.h"
@@ -73,6 +89,8 @@ constexpr size_t kMaxTitleChars = 160;
 // Bookmarks looked at, at most, and history entries asked for.
 constexpr size_t kMaxBookmarksScanned = 5000;
 constexpr int kMaxHistoryEntries = 50;
+// Pages the AI memory is asked for (one hit per page, best first).
+constexpr int kMaxMemoryPages = 5;
 // A menu's items are read once it has opened (a submenu opens from the
 // press that asked for it).
 constexpr base::TimeDelta kMenuSettle = base::Milliseconds(150);
@@ -120,6 +138,27 @@ MediaState MediaStateFrom(const base::Value& result) {
       std::clamp(dict->FindInt("tracks").value_or(0), 0, 1000);
   state.captions_showing = dict->FindBool("showing").value_or(false);
   return state;
+}
+
+// The tab's translate manager: on the device (MoltTranslateDriver), never a
+// web service.
+translate::TranslateManager* TranslateManagerOf(
+    content::WebContents* contents) {
+  ChromeTranslateClient* client =
+      contents ? ChromeTranslateClient::FromWebContents(contents) : nullptr;
+  return client ? client->GetTranslateManager() : nullptr;
+}
+
+// The profile's AI memory while it records and may be searched: opt-in,
+// not paused, never an off-the-record profile's.
+memory::MemoryService* SearchableMemory(Profile* profile) {
+  if (!profile || profile->IsOffTheRecord() || tor::IsMoltNetProfile(profile)) {
+    return nullptr;
+  }
+  memory::MemoryService* service =
+      memory::MemoryServiceFactory::GetForProfile(profile);
+  return service && service->IsEnabled() && !service->IsPaused() ? service
+                                                                 : nullptr;
 }
 
 bool IsVoiceWindow(BrowserWindowInterface* window) {
@@ -278,6 +317,33 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
       if (VoiceBrowserUi* ui = VoiceBrowserUi::Get()) {
         ui->CloseMenu(browser_);
       }
+      return result;
+    case BrowserAction::kTranslatePage:
+      return TranslatePage(step);
+    case BrowserAction::kShowOriginal:
+      return ShowOriginal();
+    case BrowserAction::kGroupTabs:
+      return GroupTabs(step.flag);
+    case BrowserAction::kRewriteText:
+      return RewriteText(step, run);
+    case BrowserAction::kCompareTabs:
+      return CompareTabs(step, run);
+    case BrowserAction::kBackgroundTask:
+      return StartBackgroundTask(step);
+    case BrowserAction::kStopBackgroundTask:
+      return StopBackgroundTask();
+    case BrowserAction::kShowBackgroundTask:
+      return ShowBackgroundTask();
+    case BrowserAction::kAnswerBackgroundTask:
+      return AnswerBackgroundTask(step.flag);
+    case BrowserAction::kOpenMail:
+      return Mail(step, run, /*read=*/false);
+    case BrowserAction::kCheckMail:
+      return Mail(step, run, /*read=*/true);
+    case BrowserAction::kSearchMemory:
+      pending_run_ = run;
+      SearchMemory(step, run);
+      result.outcome = Outcome::kPending;
       return result;
   }
   return result;
@@ -1097,6 +1163,780 @@ VoiceBrowserActions::Result VoiceBrowserActions::AskAI(const VoiceStep& step,
   return result;
 }
 
+// "Rewrite this": the field's text through the on-device model
+// (voice_rewrite.h). The rewrite comes back as the one item of a
+// kRewriteText reply; PlanBrowserItems() reads it and asks before typing.
+VoiceBrowserActions::Result VoiceBrowserActions::RewriteText(
+    const VoiceStep& step,
+    int run) {
+  Result result;
+  const int style =
+      std::clamp(step.index, 0, static_cast<int>(RewriteStyle::kGrammar));
+  pending_run_ = run;
+  ai_answers_->Rewrite(
+      step.text, static_cast<RewriteStyle>(style),
+      delegate_->BrowserActionLanguage(),
+      base::BindRepeating(
+          [](base::WeakPtr<VoiceBrowserActions> self, const std::string& said) {
+            if (self) {
+              self->delegate_->BrowserActionSays(said);
+            }
+          },
+          run_weak_factory_.GetWeakPtr()),
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, VoiceStep step,
+             std::string text, bool model) {
+            if (!self || run != self->pending_run_) {
+              return;
+            }
+            std::vector<BrowserItem> items;
+            if (model) {
+              BrowserItem item;
+              item.title = std::move(text);
+              items.push_back(std::move(item));
+            } else if (!text.empty()) {
+              // Why there is none (no model, too slow): the browser's words.
+              self->delegate_->BrowserActionSays(text);
+              step.flag = true;
+            }
+            self->Deliver(run, std::move(step), std::move(items));
+          },
+          run_weak_factory_.GetWeakPtr(), run, step));
+  result.outcome = Outcome::kPending;
+  return result;
+}
+
+// ---- Comparing tabs ---------------------------------------------------------
+
+namespace {
+
+// How long the tabs get to give their text; a tab that hasn't by then (a
+// frozen background tab) is left out.
+constexpr base::TimeDelta kTabTextWait = base::Seconds(3);
+
+// The tabs' texts as they come back; sent on once, when the last one has
+// come or the wait is over.
+struct TabTexts {
+  std::vector<TabText> tabs;
+  std::vector<bool> read;
+  size_t pending = 0;
+  bool sent = false;
+  base::OnceCallback<void(std::vector<TabText>)> done;
+
+  void Send() {
+    if (sent) {
+      return;
+    }
+    sent = true;
+    std::vector<TabText> got;
+    for (size_t i = 0; i < tabs.size(); ++i) {
+      if (read[i]) {
+        got.push_back(std::move(tabs[i]));
+      }
+    }
+    std::move(done).Run(std::move(got));
+  }
+};
+
+}  // namespace
+
+// ---- Tasks in the background ----------------------------------------------
+
+VoiceBrowserActions::Result VoiceBrowserActions::StartBackgroundTask(
+    const VoiceStep& step) {
+  Result result;
+  const Language language = delegate_->BrowserActionLanguage();
+  Profile* profile = GetProfile();
+  if (!profile || profile->IsOffTheRecord() || tor::IsMoltNetProfile(profile)) {
+    delegate_->BrowserActionSays(Said(
+        language, "I don't run background tasks from a private window.", {}));
+    return result;
+  }
+  if (!background_) {
+    background_ = std::make_unique<automation::VoiceBackgroundTask>();
+  }
+  content::WebContents* contents = delegate_->BrowserActionContents();
+  const GURL start = contents ? contents->GetLastCommittedURL() : GURL();
+  if (!background_->Start(
+          profile, start, step.text,
+          base::BindRepeating(&VoiceBrowserActions::OnBackgroundTaskReport,
+                              weak_factory_.GetWeakPtr()))) {
+    delegate_->BrowserActionSays(
+        Said(language, "I couldn't start the background task.", {}));
+    return result;
+  }
+  delegate_->BrowserActionSays(
+      Said(language,
+           "I'm doing that in the background and I'll tell you when it's "
+           "done. Say show the background task to see it.",
+           {}));
+  return result;
+}
+
+VoiceBrowserActions::Result VoiceBrowserActions::StopBackgroundTask() {
+  Result result;
+  const Language language = delegate_->BrowserActionLanguage();
+  if (!background_ || !background_->exists()) {
+    delegate_->BrowserActionSays(
+        Said(language, "There's no background task.", {}));
+    return result;
+  }
+  background_->Stop();
+  delegate_->BrowserActionSays(Said(
+      language, "I stopped the background task and closed its window.", {}));
+  return result;
+}
+
+VoiceBrowserActions::Result VoiceBrowserActions::ShowBackgroundTask() {
+  Result result;
+  const Language language = delegate_->BrowserActionLanguage();
+  if (!background_ || !background_->exists() || !background_->Show()) {
+    delegate_->BrowserActionSays(
+        Said(language, "The background task's window is gone.", {}));
+    return result;
+  }
+  if (background_->running()) {
+    delegate_->BrowserActionSays(Said(
+        language, "Here's the background task. It's still working, {0} so far.",
+        {CountOf(static_cast<size_t>(background_->steps()),
+                 Said(language, "step", {}), Said(language, "steps", {}))}));
+  } else {
+    delegate_->BrowserActionSays(
+        Said(language, "Here's the background task's window.", {}));
+  }
+  return result;
+}
+
+VoiceBrowserActions::Result VoiceBrowserActions::AnswerBackgroundTask(
+    bool yes) {
+  Result result;
+  if (!background_ || !background_->Answer(yes)) {
+    delegate_->BrowserActionSays(
+        Said(delegate_->BrowserActionLanguage(),
+             "The background task isn't waiting for anything now.", {}));
+    return result;
+  }
+  delegate_->BrowserActionSays(Said(delegate_->BrowserActionLanguage(),
+                                    "Okay, the background task goes on.", {}));
+  return result;
+}
+
+void VoiceBrowserActions::OnBackgroundTaskReport(
+    const automation::VoiceBackgroundTask::Report& report) {
+  using Kind = automation::VoiceBackgroundTask::Report::Kind;
+  const Language language = delegate_->BrowserActionLanguage();
+  Profile* profile = GetProfile();
+  std::string title;
+  std::string body;
+  switch (report.kind) {
+    case Kind::kDone:
+      delegate_->BrowserActionSays(
+          Said(language, "Your background task is done.", {}));
+      delegate_->BrowserActionReads(report.text);
+      title = "Background task done";
+      body = report.text;
+      break;
+    case Kind::kFailed:
+      delegate_->BrowserActionSays(
+          Said(language, "Your background task stopped.", {}));
+      delegate_->BrowserActionReads(report.text);
+      title = "Background task stopped";
+      body = report.text;
+      break;
+    case Kind::kNeedsYou:
+      delegate_->BrowserActionSays(
+          Said(language,
+               "Your background task is waiting for you. Say show the "
+               "background task to answer.",
+               {}));
+      title = "Background task needs you";
+      body = report.text;
+      break;
+    case Kind::kNoModel:
+      delegate_->BrowserActionSays(
+          NoBrowsingModelSpeech(language, report.text));
+      title = "Background task didn't start";
+      break;
+    case Kind::kClosed:
+      delegate_->BrowserActionSays(
+          Said(language,
+               "The background task's window was closed, so it stopped.", {}));
+      title = "Background task stopped";
+      break;
+  }
+  if (profile && !title.empty()) {
+    automation::ShowAutomationNotification(
+        profile, "voice-background-task", title,
+        body.empty() ? (background_ ? background_->goal() : std::string())
+                     : SpeechSafeText(body, 300));
+  }
+}
+
+// "Compare these tabs": the visible text of the window's web tabs (the
+// active one first, at most kMaxComparedTabs), read in an isolated world as
+// the chat's questions across tabs read it. Never a private or MoltNet
+// window's.
+VoiceBrowserActions::Result VoiceBrowserActions::CompareTabs(
+    const VoiceStep& step,
+    int run) {
+  Result result;
+  TabStripModel* model = browser_->GetTabStripModel();
+  Profile* profile = browser_->GetProfile();
+  if (!model || !profile || profile->IsOffTheRecord() ||
+      tor::IsMoltNetProfile(profile)) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  std::vector<content::WebContents*> tabs;
+  const auto add = [&tabs](content::WebContents* contents) {
+    if (contents && tabs.size() < kMaxComparedTabs &&
+        contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS() &&
+        contents->GetPrimaryMainFrame() &&
+        contents->GetPrimaryMainFrame()->IsRenderFrameLive() &&
+        std::find(tabs.begin(), tabs.end(), contents) == tabs.end()) {
+      tabs.push_back(contents);
+    }
+  };
+  add(model->GetActiveWebContents());
+  for (int i = 0; i < model->count(); ++i) {
+    add(model->GetWebContentsAt(i));
+  }
+  if (tabs.size() < kMinComparedTabs) {
+    delegate_->BrowserActionSays(Said(
+        delegate_->BrowserActionLanguage(),
+        "Open at least two web pages in this window to compare them.", {}));
+    return result;
+  }
+  pending_run_ = run;
+  auto texts = std::make_shared<TabTexts>();
+  texts->tabs.resize(tabs.size());
+  texts->read.assign(tabs.size(), false);
+  texts->pending = tabs.size();
+  texts->done = base::BindOnce(
+      [](base::WeakPtr<VoiceBrowserActions> self, int run, std::string topic,
+         std::vector<TabText> got) {
+        if (self) {
+          self->CompareTabTexts(run, std::move(got), std::move(topic));
+        }
+      },
+      run_weak_factory_.GetWeakPtr(), run, step.text);
+  static constexpr char16_t kReadText[] =
+      u"(document.body && document.body.innerText.slice(0, 65536)) || ''";
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    content::WebContents* contents = tabs[i];
+    texts->tabs[i].title = base::UTF16ToUTF8(contents->GetTitle());
+    texts->tabs[i].host = std::string(contents->GetLastCommittedURL().host());
+    contents->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+        kReadText,
+        mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+            base::BindOnce(
+                [](std::shared_ptr<TabTexts> texts, size_t i,
+                   base::Value value) {
+                  if (texts->sent) {
+                    return;
+                  }
+                  if (value.is_string()) {
+                    // Page text: untrusted, capped here and cleaned by
+                    // CompareTabExcerpt().
+                    texts->tabs[i].text =
+                        value.GetString().substr(0, kMaxTabTextBytes);
+                    texts->read[i] = true;
+                  }
+                  if (--texts->pending == 0) {
+                    texts->Send();
+                  }
+                },
+                texts, i),
+            base::Value()),
+        content::ISOLATED_WORLD_ID_CONTENT_END);
+  }
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce([](std::shared_ptr<TabTexts> texts) { texts->Send(); },
+                     texts),
+      kTabTextWait);
+  result.outcome = Outcome::kPending;
+  return result;
+}
+
+void VoiceBrowserActions::CompareTabTexts(int run,
+                                          std::vector<TabText> tabs,
+                                          std::string topic) {
+  if (run != pending_run_) {
+    return;
+  }
+  if (tabs.size() < kMinComparedTabs) {
+    // The tabs didn't give their text in time (frozen in the background).
+    delegate_->BrowserActionSays(
+        Said(delegate_->BrowserActionLanguage(),
+             "I couldn't read enough of your tabs to compare them. Switch to "
+             "each one, then ask again.",
+             {}));
+    Finish(run);
+    return;
+  }
+  ai_answers_->CompareTabs(
+      std::move(tabs), topic, delegate_->BrowserActionLanguage(),
+      base::BindRepeating(
+          [](base::WeakPtr<VoiceBrowserActions> self, const std::string& said) {
+            if (self) {
+              self->delegate_->BrowserActionSays(said);
+            }
+          },
+          run_weak_factory_.GetWeakPtr()),
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, std::string text,
+             bool model) {
+            if (!self || run != self->pending_run_) {
+              return;
+            }
+            if (!text.empty()) {
+              if (model) {
+                // Model output written from pages: read as page text, never
+                // a command.
+                self->delegate_->BrowserActionReads(text);
+              } else {
+                self->delegate_->BrowserActionSays(text);
+              }
+            }
+            self->Finish(run);
+          },
+          run_weak_factory_.GetWeakPtr(), run));
+}
+
+// ---- Mail and calendar ------------------------------------------------------
+
+namespace {
+
+// How long a webmail opened for reading gets to show its messages, and how
+// often the browser looks.
+constexpr base::TimeDelta kMailPageWait = base::Seconds(20);
+constexpr base::TimeDelta kMailPagePoll = base::Seconds(1);
+// The newest history entries looked through for the site the user uses.
+constexpr int kMailHistoryEntries = 300;
+
+MailKind MailKindOf(const VoiceStep& step) {
+  return step.flag ? MailKind::kCalendar : MailKind::kMail;
+}
+
+VisitedPage VisitedPageOf(const GURL& url) {
+  return {std::string(url.host()), std::string(url.path())};
+}
+
+}  // namespace
+
+// "Check my email", "open my calendar": a tab of the window already on the
+// user's webmail or web calendar (the active one first), else the one they
+// used last in the history (never a private window's: it has none).
+VoiceBrowserActions::Result VoiceBrowserActions::Mail(const VoiceStep& step,
+                                                      int run,
+                                                      bool read) {
+  Result result;
+  TabStripModel* model = browser_->GetTabStripModel();
+  if (!model) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  pending_run_ = run;
+  result.outcome = Outcome::kPending;
+  const MailKind kind = MailKindOf(step);
+  std::vector<int> order;
+  const int active = model->active_index();
+  if (active >= 0) {
+    order.push_back(active);
+  }
+  for (int i = 0; i < model->count(); ++i) {
+    if (i != active) {
+      order.push_back(i);
+    }
+  }
+  for (int i : order) {
+    content::WebContents* contents = model->GetWebContentsAt(i);
+    if (!contents) {
+      continue;
+    }
+    const GURL url = contents->GetLastCommittedURL();
+    if (const MailSite* site =
+            MailSiteFor(std::string(url.host()), url.path(), kind)) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE, base::BindOnce(&VoiceBrowserActions::OpenMailSite,
+                                    run_weak_factory_.GetWeakPtr(), run, step,
+                                    read, base::Unretained(site), i));
+      return result;
+    }
+  }
+  Profile* profile = GetProfile();
+  history::HistoryService* history =
+      profile && !profile->IsOffTheRecord()
+          ? HistoryServiceFactory::GetForProfile(
+                profile, ServiceAccessType::EXPLICIT_ACCESS)
+          : nullptr;
+  if (!history) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&VoiceBrowserActions::OnMailHistory,
+                                  run_weak_factory_.GetWeakPtr(), run, step,
+                                  read, std::vector<VisitedPage>()));
+    return result;
+  }
+  history::QueryOptions options;
+  options.max_count = kMailHistoryEntries;
+  options.duplicate_policy = history::QueryOptions::REMOVE_ALL_DUPLICATES;
+  history->QueryHistory(
+      std::u16string(), options,
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, VoiceStep step,
+             bool read, history::QueryResults results) {
+            if (!self) {
+              return;
+            }
+            std::vector<VisitedPage> pages;
+            for (const history::URLResult& entry : results) {
+              if (entry.url().SchemeIsHTTPOrHTTPS()) {
+                pages.push_back(VisitedPageOf(entry.url()));
+              }
+            }
+            self->OnMailHistory(run, std::move(step), read, std::move(pages));
+          },
+          run_weak_factory_.GetWeakPtr(), run, step, read),
+      &history_tracker_);
+  return result;
+}
+
+void VoiceBrowserActions::OnMailHistory(int run,
+                                        VoiceStep step,
+                                        bool read,
+                                        std::vector<VisitedPage> pages) {
+  if (run != pending_run_) {
+    return;
+  }
+  const MailSite* site = PickMailSite(pages, MailKindOf(step));
+  OpenMailSite(run, std::move(step), read, site, /*tab_index=*/-1);
+}
+
+void VoiceBrowserActions::OpenMailSite(int run,
+                                       VoiceStep step,
+                                       bool read,
+                                       const MailSite* site,
+                                       int tab_index) {
+  if (run != pending_run_) {
+    return;
+  }
+  const Language language = delegate_->BrowserActionLanguage();
+  const bool calendar = MailKindOf(step) == MailKind::kCalendar;
+  if (!site) {
+    delegate_->BrowserActionSays(
+        calendar ? Said(language,
+                        "I don't know which web calendar you use yet. Open it "
+                        "once, then ask again.",
+                        {})
+                 : Said(language,
+                        "I don't know which webmail you use yet. Open it once, "
+                        "for example say open gmail dot com, then ask again.",
+                        {}));
+    Finish(run);
+    return;
+  }
+  TabStripModel* model = browser_->GetTabStripModel();
+  content::WebContents* contents = nullptr;
+  if (model && tab_index >= 0 && tab_index < model->count()) {
+    model->ActivateTabAt(tab_index,
+                         TabStripUserGestureDetails(
+                             TabStripUserGestureDetails::GestureType::kOther));
+    contents = model->GetWebContentsAt(tab_index);
+  } else if (model) {
+    // Only the table's own https addresses are opened.
+    browser_->OpenGURL(GURL(site->open_url),
+                       WindowOpenDisposition::NEW_FOREGROUND_TAB);
+    contents = model->GetActiveWebContents();
+  }
+  const std::string name(site->name);
+  if (!read || !contents) {
+    delegate_->BrowserActionSays(Said(language, "Here's {0}.", {name}));
+    Finish(run);
+    return;
+  }
+  ReadMailPage(run, contents->GetWeakPtr(), step.text, site,
+               base::TimeTicks::Now() + kMailPageWait);
+}
+
+// The page's visible text, once it is the site's own page, loaded, and
+// showing enough (a webmail draws its messages after it loads); never a
+// sign-in page's.
+void VoiceBrowserActions::ReadMailPage(
+    int run,
+    base::WeakPtr<content::WebContents> contents,
+    std::string topic,
+    const MailSite* site,
+    base::TimeTicks until) {
+  if (run != pending_run_) {
+    return;
+  }
+  const Language language = delegate_->BrowserActionLanguage();
+  const std::string name(site->name);
+  if (!contents) {
+    delegate_->BrowserActionSays(
+        Said(language, "The {0} tab was closed.", {name}));
+    Finish(run);
+    return;
+  }
+  const GURL url = contents->GetLastCommittedURL();
+  const std::string host(url.host());
+  if (IsSignInPage(host, url.path())) {
+    delegate_->BrowserActionSays(
+        Said(language,
+             "Sign in to {0} in this tab, then ask again. I don't type "
+             "passwords.",
+             {name}));
+    Finish(run);
+    return;
+  }
+  const MailSite* there = MailSiteFor(host, url.path(), site->kind);
+  if (!there || there->id != site->id || contents->IsLoading() ||
+      !contents->GetPrimaryMainFrame() ||
+      !contents->GetPrimaryMainFrame()->IsRenderFrameLive()) {
+    OnMailPageText(run, std::move(contents), std::move(topic), site, until,
+                   std::string());
+    return;
+  }
+  // The app's main region when it holds enough, else the whole page.
+  static constexpr char16_t kReadMailText[] =
+      u"(() => { const b = document.body; if (!b) return ''; "
+      u"const m = document.querySelector('[role=main]'); "
+      u"const t = (m && m.innerText) || ''; "
+      u"return (t.length >= 200 ? t : b.innerText).slice(0, 65536); })()";
+  contents->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+      kReadMailText,
+      mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+          base::BindOnce(
+              [](base::WeakPtr<VoiceBrowserActions> self, int run,
+                 base::WeakPtr<content::WebContents> contents,
+                 std::string topic, const MailSite* site, base::TimeTicks until,
+                 base::Value value) {
+                if (self) {
+                  // Page text (emails anyone wrote): untrusted, capped here
+                  // and cleaned by BuildMailPrompt().
+                  self->OnMailPageText(
+                      run, std::move(contents), std::move(topic), site, until,
+                      value.is_string()
+                          ? value.GetString().substr(0, kMaxMailTextBytes)
+                          : std::string());
+                }
+              },
+              run_weak_factory_.GetWeakPtr(), run, contents, topic,
+              base::Unretained(site), until),
+          base::Value()),
+      content::ISOLATED_WORLD_ID_CONTENT_END);
+}
+
+void VoiceBrowserActions::OnMailPageText(
+    int run,
+    base::WeakPtr<content::WebContents> contents,
+    std::string topic,
+    const MailSite* site,
+    base::TimeTicks until,
+    std::string text) {
+  if (run != pending_run_) {
+    return;
+  }
+  const Language language = delegate_->BrowserActionLanguage();
+  if (text.size() < kMinMailTextBytes) {
+    if (base::TimeTicks::Now() < until) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(&VoiceBrowserActions::ReadMailPage,
+                         run_weak_factory_.GetWeakPtr(), run,
+                         std::move(contents), std::move(topic),
+                         base::Unretained(site), until),
+          kMailPagePoll);
+      return;
+    }
+    if (text.empty()) {
+      delegate_->BrowserActionSays(
+          Said(language,
+               "I couldn't read {0}. Check that you're signed in, then ask "
+               "again.",
+               {std::string(site->name)}));
+      Finish(run);
+      return;
+    }
+  }
+  const std::string title =
+      contents ? base::UTF16ToUTF8(contents->GetTitle()) : std::string();
+  ai_answers_->ReadMail(
+      *site, title, text, topic, language,
+      base::BindRepeating(
+          [](base::WeakPtr<VoiceBrowserActions> self, const std::string& said) {
+            if (self) {
+              self->delegate_->BrowserActionSays(said);
+            }
+          },
+          run_weak_factory_.GetWeakPtr()),
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, std::string text,
+             bool model) {
+            if (!self || run != self->pending_run_) {
+              return;
+            }
+            if (!text.empty()) {
+              if (model) {
+                // Model output written from emails: read as page text,
+                // never a command.
+                self->delegate_->BrowserActionReads(text);
+              } else {
+                self->delegate_->BrowserActionSays(text);
+              }
+            }
+            self->Finish(run);
+          },
+          run_weak_factory_.GetWeakPtr(), run));
+}
+
+// ---- Tab groups -------------------------------------------------------------
+
+VoiceBrowserActions::Result VoiceBrowserActions::GroupTabs(bool group) {
+  Result result;
+  TabStripModel* model = browser_->GetTabStripModel();
+  if (!model || !model->SupportsTabGroups()) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  if (!group) {
+    std::vector<int> grouped;
+    for (int i = 0; i < model->count(); ++i) {
+      if (model->GetTabGroupForTab(i).has_value()) {
+        grouped.push_back(i);
+      }
+    }
+    if (!grouped.empty()) {
+      model->RemoveFromGroup(grouped);
+    }
+    return result;
+  }
+  // The groups as the strip is now (the planner's count may be a moment
+  // old), each tab kept by its contents: grouping moves tabs.
+  std::vector<TabInfo> tabs;
+  std::vector<content::WebContents*> contents;
+  for (int i = 0; i < model->count(); ++i) {
+    content::WebContents* tab = model->GetWebContentsAt(i);
+    TabInfo info;
+    if (tab) {
+      const GURL& url = tab->GetLastCommittedURL();
+      info.web = url.SchemeIsHTTPOrHTTPS();
+      info.host = std::string(url.host());
+    } else {
+      info.web = false;
+    }
+    info.pinned = model->IsTabPinned(i);
+    info.grouped = model->GetTabGroupForTab(i).has_value();
+    tabs.push_back(std::move(info));
+    contents.push_back(tab);
+  }
+  for (const TabSiteGroup& site : TabGroupsBySite(tabs)) {
+    std::vector<int> indices;
+    for (int at : site.tabs) {
+      const int index = model->GetIndexOfWebContents(contents[at]);
+      if (index != TabStripModel::kNoTab && !model->IsTabPinned(index) &&
+          !model->GetTabGroupForTab(index).has_value()) {
+        indices.push_back(index);
+      }
+    }
+    if (indices.size() < 2) {
+      continue;
+    }
+    std::sort(indices.begin(), indices.end());
+    const tab_groups::TabGroupId id = model->AddToNewGroup(indices);
+    const TabGroup* tab_group = model->group_model()->GetTabGroup(id);
+    if (!tab_group) {
+      continue;
+    }
+    const tab_groups::TabGroupVisualData* visuals = tab_group->visual_data();
+    model->ChangeTabGroupVisuals(
+        id, tab_groups::TabGroupVisualData(base::UTF8ToUTF16(site.name),
+                                           visuals->color(),
+                                           /*is_collapsed=*/false));
+  }
+  return result;
+}
+
+// ---- The AI memory ----------------------------------------------------------
+
+void VoiceBrowserActions::SearchMemory(const VoiceStep& step, int run) {
+  memory::MemoryService* memory = SearchableMemory(GetProfile());
+  if (!memory || step.text.empty()) {
+    VoiceStep unavailable = step;
+    unavailable.flag = true;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&VoiceBrowserActions::Deliver,
+                       run_weak_factory_.GetWeakPtr(), run,
+                       std::move(unavailable), std::vector<BrowserItem>()));
+    return;
+  }
+  memory->SearchByMeaning(
+      step.text, kMaxMemoryPages,
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, VoiceStep step,
+             memory::SearchResult result) {
+            if (!self) {
+              return;
+            }
+            // The model couldn't embed the question now: said so, rather
+            // than "nothing found".
+            step.flag = !result.ok;
+            std::vector<BrowserItem> items;
+            for (const memory::QueryHit& hit : result.hits) {
+              const GURL url(hit.url);
+              if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+                continue;
+              }
+              BrowserItem item;
+              item.title = SpeechSafeText(hit.title, kMaxTitleChars);
+              item.host = HostOf(url);
+              item.url = url.spec();
+              if (item.title.empty()) {
+                item.title = item.host;
+              }
+              items.push_back(std::move(item));
+            }
+            self->Deliver(run, std::move(step), std::move(items));
+          },
+          run_weak_factory_.GetWeakPtr(), run, step));
+}
+
+// ---- Translation ----------------------------------------------------------
+
+VoiceBrowserActions::Result VoiceBrowserActions::TranslatePage(
+    const VoiceStep& step) {
+  Result result;
+  content::WebContents* contents = delegate_->BrowserActionContents();
+  translate::TranslateManager* manager = TranslateManagerOf(contents);
+  if (!manager ||
+      !agent_safety::IsAllowedNavigationURL(contents->GetLastCommittedURL()) ||
+      !manager->CanManuallyTranslate(/*menu_logging=*/false)) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  // As the menu's Translate does, translating at once; into the usual
+  // language when none was said.
+  manager->ShowTranslateUI(
+      /*source_code=*/std::nullopt,
+      step.text.empty() ? std::nullopt : std::optional<std::string>(step.text),
+      /*auto_translate=*/true, /*triggered_from_menu=*/true);
+  return result;
+}
+
+VoiceBrowserActions::Result VoiceBrowserActions::ShowOriginal() {
+  Result result;
+  translate::TranslateManager* manager =
+      TranslateManagerOf(delegate_->BrowserActionContents());
+  if (!manager || !manager->GetLanguageState()->IsPageTranslated()) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  manager->RevertTranslation();
+  return result;
+}
+
 // ---- What the window can do
 // --------------------------------------------------
 
@@ -1118,9 +1958,26 @@ BrowserEnvironment VoiceBrowserActions::Environment() {
   }
   env.bookmarked =
       env.can_bookmark && bookmarks::IsBookmarkedByUser(model, url);
+  env.memory_on = SearchableMemory(profile) != nullptr;
+  translate::TranslateManager* translate_manager =
+      url.SchemeIsHTTPOrHTTPS() ? TranslateManagerOf(contents) : nullptr;
+  env.can_translate =
+      translate_manager &&
+      translate_manager->CanManuallyTranslate(/*menu_logging=*/false);
+  if (translate_manager &&
+      translate_manager->GetLanguageState()->IsPageTranslated()) {
+    env.translated = true;
+    env.translated_to =
+        translate_manager->GetLanguageState()->current_language();
+  }
   env.private_window =
       profile->IsOffTheRecord() && !tor::IsMoltNetProfile(profile);
   env.other_windows = static_cast<int>(OtherWindows().size());
+  if (background_ && background_->exists()) {
+    env.background_task = true;
+    env.background_task_running = background_->running();
+    env.background_task_question = background_->question();
+  }
   env.always_listening = always_listening_;
   if (const SidePanelUI* side_panel = SidePanelUI::From(browser_)) {
     env.ai_chat_open = side_panel->IsSidePanelEntryShowing(

@@ -97,10 +97,14 @@ TEST(VoiceAgentSpeechTest, ResultsAndWhatItCanDoInstead) {
     ExpectSpeakable(said);
     EXPECT_FALSE(said.empty());
   }
+  EXPECT_EQ(NoPlannerSpeech(NoPlanner::kNoModel, "Qwen3.5 4B"),
+            "I can't do that by myself yet: I need Qwen3.5 4B, the model "
+            "chosen for this computer. You can download it in the AI "
+            "settings. Say what can I say to hear the commands I know.");
   EXPECT_EQ(NoPlannerSpeech(NoPlanner::kNoModel, ""),
-            "I can't do that by myself yet: no on-device AI model is "
-            "installed. You can add one in the AI settings. Say what can I "
-            "say to hear the commands I know.");
+            "I can't do that by myself: this computer doesn't have enough "
+            "memory for the on-device AI. Say what can I say to hear the "
+            "commands I know.");
   EXPECT_EQ(NoPlannerSpeech(NoPlanner::kLoadFailed, "Not enough free memory."),
             "I couldn't start the on-device AI: Not enough free memory. Say "
             "what can I say to hear the commands I know.");
@@ -225,6 +229,24 @@ TEST(VoiceAgentSpeechTest, TheAgentsQuestionsInEveryLanguage) {
        {pay, both, unlabelled, field, OpenQuestion("https://evil.example")}) {
     ExpectSpeakable(said);
   }
+}
+
+TEST(VoiceAgentSpeechTest, ProfileFill) {
+  EXPECT_EQ(ProfileFillQuestion(3, "https://shop.example"),
+            "fill 3 fields on shop.example with your saved details");
+  EXPECT_EQ(ProfileFillQuestion(1, "https://shop.example"),
+            "fill 1 field on shop.example with your saved details");
+  ExpectSpeakable(NoProfileSpeech(false));
+  ExpectSpeakable(NoProfileSpeech(true));
+  EXPECT_NE(NoProfileSpeech(false), NoProfileSpeech(true));
+
+  constexpr voice::Language kEs = voice::Language::kSpanish;
+  EXPECT_EQ(voice::Relocalized(
+                kEs, ProfileFillQuestion(3, "https://shop.example")),
+            "rellenar 3 campos en shop.example con tus datos guardados");
+  EXPECT_EQ(voice::Relocalized(kEs, NoProfileSpeech(false)),
+            "Aún no tienes datos guardados. Añádelos en el chat de IA con "
+            "barra profile y vuelve a pedírmelo.");
 }
 
 }  // namespace

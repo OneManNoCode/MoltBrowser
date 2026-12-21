@@ -123,6 +123,42 @@ constexpr CommandPattern kPatterns[] = {
     // --- The rest of the browser (voice_browser_logic.h) ------------------
     // Before sites and choices: "abre mis marcadores" is no site called
     // "mis marcadores", and "abre la última descarga" no item of the page.
+    // Una tarea en segundo plano, detenida o mostrada.
+    {K::kStopBackgroundTask,
+     "(para|deten|cancela|termina) la tarea [que esta] en segundo plano"},
+    {K::kShowBackgroundTask,
+     "(muestra|muestrame|ensena|ensename|abre) la tarea [que esta] en "
+     "segundo plano"},
+    {K::kShowBackgroundTask, "como va la tarea [que esta] en segundo plano"},
+    {K::kBackgroundTask, "en segundo plano {text}"},
+    {K::kBackgroundTask, "{text} en segundo plano"},
+    // El correo y el calendario web del usuario (voice_mail.h).
+    {K::kOpenMail,
+     "(abre|muestrame|ensename|ve a|llevame a) [mi] (correo|email|bandeja "
+     "de entrada|correo electronico)"},
+    {K::kOpenCalendar,
+     "(abre|muestrame|ensename|ve a|llevame a) [mi] (calendario|agenda)"},
+    {K::kCheckMail,
+     "(revisa|revisame|lee|leeme|resume|resumeme|mira) [mi] (correo|email|"
+     "emails|bandeja de entrada|correo electronico)"},
+    {K::kCheckMail,
+     "que hay [de nuevo|nuevo] en mi (correo|email|bandeja de entrada)"},
+    {K::kCheckMail,
+     "(tengo|hay) [algun|un] (correo|correos|email|emails|mensaje|mensajes) "
+     "[nuevo|nuevos]"},
+    {K::kCheckMail,
+     "(tengo|hay) [algun|un] (correo|correos|email|emails|mensaje|mensajes) "
+     "(de|sobre) {text}"},
+    {K::kCheckMail, "busca en mi (correo|email|bandeja de entrada) {text}"},
+    {K::kCheckCalendar,
+     "que tengo (hoy|para hoy|en mi calendario|en mi agenda)"},
+    {K::kCheckCalendar, "que hay en mi (calendario|agenda) [hoy|para hoy]"},
+    {K::kCheckCalendar,
+     "(revisa|revisame|lee|leeme|mira) mi (calendario|agenda)"},
+    {K::kCheckCalendar,
+     "(tengo|hay) [alguna|algun] (reunion|reuniones|cita|citas|evento|"
+     "eventos) hoy"},
+    {K::kCheckCalendar, "(cuando es|a que hora es) mi {text}"},
     {K::kStartOver,
      "(empecemos de nuevo|empecemos otra vez|empieza de cero|empecemos de "
      "cero|desde cero|volvamos a empezar|vamos a empezar de nuevo|empezar "
@@ -162,6 +198,53 @@ constexpr CommandPattern kPatterns[] = {
     {K::kBookmarkPage,
      "(guarda|guardar|anade|anadir|agrega|agregar) (esta pagina|la "
      "pagina|esto|este sitio) (en|a) [mis|los] favoritos"},
+    // Traducción: "traduce" solo es esta página; el idioma va tras "al",
+    // "a" o "en".
+    {K::kTranslatePage,
+     "(traduce|traducir|traduceme|traducime) [esta pagina|la pagina|esto|"
+     "este sitio|este articulo]"},
+    {K::kTranslatePage,
+     "(traduce|traducir|traduceme|traducime) [esta pagina|la pagina|esto|"
+     "este sitio|este articulo] (al|a|en) {text}"},
+    {K::kTranslatePage,
+     "(muestra|muestrame|pon|ponme|lee|leeme) (esta pagina|la pagina|esto) "
+     "en {text}"},
+    {K::kShowOriginal,
+     "(muestra|muestrame|ver|vuelve a|volver a|pon) [el|la] (original|pagina "
+     "original|texto original|version original)"},
+    {K::kShowOriginal,
+     "(deshaz|deshacer|quita|quitar|para|parar) [la] traduccion"},
+    {K::kShowOriginal, "deja de traducir [esta pagina|la pagina]"},
+    // La memoria de la IA: una página leída antes, por su tema.
+    {K::kFindInMemory,
+     "(busca|buscame|encuentra|encuentrame|abre|muestrame) (ese|el|esa|la) "
+     "(articulo|pagina|post|noticia|receta|video) (que lei|que vi|que mire|"
+     "que estaba leyendo) (sobre|de|acerca de) {text}"},
+    {K::kFindInMemory,
+     "(busca|buscame|encuentra|encuentrame|abre|muestrame) (ese|el|esa|la) "
+     "(articulo|pagina|post|noticia|receta|video) (sobre|de|acerca de) {text} "
+     "que (lei|vi|mire)"},
+    {K::kFindInMemory,
+     "(busca|buscar|mira) en [mi] [la] memoria [de la ia] {text}"},
+    // Pestañas agrupadas por sitio.
+    {K::kCompareTabs,
+     "compara [todas] [estas|mis|las] [pestanas|paginas] [abiertas]"},
+    {K::kCompareTabs,
+     "compara [todas] [estas|mis|las] (pestanas|paginas) [abiertas] (en|por|"
+     "segun|en cuanto a) {text}"},
+    {K::kCompareTabs,
+     "que dicen (mis|estas|las) [pestanas|paginas] [abiertas] (sobre|de|"
+     "acerca de) {text}"},
+    {K::kTidyTabs,
+     "(ordena|ordename|organiza|organizame|agrupa|agrupame|recoge) [todas] "
+     "[mis|las|estas] pestanas [por sitio|por web]"},
+    {K::kTidyTabs, "pon [todas] [mis|las] pestanas en grupos"},
+    {K::kUngroupTabs,
+     "(desagrupa|desagrupar|desagrupame) [todas] [mis|las|estas] pestanas"},
+    {K::kUngroupTabs,
+     "(quita|quitar|deshaz|deshacer|borra|borrar) [todos] [los] grupos [de "
+     "pestanas]"},
+    {K::kUngroupTabs, "saca [todas] [mis|las] pestanas de [sus|los] grupos"},
     {K::kListBookmarks,
      "(abre|abrir|muestra|muestrame|mostrar|lee|leeme|lista|dime) [todos] "
      "(mis|los) (marcadores|favoritos)"},
@@ -360,6 +443,37 @@ constexpr CommandPattern kPatterns[] = {
      C::kTextField},
     {K::kReadBack, "(leelo|leemelo) [otra vez|de nuevo]", C::kTextField},
     {K::kReadBack, "que (he escrito|escribi)", C::kTextField},
+    // Reescribir con la IA del dispositivo; el estilo va en las palabras.
+    {K::kRewriteField,
+     "(reescribe|reescribelo|reescribela|reformula|reformulalo|mejora|"
+     "mejoralo|pule|pulelo) [esto|el texto|este texto|mi texto|el mensaje|"
+     "este mensaje|mi mensaje|la respuesta|mi respuesta|el comentario|mi "
+     "comentario|el correo|mi correo]",
+     C::kTextField},
+    {K::kRewriteField,
+     "(reescribe|reescribelo|reescribela|reformula|reformulalo|mejora|"
+     "mejoralo|pule|pulelo) [esto|el texto|este texto|mi texto|el mensaje|"
+     "este mensaje|mi mensaje|la respuesta|mi respuesta|el comentario|mi "
+     "comentario|el correo|mi correo] (para que sea|para que suene|que sea|"
+     "y hazlo|y hazla|mas|de forma|de manera|en tono) {text}",
+     C::kTextField},
+    {K::kRewriteField,
+     "(hazlo|hazla|ponlo|ponla|dejalo|dejala) (mas corto|mas corta|mas "
+     "breve|mas conciso|mas largo|mas larga|mas detallado|mas formal|mas "
+     "profesional|mas educado|mas amable|mas cercano|mas informal|mas "
+     "claro|mas clara)",
+     C::kTextField},
+    {K::kRewriteField,
+     "(haz|pon|deja) (esto|el texto|este texto|el mensaje|este mensaje|la "
+     "respuesta|el comentario|el correo) (mas corto|mas corta|mas breve|mas "
+     "largo|mas larga|mas formal|mas profesional|mas educado|mas amable|mas "
+     "cercano|mas informal|mas claro|mas clara)",
+     C::kTextField},
+    {K::kRewriteField,
+     "(corrige|arregla|revisa) (la|las|los|mi|mis) (gramatica|ortografia|"
+     "faltas|errores|faltas de ortografia|puntuacion) [de esto|del texto|"
+     "del mensaje|aqui]",
+     C::kTextField},
     {K::kSubmit,
      "(envia|enviar|envialo|manda|mandar|mandalo|envia el mensaje|busca|"
      "buscar|listo|hecho|intro|enter|ya esta)",
@@ -690,10 +804,16 @@ constexpr CommandPattern kPatterns[] = {
      "(dime|leeme) que dice (la pagina|esta pagina|el articulo|este "
      "articulo|el texto) (sobre|de|acerca de) {query}",
      C::kAlways, V::kAskTopic},
+    {K::kAskPage, "(resume|resumir|resumeme) (el|este) (video|clip)",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage, "(haz|hazme|dame|dime) un resumen (del|de este) (video|clip)",
+     C::kAlways, V::kAskVideo},
+    {K::kAskPage, "de que (trata|va|habla) (este|el) (video|clip)", C::kAlways,
+     V::kAskVideo},
+    {K::kAskPage, "que dice (el|este) (video|clip)", C::kAlways, V::kAskVideo},
     {K::kAskPage,
      "de que (trata|va|habla) [esta pagina|la pagina|este articulo|el "
-     "articulo|esto|este video|el video|esta web|el texto|este texto|la "
-     "noticia|esta noticia]",
+     "articulo|esto|esta web|el texto|este texto|la noticia|esta noticia]",
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "que dice (la pagina|esta pagina|el articulo|este articulo|el texto|"
@@ -701,8 +821,7 @@ constexpr CommandPattern kPatterns[] = {
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "(resume|resumir|resumeme|haz un resumen de|hazme un resumen de) "
-     "[esto|eso|la pagina|esta pagina|el articulo|este articulo|el texto|el "
-     "video|este video]",
+     "[esto|eso|la pagina|esta pagina|el articulo|este articulo|el texto]",
      C::kAlways, V::kAskAbout},
     {K::kAskPage,
      "(dame|dime|leeme|hazme|haz) un resumen [de (esto|eso|la pagina|esta "
@@ -940,7 +1059,8 @@ constexpr CommandInfo kInfos[] = {
      "principales, qué dice sobre algo, quién la escribió, el precio. La IA "
      "del dispositivo responde a partir del texto de la página, brevemente, "
      "y dice cuando la página no lo dice. \"Cuéntame más\" sigue con los "
-     "pasajes siguientes.",
+     "pasajes siguientes. En un video, \"resume este video\" abre su "
+     "transcripción y responde a partir de ella.",
      "de qué trata esta página"},
     // Choosing.
     {K::kChoose, "Elegir",
@@ -960,6 +1080,10 @@ constexpr CommandInfo kInfos[] = {
      "borra la última palabra", C::kTextField},
     {K::kClearField, "Escribir", "Vacía el campo.", "borra el campo",
      C::kTextField},
+    {K::kRewriteField, "Escribir",
+     "Reescribe lo que has escrito con la IA del dispositivo: más corto, más "
+     "formal, más cercano o con la ortografía corregida.",
+     "hazlo más formal", C::kTextField},
     {K::kReadBack, "Escribir", "Lee lo que has escrito.",
      "lee lo que he escrito", C::kTextField},
     {K::kSubmit, "Escribir", "Envía lo que has escrito.", "envía",
@@ -1002,6 +1126,46 @@ constexpr CommandInfo kInfos[] = {
     // The browser itself.
     {K::kBookmarkPage, "El navegador", "Añade esta página a los marcadores.",
      "añade esta página a mis marcadores"},
+    {K::kTranslatePage, "El navegador",
+     "Traduce esta página en este ordenador, a tu idioma o al que digas.",
+     "traduce esta página al francés"},
+    {K::kShowOriginal, "El navegador", "Muestra una página traducida como era.",
+     "muestra el original"},
+    {K::kFindInMemory, "El navegador",
+     "Encuentra una página que leíste antes por su tema, en la memoria de la "
+     "IA.",
+     "busca el artículo que leí sobre placas solares"},
+    {K::kTidyTabs, "El navegador", "Agrupa las pestañas de cada sitio.",
+     "ordena mis pestañas"},
+    {K::kCompareTabs, "El navegador",
+     "Compara las páginas abiertas en esta ventana con la IA del "
+     "dispositivo, o pregunta qué dicen sobre algo.",
+     "compara estas pestañas por precio"},
+    {K::kBackgroundTask, "El navegador",
+     "Pide a la IA una tarea en una ventana aparte mientras sigues; te "
+     "avisa al terminar, y te pregunta antes de nada que no se pueda "
+     "deshacer.",
+     "busca vuelos a Lisboa en segundo plano"},
+    {K::kShowBackgroundTask, "El navegador",
+     "Muestra la ventana de la tarea en segundo plano y di cómo va.",
+     "muestra la tarea en segundo plano"},
+    {K::kStopBackgroundTask, "El navegador",
+     "Detén la tarea en segundo plano y cierra su ventana.",
+     "para la tarea en segundo plano"},
+    {K::kCheckMail, "El navegador",
+     "Escucha qué hay en tu bandeja de entrada, o busca algo en ella: lo lee "
+     "la IA del dispositivo en el correo web donde tienes la sesión.",
+     "tengo algún correo de Ana"},
+    {K::kOpenMail, "El navegador",
+     "Abre el correo web que usas (Gmail, Outlook y otros).", "abre mi correo"},
+    {K::kCheckCalendar, "El navegador",
+     "Escucha qué tienes hoy en tu calendario web, leído por la IA del "
+     "dispositivo.",
+     "qué tengo hoy"},
+    {K::kOpenCalendar, "El navegador", "Abre el calendario web que usas.",
+     "abre mi calendario"},
+    {K::kUngroupTabs, "El navegador", "Saca las pestañas de sus grupos.",
+     "desagrupa mis pestañas"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",
      "quita este marcador"},
     {K::kListBookmarks, "El navegador",

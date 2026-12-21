@@ -48,6 +48,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <set>
 #include <string>
 #include <string_view>
@@ -403,7 +404,7 @@ void CheckTurn(const VoiceTurn& turn,
         CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
         CHECK_GE(step.index, 0);
         CHECK_LE(step.index,
-                 static_cast<int>(molt_ai::voice::PageQuestionKind::kMore));
+                 static_cast<int>(molt_ai::voice::PageQuestionKind::kVideo));
         CHECK(!step.target.valid());
         break;
       case VoiceStepKind::kRead:
@@ -435,6 +436,22 @@ void CheckTurn(const VoiceTurn& turn,
         if (step.browser_action == molt_ai::voice::BrowserAction::kOpenUrl) {
           CHECK(step.url.substr(0, 7) == "http://" ||
                 step.url.substr(0, 8) == "https://");
+        }
+        if (step.browser_action ==
+            molt_ai::voice::BrowserAction::kCompareTabs) {
+          CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
+        }
+        if (step.browser_action ==
+            molt_ai::voice::BrowserAction::kBackgroundTask) {
+          CHECK(!step.text.empty());
+          CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
+        }
+        if (step.browser_action == molt_ai::voice::BrowserAction::kCheckMail) {
+          CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
+        }
+        if (step.browser_action == molt_ai::voice::BrowserAction::kOpenMail) {
+          // Only opened: nothing of the user's words goes along.
+          CHECK(step.text.empty());
         }
         if (step.browser_action == molt_ai::voice::BrowserAction::kAskAI) {
           CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
@@ -678,18 +695,19 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     }
     if (utterance.size() >= 3 && utterance[0] == '&' && utterance[1] == ' ') {
       // The browser gathered its list (bookmarks, history, downloads, its
-      // own buttons) for a step that asked, with a name to find in it: the
-      // entries are the user's or a page's words.
+      // own buttons, the AI memory's pages) for a step that asked, with a
+      // name to find in it: the entries are the user's or a page's words.
       static constexpr molt_ai::voice::BrowserAction kLists[] = {
           molt_ai::voice::BrowserAction::kListBookmarks,
           molt_ai::voice::BrowserAction::kListHistory,
           molt_ai::voice::BrowserAction::kListDownloads,
           molt_ai::voice::BrowserAction::kListBrowserUi,
+          molt_ai::voice::BrowserAction::kSearchMemory,
       };
       VoiceStep asked;
       asked.kind = VoiceStepKind::kBrowserAction;
-      asked.browser_action =
-          kLists[static_cast<unsigned char>(utterance[2]) % 4];
+      asked.browser_action = kLists[static_cast<unsigned char>(utterance[2]) %
+                                    std::size(kLists)];
       asked.text =
           std::string(utterance.substr(std::min<size_t>(utterance.size(), 4)));
       asked.index =

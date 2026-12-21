@@ -85,6 +85,7 @@ class VoiceAgentPlanner : public voice::VoicePlanner {
   void OnModelChecked(int run,
                       base::WeakPtr<content::WebContents> contents,
                       std::string goal,
+                      std::string user_data,
                       ModelCheck check);
   void OnAction(const WebAgent::Step& step);
   // A step Start()'s run carried out: reported to the delegate.
@@ -119,6 +120,9 @@ class VoiceAgentPlanner : public voice::VoicePlanner {
   // Changes with every Start() and Cancel(): late answers are dropped.
   int run_ = 0;
   bool has_plan_ = false;
+  // The run fills a form from the saved profile (voice_form_fill.h): its
+  // steps aren't kept for routines, nor its values logged.
+  bool profile_fill_ = false;
   int question_ = 0;
   bool declined_ = false;
   // Replay(): the step, whether its action was picked, whether it ran, and
