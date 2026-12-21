@@ -1,12 +1,12 @@
 {
- "resume_run": "50741537708",
+ "resume_run": "50775918541",
  "run_tests": true,
  "e2e_only": false,
  "e2e_runs": "typed",
  "e2e_speech_check": false,
  "e2e_field_trials": "",
  "e2e_model": "qwen3.5-4b",
- "request": "Ninety-fourth build (incremental on the ninety-third, run 50741537708): the ninety-third's compile fixes for comparing tabs and a prompts browser test; covers comparing tabs, the browsing model chosen by the browser, and tasks in the background. Runs the unit and browser tests and the typed spoken suite.",
+ "request": "Ninety-fifth build (incremental on the ninety-fourth, run 50775918541): a task in the background starts its agent once the start page has loaded (VoiceBackgroundTaskBrowserTest.RunsInAWindowOfItsOwnAndReports). Runs the unit and browser tests and the typed spoken suite.",
  "e2e_scenarios": "",
  "vendor_dump": false
 }
