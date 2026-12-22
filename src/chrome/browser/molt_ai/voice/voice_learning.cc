@@ -289,6 +289,32 @@ void VoiceLearning::HintFailed(std::string_view host, SitePart part) {
   Changed();
 }
 
+PreferenceAdded VoiceLearning::RememberPreference(std::string_view said) {
+  if (!loaded_) {
+    return PreferenceAdded::kRefused;
+  }
+  const PreferenceAdded added =
+      AddPreference(data_.preferences, said, NowUnix());
+  if (added != PreferenceAdded::kRefused) {
+    Changed();
+  }
+  return added;
+}
+
+size_t VoiceLearning::ForgetPreferences(std::string_view about) {
+  size_t forgotten = 0;
+  if (about.empty()) {
+    forgotten = data_.preferences.size();
+    data_.preferences.clear();
+  } else {
+    forgotten = voice::ForgetPreferences(data_.preferences, about);
+  }
+  if (forgotten) {
+    Changed();
+  }
+  return forgotten;
+}
+
 size_t VoiceLearning::ForgetWord(std::string_view phrase) {
   const size_t forgotten = data_.vocabulary.Forget(phrase);
   if (forgotten) {
@@ -313,6 +339,7 @@ void VoiceLearning::ForgetEverything(base::OnceClosure done) {
   }
   data_.vocabulary.Clear();
   data_.hints.Clear();
+  data_.preferences.clear();
   Changed();
   task_runner_->PostTaskAndReply(
       FROM_HERE,

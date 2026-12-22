@@ -413,6 +413,26 @@ constexpr CommandPattern kPatterns[] = {
      "(recuerdalo|guardalo|memorizalo) como [rutina|una rutina] [llamada] "
      "{name}"},
     {K::kRememberRoutine, "guarda esta rutina como {name}"},
+    // Preferencias guardadas (voice_preferences.h): despues de "recuerda
+    // esto como {name}" (una rutina), antes de "olvida {name}".
+    {K::kForgetPreferences, "(olvida|borra|elimina) [todas] mis preferencias"},
+    {K::kForgetPreferences,
+     "(olvida|borra|elimina|olvidate de) todo [lo] que recuerdas [de mi|sobre "
+     "mi]"},
+    {K::kForgetPreference,
+     "(olvida|borra|elimina|quita) [mi|la] preferencia (de|sobre|del|de la) "
+     "{text}"},
+    {K::kForgetPreference,
+     "(olvida|borra|elimina|quita) [mi|la] preferencia {text}"},
+    {K::kForgetPreference, "(olvida|olvidate de) que {text}"},
+    {K::kListPreferences, "que (recuerdas|sabes) (de|sobre) mi"},
+    {K::kListPreferences,
+     "(cuales son|lee|leeme|dime|di) [todas] mis preferencias"},
+    {K::kListPreferences, "mis preferencias"},
+    {K::kRememberPreference,
+     "(recuerda|acuerdate de|ten en cuenta|toma nota de) que {text}"},
+    {K::kRememberPreference, "recuerda {text}"},
+    {K::kRememberPreference, "mi preferencia es [que] {text}"},
     {K::kForgetRoutine,
      "(olvida|borra|elimina|quita) [la|mi] rutina [llamada] {name}"},
     {K::kForgetRoutine, "(olvida|olvidate de) {name}"},
@@ -1243,8 +1263,19 @@ constexpr CommandInfo kInfos[] = {
      "olvida la palabra Queen"},
     {K::kForgetLearning, "Rutinas",
      "Olvida todo lo que el navegador aprendió de ti: rutinas, palabras, "
-     "correcciones y pistas de sitios.",
+     "correcciones, pistas de sitios y preferencias guardadas.",
      "olvida todo lo que aprendiste"},
+    // Preferencias guardadas.
+    {K::kRememberPreference, "Preferencias",
+     "Guarda una preferencia, en este dispositivo; el agente la sigue cuando "
+     "aplica.",
+     "recuerda que prefiero asiento de pasillo"},
+    {K::kListPreferences, "Preferencias",
+     "Escucha las preferencias que guardaste.", "que recuerdas de mi"},
+    {K::kForgetPreference, "Preferencias", "Olvida una preferencia guardada.",
+     "olvida mi preferencia sobre asientos"},
+    {K::kForgetPreferences, "Preferencias",
+     "Olvida todas las preferencias guardadas.", "olvida mis preferencias"},
     // Voice mode itself.
     {K::kVoiceModeOn, "Modo de voz",
      "Empieza a escuchar (escrito en el panel del modo Agente).",

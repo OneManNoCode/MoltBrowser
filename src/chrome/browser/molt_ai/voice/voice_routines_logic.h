@@ -53,6 +53,7 @@
 #include "chrome/browser/molt_ai/voice/voice_command.h"
 #include "chrome/browser/molt_ai/voice/voice_hints.h"
 #include "chrome/browser/molt_ai/voice/voice_planner.h"
+#include "chrome/browser/molt_ai/voice/voice_preferences.h"
 #include "chrome/services/molt_ai/inference/engine/raw_ptr_exclusion.h"
 
 namespace molt_ai {
@@ -65,6 +66,8 @@ inline constexpr size_t kMaxThisSteps = 20;
 // before routines belonged to a profile are offered by voice only when
 // they are no more (the user must have heard every name a "yes" keeps).
 inline constexpr size_t kMaxRoutinesRead = 10;
+// Saved preferences read out at most (the newest).
+inline constexpr size_t kMaxPreferencesRead = 5;
 // "My news (2)" to "my news (99)": the names a routine brought in under a
 // name in use may take (UniqueRoutineName()).
 inline constexpr int kMaxRoutineNameCopies = 99;
@@ -112,6 +115,9 @@ struct LearningEnvironment {
   std::vector<std::string> words;
   // The learned hint for the active tab's site (empty host: none).
   SiteHint hint;
+  // The saved preferences (voice_preferences.h), oldest first, whatever
+  // |enabled| says.
+  std::vector<SavedPreference> preferences;
 };
 
 // What a kLearning step asks the glue to do (VoiceStep::index).
@@ -128,6 +134,10 @@ enum class LearningOp : int {
   // or not this profile's ("no"). |count|: unclaimed_version.
   kClaimRoutines = 7,
   kDeclineRoutines = 8,
+  // Saved preferences (voice_preferences.h). |text|: what to remember
+  // (PreferenceText()); what the ones to forget are about ("" every one).
+  kRememberPreference = 9,
+  kForgetPreferences = 10,
 };
 
 struct RoutineStep {

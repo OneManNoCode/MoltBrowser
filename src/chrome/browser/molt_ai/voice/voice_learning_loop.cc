@@ -207,6 +207,7 @@ LearningEnvironment VoiceLearningLoop::Environment(
       env.words.push_back(entry.heard);
     }
   }
+  env.preferences = learning->preferences();
   if (env.enabled) {
     if (const SiteHint* hint = learning->hints().Find(host)) {
       env.hint = *hint;
@@ -672,6 +673,37 @@ void VoiceLearningLoop::RunStep(const VoiceStep& step) {
                      {name}),
           /*interrupt=*/false);
       return;
+    case LearningOp::kRememberPreference:
+      switch (learning->RememberPreference(step.text)) {
+        case PreferenceAdded::kAdded:
+          Say(Said(controller_->language(), "Okay. I'll remember: {0}.",
+                   {name}),
+              /*interrupt=*/false);
+          return;
+        case PreferenceAdded::kAlreadyKept:
+          Say(Said(controller_->language(), "I already remember that: {0}.",
+                   {name}),
+              /*interrupt=*/false);
+          return;
+        case PreferenceAdded::kRefused:
+          Say("I couldn't save that. Try again in a moment.",
+              /*interrupt=*/false);
+          return;
+      }
+      return;
+    case LearningOp::kForgetPreferences: {
+      const size_t forgotten = learning->ForgetPreferences(step.text);
+      const Language language = controller_->language();
+      Say(forgotten == 0
+              ? Said(language, "I don't have a saved preference about {0}.",
+                     {name})
+          : forgotten == 1
+              ? Said(language, "Done. I forgot that preference.", {})
+              : Said(language, "Done. I forgot {0} preferences.",
+                     {std::to_string(forgotten)}),
+          /*interrupt=*/false);
+      return;
+    }
     case LearningOp::kForgetEverything:
       recorder_.Clear();
       pending_.reset();

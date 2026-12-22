@@ -146,6 +146,9 @@ void VoiceBackgroundTask::StartAgent() {
   const int run = run_;
   agent_ = std::make_unique<WebAgent>(contents_.get(),
                                       &BrowserAIRuntime::GetInstance());
+  if (!preferences_.empty()) {
+    agent_->SetPreferences(preferences_);
+  }
   agent_->Start(goal_,
                 base::BindRepeating(&VoiceBackgroundTask::OnStep,
                                     weak_factory_.GetWeakPtr()),

@@ -242,6 +242,13 @@ enum class VoiceCommandKind : uint8_t {
   kOpenMail,
   kCheckCalendar,
   kOpenCalendar,
+  // Saved preferences (voice_preferences.h), given to the web agent:
+  // kept (|text|: what to remember), one forgotten (|text|: what it is
+  // about), all forgotten, listed.
+  kRememberPreference,
+  kForgetPreference,
+  kForgetPreferences,
+  kListPreferences,
 };
 
 // kCompareTabs: the window's web tabs compared at most, and the least that
@@ -251,7 +258,7 @@ inline constexpr size_t kMinComparedTabs = 2;
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kOpenCalendar;
+    VoiceCommandKind::kListPreferences;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 

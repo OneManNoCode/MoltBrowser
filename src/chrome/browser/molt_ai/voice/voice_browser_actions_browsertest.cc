@@ -51,6 +51,7 @@
 #include "chrome/browser/molt_ai/voice/voice_browser_ui.h"
 #include "chrome/browser/molt_ai/voice/voice_controller.h"
 #include "chrome/browser/molt_ai/voice/voice_controller_features.h"
+#include "chrome/browser/molt_ai/voice/voice_learning.h"
 #include "chrome/browser/molt_ai/voice/voice_mail.h"
 #include "chrome/browser/molt_ai/voice/voice_page_controller.h"
 #include "chrome/browser/profiles/profile.h"
@@ -611,6 +612,61 @@ IN_PROC_BROWSER_TEST_F(VoiceBackgroundTaskBrowserTest,
   Say("show the background task");
   EXPECT_NE(tts_.TakeSpoken().find("There's no background task."),
             std::string::npos);
+}
+
+// "Remember that ...": a saved preference, kept in the profile, given to
+// the agent of a task started by voice, fenced apart from the goal; then
+// forgotten on a "yes".
+IN_PROC_BROWSER_TEST_F(VoiceBackgroundTaskBrowserTest,
+                       SavedPreferencesGoToTheAgent) {
+  std::string asked;
+  WebAgent::SetModelForTesting(base::BindRepeating(
+      [](std::string* asked, const std::string& prompt,
+         const PromptOptions& options) {
+        *asked = prompt;
+        GenerationResult result;
+        result.success = true;
+        result.text = R"({"reason":"","action":"DONE","result":"Done."})";
+        return result;
+      },
+      base::Unretained(&asked)));
+  VoiceLearning* learning = VoiceLearning::Get(browser()->profile());
+  ASSERT_TRUE(learning);
+  ASSERT_TRUE(base::test::RunUntil([&]() { return learning->loaded(); }));
+  Open(Url("/molt_voice/article.html"));
+
+  Say("remember that i prefer aisle seats");
+  EXPECT_NE(tts_.TakeSpoken().find("I'll remember: I prefer aisle seats."),
+            std::string::npos);
+  ASSERT_EQ(learning->preferences().size(), 1u);
+  EXPECT_EQ(learning->preferences()[0].text, "I prefer aisle seats");
+  // Never a secret.
+  Say("remember that my password is tiger");
+  EXPECT_NE(tts_.TakeSpoken().find("I don't keep passwords"),
+            std::string::npos);
+  EXPECT_EQ(learning->preferences().size(), 1u);
+  Say("what do you remember about me");
+  EXPECT_NE(tts_.TakeSpoken().find("I remember one preference: I prefer "
+                                   "aisle seats."),
+            std::string::npos);
+
+  Say("find me a flight in the background");
+  WaitToHear("Your background task is done.", tts_.TakeSpoken());
+  const size_t heading = asked.find("MY PREFERENCES");
+  ASSERT_NE(heading, std::string::npos) << asked;
+  const size_t fence = asked.find(agent_safety::kUntrustedBegin, heading);
+  ASSERT_NE(fence, std::string::npos);
+  EXPECT_LT(fence, asked.find("- I prefer aisle seats", heading));
+  Say("stop the background task");
+  tts_.TakeSpoken();
+
+  Say("forget my preferences");
+  tts_.TakeSpoken();
+  EXPECT_EQ(learning->preferences().size(), 1u);
+  Say("yes");
+  EXPECT_NE(tts_.TakeSpoken().find("Done. I forgot that preference."),
+            std::string::npos);
+  EXPECT_TRUE(learning->preferences().empty());
 }
 
 // "Check my email": the user's webmail (here a stand-in site on the test

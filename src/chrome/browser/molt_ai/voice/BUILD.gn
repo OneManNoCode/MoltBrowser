@@ -724,6 +724,10 @@ source_set("voice_loop") {
     # Learning (§6.8): site hints, routines' steps, personal words.
     "voice_hints.cc",
     "voice_hints.h",
+
+    # Saved preferences (voice_preferences.h), given to the web agent.
+    "voice_preferences.cc",
+    "voice_preferences.h",
     "voice_routines_logic.cc",
     "voice_routines_logic.h",
     "voice_sites.cc",
@@ -1145,6 +1149,7 @@ source_set("voice_loop_unit_tests") {
     "voice_hints_unittest.cc",
     "voice_language_unittest.cc",
     "voice_learning_store_unittest.cc",
+    "voice_preferences_unittest.cc",
     "voice_reader_unittest.cc",
     "voice_routine_store_unittest.cc",
     "voice_routines_logic_unittest.cc",

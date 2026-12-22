@@ -177,6 +177,52 @@ TEST(VoiceLearningStoreTest, DeclinedRoutines) {
             std::to_string(last + 1 - kMaxDeclinedRoutines));
 }
 
+TEST(VoiceLearningStoreTest, Preferences) {
+  LearnedData data;
+  ASSERT_EQ(AddPreference(data.preferences, "i prefer aisle seats", kNow),
+            PreferenceAdded::kAdded);
+  ASSERT_EQ(AddPreference(data.preferences, "I'm vegetarian", kNow + 1),
+            PreferenceAdded::kAdded);
+  const std::string json = SerializeLearning(data);
+  LearnedData read = ParseLearning(json, kNow + 10);
+  ASSERT_EQ(read.preferences.size(), 2u);
+  EXPECT_EQ(read.preferences[0].text, "I prefer aisle seats");
+  EXPECT_EQ(read.preferences[0].saved, kNow);
+  EXPECT_EQ(read.preferences[1].text, "I'm vegetarian");
+  EXPECT_EQ(SerializeLearning(read), json);
+  // Kept however long ago they were said (they aren't aged), and with
+  // learning off.
+  data.learn = false;
+  read = ParseLearning(SerializeLearning(data),
+                       kNow + 10 * kVocabularyLifetimeSeconds);
+  EXPECT_EQ(read.preferences.size(), 2u);
+
+  // A hostile file: what looks secret, says nothing, repeats or isn't a
+  // preference's shape is dropped; the newest kept past the cap.
+  std::string hostile =
+      "{\"version\":1,\"preferences\":[7,{\"text\":\"My password is "
+      "x\",\"last\":1},{\"text\":\"it\",\"last\":1},{\"text\":\"card "
+      "4111111111111111\",\"last\":1},{\"text\":\"no time\"},"
+      "{\"text\":\"I like tea\\u202e\\u0007\",\"last\":2},"
+      "{\"text\":\"i like tea\",\"last\":3}";
+  for (size_t i = 0; i < kMaxPreferences + 5; ++i) {
+    hostile += ",{\"text\":\"I like color " + std::to_string(i) +
+               "x\",\"last\":" + std::to_string(10 + i) + "}";
+  }
+  hostile += "]}";
+  read = ParseLearning(hostile, kNow);
+  ASSERT_EQ(read.preferences.size(), kMaxPreferences);
+  EXPECT_EQ(read.preferences.back().text,
+            "I like color " + std::to_string(kMaxPreferences + 4) + "x");
+  for (const SavedPreference& preference : read.preferences) {
+    EXPECT_FALSE(LooksSecret(preference.text));
+    EXPECT_EQ(preference.text.find('\x07'), std::string::npos);
+  }
+  // Not a list: nothing.
+  EXPECT_TRUE(ParseLearning("{\"version\":1,\"preferences\":{}}", kNow)
+                  .preferences.empty());
+}
+
 }  // namespace
 }  // namespace voice
 }  // namespace molt_ai

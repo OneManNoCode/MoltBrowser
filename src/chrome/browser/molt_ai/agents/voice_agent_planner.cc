@@ -182,6 +182,10 @@ void VoiceAgentPlanner::Start(content::WebContents* contents,
                      std::move(goal), std::move(user_data)));
 }
 
+void VoiceAgentPlanner::SetPreferences(std::string preferences) {
+  preferences_ = std::move(preferences);
+}
+
 void VoiceAgentPlanner::OnModelChecked(
     int run,
     base::WeakPtr<content::WebContents> contents,
@@ -219,6 +223,10 @@ void VoiceAgentPlanner::OnModelChecked(
   profile_fill_ = !user_data.empty();
   if (profile_fill_) {
     agent_->SetUserData(std::move(user_data), kProfileFillActions);
+  } else if (!preferences_.empty()) {
+    // A form fill copies saved details only; any other run is given the
+    // saved preferences, for its choices.
+    agent_->SetPreferences(preferences_);
   }
   agent_->Start(goal,
                 base::BindRepeating(&VoiceAgentPlanner::OnStep,

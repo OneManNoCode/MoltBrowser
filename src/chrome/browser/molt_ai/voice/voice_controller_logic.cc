@@ -866,6 +866,18 @@ class Planner : public TurnPlanner {
       case K::kForgetLearning:
         ForgetLearning();
         break;
+      case K::kRememberPreference:
+        RememberPreference(command.text);
+        break;
+      case K::kForgetPreference:
+        ForgetPreference(command.text);
+        break;
+      case K::kForgetPreferences:
+        ForgetPreference(std::string());
+        break;
+      case K::kListPreferences:
+        ListPreferences();
+        break;
 
       // Voice mode itself.
       case K::kVoiceModeOn: {
@@ -3346,9 +3358,94 @@ class Planner : public TurnPlanner {
   void ForgetLearning() {
     std::vector<VoiceStep> steps;
     steps.push_back(LearningStep(LearningOp::kForgetEverything, std::string()));
-    Say("That's your routines, the words and corrections I learned, and the "
-        "site hints.");
+    Say("That's your routines, the words and corrections I learned, the site "
+        "hints and your saved preferences.");
     AskToConfirm(std::move(steps), "forget everything I learned from you");
+  }
+
+  // ---- Saved preferences (voice_preferences.h) ---------------------------
+
+  void RememberPreference(const std::string& said) {
+    if (!env_.learning.routines_available) {
+      Say("I can't keep preferences here.");
+      return;
+    }
+    std::string text = PreferenceText(said);
+    if (text.empty()) {
+      Say("Say remember that, then what you prefer. For example: remember "
+          "that I prefer aisle seats.");
+      return;
+    }
+    if (LooksSecret(text)) {
+      Say("I don't keep passwords, codes or numbers like that as a "
+          "preference. Keep them in the vault.");
+      return;
+    }
+    Status("Saving your preference");
+    Add(LearningStep(LearningOp::kRememberPreference, std::move(text)));
+  }
+
+  // |about|: what the preferences to forget are about; "" every one.
+  void ForgetPreference(const std::string& about) {
+    const std::vector<SavedPreference>& kept = env_.learning.preferences;
+    if (!env_.learning.routines_available || kept.empty()) {
+      Say("You haven't saved any preferences.");
+      return;
+    }
+    std::vector<VoiceStep> steps;
+    steps.push_back(LearningStep(LearningOp::kForgetPreferences, about));
+    if (about.empty()) {
+      AskToConfirm(std::move(steps),
+                   kept.size() == 1
+                       ? std::string("forget your saved preference")
+                       : Tr("forget your {0} saved preferences",
+                            {std::to_string(kept.size())}));
+      return;
+    }
+    const std::vector<size_t> matches = MatchPreferences(kept, about);
+    if (matches.empty()) {
+      Say(Tr("I don't have a saved preference about {0}.", {PageText(about)}));
+      return;
+    }
+    if (matches.size() == 1) {
+      AskToConfirm(std::move(steps),
+                   Tr("forget this preference: {0}",
+                      {PageText(kept[matches.front()].text)}));
+      return;
+    }
+    std::vector<std::string> read;
+    for (size_t i = 0; i < matches.size() && i < kMaxPreferencesRead; ++i) {
+      read.push_back(PageText(kept[matches[i]].text));
+    }
+    Say(Tr("{0} preferences are about {1}: {2}.",
+           {std::to_string(matches.size()), PageText(about),
+            JoinSpokenList(read, env_.language)}));
+    AskToConfirm(std::move(steps), "forget them");
+  }
+
+  void ListPreferences() {
+    const std::vector<SavedPreference>& kept = env_.learning.preferences;
+    if (!env_.learning.routines_available || kept.empty()) {
+      Say("You haven't saved any preferences. Say remember that, then what "
+          "you prefer.");
+      return;
+    }
+    // The newest first.
+    std::vector<std::string> read;
+    for (auto it = kept.rbegin();
+         it != kept.rend() && read.size() < kMaxPreferencesRead; ++it) {
+      read.push_back(PageText(it->text));
+    }
+    const std::string list = JoinSpokenList(read, env_.language);
+    if (kept.size() == 1) {
+      Say(Tr("I remember one preference: {0}.", {list}));
+    } else if (kept.size() > read.size()) {
+      Say(Tr("I remember {0} preferences. The newest: {1}.",
+             {std::to_string(kept.size()), list}));
+    } else {
+      Say(Tr("I remember {0} preferences: {1}.",
+             {std::to_string(kept.size()), list}));
+    }
   }
 
   // ---- Conversation ------------------------------------------------------

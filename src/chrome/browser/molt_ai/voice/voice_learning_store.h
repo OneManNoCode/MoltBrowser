@@ -12,12 +12,19 @@
 //                     "last": 1800000000}],
 //    "hints": [{"host": "www.youtube.com", "search": "Search",
 //               "list": "", "player": "Video player", "last": 1800000000}],
-//    "declined_routines": ["voice_1790000000_1"]}
+//    "declined_routines": ["voice_1790000000_1"],
+//    "preferences": [{"text": "I prefer aisle seats", "last": 1800000000}]}
 //
 // "declined_routines" (round 43, profile-routines): the ids of routines
 // from before routines belonged to a profile that the user said in this
 // profile aren't theirs (voice_routine_store.h), so they aren't offered
 // here again. An older browser ignores the key.
+//
+// "preferences": what the user asked voice mode to remember about them
+// (voice_preferences.h), oldest first; each read back through
+// AddPreference(), so one that looks secret, says nothing or repeats
+// another is dropped, and at most kMaxPreferences are kept. An older
+// browser ignores the key.
 //
 // The file is read as untrusted (another program, or an old version, may
 // have written it): over kMaxLearningFileBytes, not JSON, or another
@@ -37,6 +44,7 @@
 #include <vector>
 
 #include "chrome/browser/molt_ai/voice/voice_hints.h"
+#include "chrome/browser/molt_ai/voice/voice_preferences.h"
 #include "chrome/browser/molt_ai/voice/voice_vocabulary.h"
 
 namespace molt_ai {
@@ -63,6 +71,9 @@ struct LearnedData {
   // a script id, as AutomationStorage takes it), oldest first, without
   // repeats, at most kMaxDeclinedRoutines.
   std::vector<std::string> declined_routines;
+  // Saved preferences (voice_preferences.h), oldest first. Kept and used
+  // whatever |learn| says: the user saves each on purpose.
+  std::vector<SavedPreference> preferences;
 
   bool empty() const { return vocabulary.empty() && hints.empty(); }
 };

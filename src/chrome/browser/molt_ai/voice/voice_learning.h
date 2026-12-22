@@ -128,10 +128,22 @@ class VoiceLearning : public base::SupportsUserData::Data {
   void HintWorked(std::string_view host, SitePart part, std::string_view name);
   void HintFailed(std::string_view host, SitePart part);
 
+  // Saved preferences (voice_preferences.h): kept and used whatever the
+  // switch says (the user saves each on purpose), never learned. Nothing is
+  // kept until loaded() (RememberPreference() refuses then).
+  const std::vector<SavedPreference>& preferences() const {
+    return data_.preferences;
+  }
+  PreferenceAdded RememberPreference(std::string_view said);
+  // The preferences |about| names (MatchPreferences()) forgotten; all of
+  // them when |about| is empty. Returns how many.
+  size_t ForgetPreferences(std::string_view about);
+
   // Forgetting (whatever the switch says).
   size_t ForgetWord(std::string_view phrase);
   bool ForgetHint(std::string_view host);
-  // Words, corrections, hints and every routine taught by voice.
+  // Words, corrections, hints, saved preferences and every routine taught
+  // by voice.
   void ForgetEverything(base::OnceClosure done);
 
   // Routines (in the profile's storage, voice_routine_store.h).

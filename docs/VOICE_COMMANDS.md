@@ -1197,11 +1197,36 @@ said.
 
 - `(forget | delete | remove) the (word | name | phrase | correction) {name}`
 
-**Forget everything the browser learned from you: routines, words, corrections and site hints.** For example: "forget everything you learned".
+**Forget everything the browser learned from you: routines, words, corrections, site hints and saved preferences.** For example: "forget everything you learned".
 
 - `(forget | delete | erase) (everything | all) [that] you (learned | learnt | know) [about me | from me]`
 - `(forget | delete | erase) (everything | all) [that] youve (learned | learnt) [about me | from me]`
 - `(forget | delete | erase) (everything | all) [that] you have (learned | learnt) [about me | from me]`
+
+## Preferences
+
+**Save a preference, kept on this device; the agent follows it where it applies.** For example: "remember that I prefer aisle seats".
+
+- `(remember | keep in mind | note) that {text}`
+- `remember {text}`
+- `my preference is [that] {text}`
+
+**Hear the preferences you saved.** For example: "what do you remember about me".
+
+- `what do you (remember | know) about [me | my preferences]`
+- `(what are | list | read | tell me | say) [all] my preferences`
+- `my preferences`
+
+**Forget a saved preference.** For example: "forget my preference about seats".
+
+- `(forget | delete | remove) [my | the] preference (about | for | on) {text}`
+- `(forget | delete | remove) [my | the] preference {text}`
+- `(forget | stop remembering) that (i | im | my) {text}`
+
+**Forget every saved preference.** For example: "forget my preferences".
+
+- `(forget | delete | erase | clear) [all] [of] my preferences`
+- `(forget | delete | erase) (everything | all) [that] you remember about me`
 
 ## Voice mode
 
