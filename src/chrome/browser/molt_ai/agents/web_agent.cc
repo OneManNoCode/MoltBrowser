@@ -1703,6 +1703,7 @@ agent_prompt::PromptInput WebAgent::BuildPromptInput() const {
       observation_.HasSelectable() &&
       agent_actions::HasAction(actions, agent_actions::ActionType::kSelect);
   input.user_data = user_data_;
+  input.preferences = preferences_;
   if (plan_.has_plan()) {
     // Model output: agent_prompt fences it, apart from the GOAL.
     input.plan = agent_plan::DescribePlan(plan_.plan());
@@ -2205,6 +2206,7 @@ void WebAgent::AskPlanner() {
   input.replan_reason = replan_reason_;
   input.retry_note = plan_retry_note_;
   input.max_plan_steps = static_cast<int>(agent_plan::kMaxPlanSteps);
+  input.preferences = preferences_;
   agent_prompt::AgentPrompt prompt = agent_prompt::BuildPlanPrompt(input);
 
   PromptOptions opts;

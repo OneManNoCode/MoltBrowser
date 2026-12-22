@@ -1,12 +1,12 @@
 {
- "resume_run": "50822393423",
+ "resume_run": "50935998004",
  "run_tests": true,
- "e2e_only": true,
+ "e2e_only": false,
  "e2e_runs": "typed",
  "e2e_speech_check": false,
  "e2e_field_trials": "",
  "e2e_model": "qwen3.5-4b",
- "request": "Ninety-eighth build (spoken suite only, on the ninety-seventh's build, run 50822393423): the typed spoken suite, now that its setup carries on when a third-party apt source refuses.",
+ "request": "Hundredth build (incremental on the ninety-ninth, run 50935998004): the saved-preferences browser test compiles. Runs the unit and browser tests and the typed spoken suite.",
  "e2e_scenarios": "",
  "vendor_dump": false
 }

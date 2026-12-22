@@ -162,6 +162,10 @@ class VoicePlanner {
                      const std::string& heard,
                      const PageMap& map,
                      Delegate* delegate) = 0;
+  // The user's saved preferences (voice_preferences.h: PreferencesForAgent())
+  // for the next Start()'s run, which gives them to the model apart from
+  // the goal; "" for none.
+  virtual void SetPreferences(std::string preferences) {}
   // Replays |step|, a step a run carried out before (a routine's), in
   // |contents|, without the model: on the page as it is now, with every
   // check a run's own step gets, and its questions asked through the

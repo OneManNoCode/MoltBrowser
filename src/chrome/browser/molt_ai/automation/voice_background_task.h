@@ -27,6 +27,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
@@ -88,6 +89,13 @@ class VoiceBackgroundTask : public content::WebContentsObserver {
              const std::string& goal,
              ReportCallback report);
 
+  // The user's saved preferences (voice_preferences.h:
+  // PreferencesForAgent()) for the next Start()'s agent, which gives them
+  // to the model apart from the goal (WebAgent::SetPreferences()).
+  void SetPreferences(std::string preferences) {
+    preferences_ = std::move(preferences);
+  }
+
   // Stops the agent and closes its window.
   void Stop();
 
@@ -127,6 +135,7 @@ class VoiceBackgroundTask : public content::WebContentsObserver {
   std::unique_ptr<WebAgent> agent_;
   ReportCallback report_;
   std::string goal_;
+  std::string preferences_;
   std::string question_;
   int question_id_ = 0;
   int steps_ = 0;

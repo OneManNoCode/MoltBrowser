@@ -166,7 +166,28 @@ bool CarriesText(K kind) {
          // The rest of the browser: a bookmark's name, what to find in the
          // history, the question for the AI.
          kind == K::kOpenBookmark || kind == K::kOpenFromHistory ||
-         kind == K::kAskAI;
+         kind == K::kAskAI ||
+         // Saved preferences: what to remember, what to forget.
+         kind == K::kRememberPreference || kind == K::kForgetPreference;
+}
+
+// Kinds whose text is said or not ("check my email", "check my email for
+// invoices"): the language, the query, what to compare on, the goal, what
+// to look for.
+bool MayCarryText(K kind) {
+  return CarriesText(kind) || kind == K::kTranslatePage ||
+         kind == K::kFindInMemory || kind == K::kRewriteField ||
+         kind == K::kCompareTabs || kind == K::kBackgroundTask ||
+         kind == K::kCheckMail || kind == K::kCheckCalendar;
+}
+
+// The text is there when the kind needs it, and only when it may.
+void CheckText(const VoiceCommand& command) {
+  if (CarriesText(command.kind) || command.or_type) {
+    CHECK(!command.text.empty());
+  } else if (!MayCarryText(command.kind)) {
+    CHECK(command.text.empty());
+  }
 }
 
 bool Same(const VoiceCommand& a, const VoiceCommand& b) {
@@ -217,7 +238,7 @@ void CheckUtterance(uint8_t flags,
   CheckClean(command.site_words, kMaxUtteranceBytes);
   CheckClean(command.whole_query, kMaxUtteranceBytes);
   // Text, too, for "pick ..." into a focused field (VoiceCommand::or_type).
-  CHECK_EQ(!command.text.empty(), CarriesText(command.kind) || command.or_type);
+  CheckText(command);
   if (command.or_type) {
     CHECK(command.kind == K::kChoose);
     CHECK(context.text_field_focused);
@@ -274,8 +295,7 @@ void CheckUtterance(uint8_t flags,
     CHECK_EQ(repaired->command.heard, command.heard);
     CheckClean(repaired->text, kMaxUtteranceBytes);
     CheckClean(repaired->command.text, kMaxCommandTextBytes);
-    CHECK_EQ(!repaired->command.text.empty(),
-             CarriesText(repaired->command.kind) || repaired->command.or_type);
+    CheckText(repaired->command);
     CheckSite(repaired->command.site);
     CheckChoice(repaired->command.choice);
   }

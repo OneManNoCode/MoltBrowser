@@ -33,6 +33,7 @@
 #include "chrome/browser/molt_ai/voice/voice_browser_logic.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_ui.h"
 #include "chrome/browser/molt_ai/voice/voice_controller.h"
+#include "chrome/browser/molt_ai/voice/voice_learning.h"
 #include "chrome/browser/molt_ai/voice/voice_page_controller.h"
 #include "chrome/browser/molt_ai/voice/voice_speech_text.h"
 #include "chrome/browser/profiles/profile.h"
@@ -1255,6 +1256,10 @@ VoiceBrowserActions::Result VoiceBrowserActions::StartBackgroundTask(
   if (!background_) {
     background_ = std::make_unique<automation::VoiceBackgroundTask>();
   }
+  // Null for off-the-record profiles (refused above).
+  const VoiceLearning* learning = VoiceLearning::Get(profile);
+  background_->SetPreferences(
+      learning ? PreferencesForAgent(learning->preferences()) : std::string());
   content::WebContents* contents = delegate_->BrowserActionContents();
   const GURL start = contents ? contents->GetLastCommittedURL() : GURL();
   if (!background_->Start(

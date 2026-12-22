@@ -66,6 +66,7 @@ class VoiceAgentPlanner : public voice::VoicePlanner {
              const std::string& heard,
              const voice::PageMap& map,
              Delegate* delegate) override;
+  void SetPreferences(std::string preferences) override;
   void Replay(content::WebContents* contents,
               const voice::PlannerStep& step,
               Delegate* delegate) override;
@@ -123,6 +124,8 @@ class VoiceAgentPlanner : public voice::VoicePlanner {
   // The run fills a form from the saved profile (voice_form_fill.h): its
   // steps aren't kept for routines, nor its values logged.
   bool profile_fill_ = false;
+  // SetPreferences()'s, given to each run but a form fill's.
+  std::string preferences_;
   int question_ = 0;
   bool declined_ = false;
   // Replay(): the step, whether its action was picked, whether it ran, and

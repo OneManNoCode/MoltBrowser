@@ -644,10 +644,10 @@ constexpr SpokenAnswer kAnswers[] = {
      "modo agente."},
     {"I haven't learned the word {0}.", "No he aprendido la palabra {0}."},
     {"forget the word {0}", "olvidar la palabra {0}"},
-    {"That's your routines, the words and corrections I learned, and the "
-     "site hints.",
-     "Eso son tus rutinas, las palabras y correcciones que aprendí y las "
-     "pistas de los sitios."},
+    {"That's your routines, the words and corrections I learned, the site "
+     "hints and your saved preferences.",
+     "Eso son tus rutinas, las palabras y correcciones que aprendí, las "
+     "pistas de los sitios y tus preferencias guardadas."},
     {"forget everything I learned from you",
      "olvidar todo lo que aprendí de ti"},
     {"I couldn't find it on this page.", "No lo he encontrado en esta página."},
@@ -1514,6 +1514,42 @@ constexpr SpokenAnswer kAnswers[] = {
     {"I couldn't read {0}. Check that you're signed in, then ask again.",
      "No pude leer {0}. Comprueba que tienes la sesión iniciada y vuelve a "
      "preguntar."},
+    // Saved preferences (voice_preferences.h).
+    {"I can't keep preferences here.", "Aquí no puedo guardar preferencias."},
+    {"Say remember that, then what you prefer. For example: remember that I "
+     "prefer aisle seats.",
+     "Di recuerda que, y lo que prefieres. Por ejemplo: recuerda que prefiero "
+     "asiento de pasillo."},
+    {"I don't keep passwords, codes or numbers like that as a preference. "
+     "Keep them in the vault.",
+     "No guardo contraseñas, códigos ni números así como preferencia. "
+     "Guárdalos en la bóveda."},
+    {"Saving your preference", "Guardando tu preferencia"},
+    {"You haven't saved any preferences.",
+     "No has guardado ninguna preferencia."},
+    {"You haven't saved any preferences. Say remember that, then what you "
+     "prefer.",
+     "No has guardado ninguna preferencia. Di recuerda que, y lo que "
+     "prefieres."},
+    {"forget your saved preference", "olvidar tu preferencia guardada"},
+    {"forget your {0} saved preferences",
+     "olvidar tus {0} preferencias guardadas"},
+    {"I don't have a saved preference about {0}.",
+     "No tengo ninguna preferencia guardada sobre {0}."},
+    {"forget this preference: {0}", "olvidar esta preferencia: {0}"},
+    {"{0} preferences are about {1}: {2}.",
+     "{0} preferencias son sobre {1}: {2}."},
+    {"forget them", "olvidarlas"},
+    {"I remember one preference: {0}.", "Recuerdo una preferencia: {0}."},
+    {"I remember {0} preferences. The newest: {1}.",
+     "Recuerdo {0} preferencias. Las más recientes: {1}."},
+    {"I remember {0} preferences: {1}.", "Recuerdo {0} preferencias: {1}."},
+    {"Okay. I'll remember: {0}.", "De acuerdo. Lo recordaré: {0}."},
+    {"I already remember that: {0}.", "Eso ya lo recuerdo: {0}."},
+    {"I couldn't save that. Try again in a moment.",
+     "No pude guardarlo. Inténtalo de nuevo en un momento."},
+    {"Done. I forgot that preference.", "Hecho. Olvidé esa preferencia."},
+    {"Done. I forgot {0} preferences.", "Hecho. Olvidé {0} preferencias."},
 };
 
 }  // namespace

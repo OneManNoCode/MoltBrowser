@@ -350,6 +350,14 @@ class WebAgent : public content::WebContentsObserver,
     allowed_actions_ = actions;
   }
 
+  // The user's saved preferences (voice_preferences.h: "- text" lines,
+  // read by the browser from the profile) go with every plan and action
+  // request as MY PREFERENCES, fenced: they inform the run's choices and
+  // never widen its goal or its checks. Set before Start().
+  void SetPreferences(std::string preferences) {
+    preferences_ = std::move(preferences);
+  }
+
   // How this run has observed pages so far.
   const ObservationCounts& observation_counts() const {
     return observation_counts_;
@@ -601,6 +609,8 @@ class WebAgent : public content::WebContentsObserver,
   // SetUserData(): the saved details, the actions the run may take, and
   // whether the user allowed the FILL_FORM now running.
   std::string user_data_;
+  // SetPreferences()'s.
+  std::string preferences_;
   agent_actions::ActionSet allowed_actions_ = ~agent_actions::ActionSet{0};
   bool fill_allowed_ = false;
   bool holds_page_ = false;

@@ -844,9 +844,34 @@ primera que encaja con todo lo que dijiste.
 - `(olvida | borra | elimina | quita) la (palabra | correccion | frase) {name}`
 - `(olvida | borra | elimina | quita) el nombre {name}`
 
-**Olvida todo lo que el navegador aprendió de ti: rutinas, palabras, correcciones y pistas de sitios.** Por ejemplo: "olvida todo lo que aprendiste".
+**Olvida todo lo que el navegador aprendió de ti: rutinas, palabras, correcciones, pistas de sitios y preferencias guardadas.** Por ejemplo: "olvida todo lo que aprendiste".
 
 - `(olvida | borra | elimina | olvidate de) todo [lo] que (aprendiste | has aprendido | sabes) [de mi | sobre mi]`
+
+## Preferencias
+
+**Guarda una preferencia, en este dispositivo; el agente la sigue cuando aplica.** Por ejemplo: "recuerda que prefiero asiento de pasillo".
+
+- `(recuerda | acuerdate de | ten en cuenta | toma nota de) que {text}`
+- `recuerda {text}`
+- `mi preferencia es [que] {text}`
+
+**Escucha las preferencias que guardaste.** Por ejemplo: "que recuerdas de mi".
+
+- `que (recuerdas | sabes) (de | sobre) mi`
+- `(cuales son | lee | leeme | dime | di) [todas] mis preferencias`
+- `mis preferencias`
+
+**Olvida una preferencia guardada.** Por ejemplo: "olvida mi preferencia sobre asientos".
+
+- `(olvida | borra | elimina | quita) [mi | la] preferencia (de | sobre | del | de la) {text}`
+- `(olvida | borra | elimina | quita) [mi | la] preferencia {text}`
+- `(olvida | olvidate de) que {text}`
+
+**Olvida todas las preferencias guardadas.** Por ejemplo: "olvida mis preferencias".
+
+- `(olvida | borra | elimina) [todas] mis preferencias`
+- `(olvida | borra | elimina | olvidate de) todo [lo] que recuerdas [de mi | sobre mi]`
 
 ## Modo de voz
 

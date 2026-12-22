@@ -34,6 +34,8 @@ constexpr char kSearch[] = "search";
 constexpr char kList[] = "list";
 constexpr char kPlayer[] = "player";
 constexpr char kDeclinedRoutines[] = "declined_routines";
+constexpr char kPreferences[] = "preferences";
+constexpr char kText[] = "text";
 // A script id, at most (AutomationStorage's).
 constexpr size_t kMaxRoutineIdBytes = 128;
 
@@ -132,6 +134,14 @@ std::string SerializeLearning(const LearnedData& data) {
     declined.Append(id);
   }
   root.Set(kDeclinedRoutines, std::move(declined));
+  base::ListValue preferences;
+  for (const SavedPreference& preference : data.preferences) {
+    base::DictValue d;
+    d.Set(kText, preference.text);
+    d.Set(kLast, static_cast<double>(preference.saved));
+    preferences.Append(std::move(d));
+  }
+  root.Set(kPreferences, std::move(preferences));
   std::string out;
   if (!base::JSONWriter::Write(root, &out)) {
     return std::string();
@@ -214,6 +224,15 @@ LearnedData ParseLearning(std::string_view json, int64_t now_unix) {
     }
     AddDeclinedRoutines(data.declined_routines, ids);
   }
+  // Each through the checks a preference said now goes through: oldest
+  // first, so the newest stay past the cap.
+  each(kPreferences, [&](const base::DictValue& d) {
+    const std::string* text = StringOf(d, kText);
+    const std::optional<int64_t> last = TimeOf(d);
+    if (text && last) {
+      AddPreference(data.preferences, *text, *last);
+    }
+  });
   data.vocabulary.Age(now_unix);
   data.hints.Age(now_unix);
   return data;

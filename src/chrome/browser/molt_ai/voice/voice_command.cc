@@ -157,6 +157,10 @@ constexpr std::array<std::string_view, kVoiceCommandKindCount> kKindNames = {
     "open_mail",
     "check_calendar",
     "open_calendar",
+    "remember_preference",
+    "forget_preference",
+    "forget_preferences",
+    "list_preferences",
 };
 
 // --- Patterns ---------------------------------------------------------------

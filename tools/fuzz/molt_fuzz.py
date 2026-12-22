@@ -339,7 +339,7 @@ FUZZERS = {
                 # The rest of the browser (voice_browser_logic.h).
                 "voice_browser_logic", "voice_browser_types", "voice_undo",
                 "voice_dictation", "voice_media_controls", "browser_ui_map",
-                "voice_planner", "voice_rewrite_style")
+                "voice_planner", "voice_rewrite_style", "voice_preferences")
         ] + [f"{MOLT_AI}/agents/hidden_chars.cc",
              f"{MOLT_AI}/security/activation_policy.cc"],
         tier="std",
@@ -359,7 +359,7 @@ FUZZERS = {
                 "voice_browser_logic", "voice_browser_types", "voice_undo",
                 "voice_dictation", "voice_media_controls", "browser_ui_map",
                 "voice_routines", "voice_learning_store", "voice_planner",
-                "voice_rewrite_style")
+                "voice_rewrite_style", "voice_preferences")
         ] + [f"{MOLT_AI}/agents/hidden_chars.cc",
              f"{MOLT_AI}/security/activation_policy.cc",
              f"{MOLT_AI}/automation/agent_run_draft.cc",

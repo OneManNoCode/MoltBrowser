@@ -41,7 +41,7 @@ Legend:
 | 10 | Calendar (schedule, create events, find time) | Partial | Yes | "What's on my calendar today", "when is my dentist appointment": the user's web calendar read by the on-device model. Missing: creating events, finding time |
 | 11 | Other connectors (Drive, Slack, MCP) | Partial | No | Sites' own WebMCP tools (`agents/agent_tools.h`). Missing: account connectors and an MCP client |
 | 12 | Shopping: compare prices, deals, price tracking | Partial | No | Watcher workflows, `/watch`, `/receipt`. Missing: comparison across sites |
-| 13 | Memory and personalization | Partial | Partial | `MemoryService` (history with embeddings), voice learning. Missing: saved preferences given to the model |
+| 13 | Memory and personalization | Partial | Yes | `MemoryService` (history with embeddings), voice learning, saved preferences given to the agent by voice ("remember that I prefer aisle seats"). Chat agent runs don't use them yet |
 | 14 | AI answers with citations as search | Partial | No | Omnibox `@ai` (local model). Missing: web retrieval and citations |
 | 15 | Find past pages by meaning | Have | Yes | Omnibox `@memory`, chat `/history`; "find that article I read about X" by voice |
 | 16 | AI tab management | Partial | Yes | Chat `/triage`. Voice opens, closes and switches tabs, and "tidy my tabs" groups them by site. Missing: grouping by topic |
@@ -85,7 +85,8 @@ end, and what reuses code that already exists.
    see below). Still to do: draft a reply (sent only after a "yes"), add an
    event, unsubscribe. No account connector at first.
 6. **Saved preferences** ("remember I prefer aisle seats") given to the
-   agent, kept on the device.
+   agent, kept on the device (done for runs started by voice, see below;
+   the chat's agent runs next).
 7. **Search answers with citations**, built on the on-device model with a
    bounded fetch of the top results.
 8. **Mobile**, after the desktop voice loop is stable.
@@ -279,6 +280,39 @@ Code:
 - **Not yet checked on the real sites:** the reading works on any page, but
   how well the model sums up each real webmail's page is checked by
   hand on the build machine.
+
+## Done: saved preferences by voice
+
+- **What to say:** "remember that I prefer aisle seats", "keep in mind
+  that I'm vegetarian", "what do you remember about me", "forget my
+  preference about seats", "forget my preferences". In Spanish: "recuerda
+  que prefiero asiento de pasillo", "qué recuerdas de mí", "olvida mi
+  preferencia sobre asientos", "olvida mis preferencias".
+- **How:** each preference is kept as said, cleaned, in the profile's
+  voice learning file (`MoltVoiceLearning.json`) on the device, never
+  synced, at most 50 (the oldest dropped). Every agent run started by voice
+  (the planner and background tasks; not a form fill, which only copies
+  saved details) gets them as MY PREFERENCES, and the agent's rules say to
+  pick what they prefer where a choice on the page is about one.
+  Forgetting one or all asks first; "forget everything you learned"
+  includes them. Not kept in private or MoltNet windows.
+- **Safety:** a preference never holds a password, code, card, account or
+  phone number: those are refused when said and dropped when read back
+  from the file. They go to the model inside the untrusted fence, apart
+  from the GOAL, and the rules say they never add to the goal, never allow
+  a purchase, a sign-in or a message, and never override the rules. The
+  file is read as untrusted (fuzzed by `molt_voice_learning_fuzzer`).
+- **Code:** `voice/voice_preferences.h` (cleaning, secrets, matching, the
+  agent's text), `voice_learning_store.cc` (the file), `voice_learning.cc`
+  (remember, forget), `voice_controller_logic.cc` (the spoken turns),
+  `agents/agent_prompt.cc` (MY PREFERENCES), `voice_agent_planner.cc` and
+  `automation/voice_background_task.cc` (given to the run).
+- **Tests:** `voice_preferences_unittest.cc`,
+  `VoiceLearningStoreTest.Preferences`,
+  `VoiceRoutinesLogicTest.SavedPreferences`,
+  `AgentPromptTest.SavedPreferencesAreFencedDataForChoices`, and the
+  browser test `VoiceBackgroundTaskBrowserTest.SavedPreferencesGoToTheAgent`.
+
 ## Sources
 
 - [Comet: a personal AI assistant (Perplexity)](https://www.perplexity.ai/comet)

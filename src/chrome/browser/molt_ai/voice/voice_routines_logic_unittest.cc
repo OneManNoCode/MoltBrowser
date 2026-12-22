@@ -667,6 +667,90 @@ TEST(VoiceRoutinesLogicTest, ForgetWordsAndEverything) {
   EXPECT_EQ(Parse("forget it").kind, VoiceCommandKind::kCancel);
 }
 
+TEST(VoiceRoutinesLogicTest, SavedPreferences) {
+  const PageMap map;
+  VoiceEnvironment env = Env();
+  VoiceTurn turn = PlanUtterance("remember that i prefer aisle seats", map, env,
+                                 ConversationState());
+  EXPECT_EQ(turn.kind, VoiceCommandKind::kRememberPreference);
+  const VoiceStep* keep = Find(turn.steps, K::kLearning);
+  ASSERT_TRUE(keep);
+  EXPECT_EQ(keep->index, static_cast<int>(LearningOp::kRememberPreference));
+  EXPECT_EQ(keep->text, "I prefer aisle seats");
+  EXPECT_EQ(Parse("keep in mind that I'm vegetarian").kind,
+            VoiceCommandKind::kRememberPreference);
+  EXPECT_EQ(Parse("my preference is window seats").text, "window seats");
+  // Routines and "forget that" keep their meaning.
+  EXPECT_EQ(Parse("remember this as my news").kind,
+            VoiceCommandKind::kRememberRoutine);
+  EXPECT_EQ(Parse("forget my news").kind, VoiceCommandKind::kForgetRoutine);
+  EXPECT_EQ(Parse("forget that").kind, VoiceCommandKind::kCancel);
+
+  // Nothing to keep, or a secret: nothing is kept.
+  turn = PlanUtterance("remember this", map, env, ConversationState());
+  EXPECT_FALSE(Find(turn.steps, K::kLearning));
+  EXPECT_EQ(Said(turn),
+            "Say remember that, then what you prefer. For example: remember "
+            "that I prefer aisle seats.");
+  turn = PlanUtterance("remember that my password is tiger", map, env,
+                       ConversationState());
+  EXPECT_FALSE(Find(turn.steps, K::kLearning));
+  EXPECT_EQ(Said(turn),
+            "I don't keep passwords, codes or numbers like that as a "
+            "preference. Keep them in the vault.");
+
+  // Listed, newest first.
+  EXPECT_EQ(Said(PlanUtterance("what do you remember about me", map, env,
+                               ConversationState())),
+            "You haven't saved any preferences. Say remember that, then what "
+            "you prefer.");
+  env.learning.preferences = {{"I prefer aisle seats", 1},
+                              {"I'm vegetarian", 2},
+                              {"Window seats on night flights", 3}};
+  turn =
+      PlanUtterance("what are my preferences", map, env, ConversationState());
+  EXPECT_EQ(turn.kind, VoiceCommandKind::kListPreferences);
+  EXPECT_EQ(Said(turn),
+            "I remember 3 preferences: Window seats on night flights, I'm "
+            "vegetarian and I prefer aisle seats.");
+
+  // One forgotten, on a "yes".
+  turn = PlanUtterance("forget my preference about vegetarian", map, env,
+                       ConversationState());
+  EXPECT_EQ(turn.kind, VoiceCommandKind::kForgetPreference);
+  ASSERT_TRUE(turn.state.confirming);
+  EXPECT_FALSE(Find(turn.steps, K::kLearning));
+  turn = PlanUtterance("yes", map, env, turn.state);
+  const VoiceStep* forget = Find(turn.steps, K::kLearning);
+  ASSERT_TRUE(forget);
+  EXPECT_EQ(forget->index, static_cast<int>(LearningOp::kForgetPreferences));
+  EXPECT_EQ(forget->text, "vegetarian");
+  // Two named: both read, then asked.
+  turn = PlanUtterance("forget my preference about seats", map, env,
+                       ConversationState());
+  EXPECT_EQ(Said(turn).substr(0, 28), "2 preferences are about seat");
+  EXPECT_TRUE(turn.state.confirming);
+  // None named.
+  EXPECT_EQ(Said(PlanUtterance("forget the preference about hotels", map, env,
+                               ConversationState())),
+            "I don't have a saved preference about hotels.");
+  // All, on a "yes".
+  turn = PlanUtterance("forget my preferences", map, env, ConversationState());
+  EXPECT_EQ(turn.kind, VoiceCommandKind::kForgetPreferences);
+  ASSERT_TRUE(turn.state.confirming);
+  turn = PlanUtterance("yes", map, env, turn.state);
+  forget = Find(turn.steps, K::kLearning);
+  ASSERT_TRUE(forget);
+  EXPECT_EQ(forget->index, static_cast<int>(LearningOp::kForgetPreferences));
+  EXPECT_EQ(forget->text, "");
+
+  // Not here (a private window).
+  env.learning = LearningEnvironment();
+  EXPECT_EQ(Said(PlanUtterance("remember that i prefer aisle seats", map, env,
+                               ConversationState())),
+            "I can't keep preferences here.");
+}
+
 // A site with two search boxes, where the second is the one that works.
 PageTree TwoSearchBoxes() {
   TreeBuilder b("Shop");

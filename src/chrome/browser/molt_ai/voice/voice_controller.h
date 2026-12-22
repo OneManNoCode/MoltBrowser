@@ -375,6 +375,9 @@ class VoiceController : public VoicePlanner::Delegate,
   content::WebContents* ActiveContents();
   VoicePageController* ActivePage();
   bool IsMoltNet();
+  // The profile's saved preferences for an agent run
+  // (PreferencesForAgent()); "" without (off the record, MoltNet).
+  std::string PreferencesForPlanner();
   void AttachToActiveTab();
   void DetachFromTab();
 

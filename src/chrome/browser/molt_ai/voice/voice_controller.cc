@@ -28,6 +28,7 @@
 #include "chrome/browser/molt_ai/voice/voice_controller_features.h"
 #include "chrome/browser/molt_ai/voice/voice_language.h"
 #include "chrome/browser/molt_ai/voice/voice_language_settings.h"
+#include "chrome/browser/molt_ai/voice/voice_learning.h"
 #include "chrome/browser/molt_ai/voice/voice_learning_loop.h"
 #include "chrome/browser/molt_ai/voice/voice_page_controller.h"
 #include "chrome/browser/molt_ai/voice/voice_page_questions.h"
@@ -381,6 +382,14 @@ void VoiceController::OnBrowserDidClose(BrowserWindowInterface* browser) {
 
 bool VoiceController::IsMoltNet() {
   return browser_ && tor::IsMoltNetProfile(browser_->GetProfile());
+}
+
+std::string VoiceController::PreferencesForPlanner() {
+  // Null for off-the-record profiles, MoltNet's included.
+  VoiceLearning* learning =
+      browser_ ? VoiceLearning::Get(browser_->GetProfile()) : nullptr;
+  return learning ? PreferencesForAgent(learning->preferences())
+                  : std::string();
 }
 
 content::WebContents* VoiceController::ActiveContents() {
@@ -1612,6 +1621,7 @@ bool VoiceController::RunStep(const VoiceStep& step) {
       planner_question_ = 0;
       // What the user said is the run's goal; the planner works in the
       // active tab, on the page this map is of.
+      planner_->SetPreferences(PreferencesForPlanner());
       planner_->Start(contents, step.text, CurrentMap(), this);
       RestartPlannerStillWorking();
       return true;

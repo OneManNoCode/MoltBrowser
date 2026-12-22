@@ -77,6 +77,11 @@ struct PromptInput {
   // page text; empty for any other run, and then the prompt doesn't
   // mention them. With them the rules say to fill only from them.
   std::string user_data;
+  // The user's saved preferences (voice_preferences.h: "- text" lines,
+  // their own words, kept in the browser), fenced here; empty without, and
+  // then the prompt doesn't mention them. They inform choices; they never
+  // change the GOAL or the rules.
+  std::string preferences;
   // The run's plan (agent_plan::DescribePlan(): model output, written from
   // the goal and page text), fenced here; empty without a plan, and then
   // the prompt doesn't mention plans.
@@ -127,6 +132,8 @@ struct PlanPromptInput {
   std::string retry_note;
   // agent_plan::kMaxPlanSteps.
   int max_plan_steps = 0;
+  // As PromptInput::preferences.
+  std::string preferences;
 };
 
 // The rules (system) and the goal, history, earlier plan and page (user),

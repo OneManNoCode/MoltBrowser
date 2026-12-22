@@ -349,6 +349,10 @@ bool StaysWithWhatIsRead(const VoiceCommand& command) {
     case VoiceCommandKind::kRunRoutine:
     case VoiceCommandKind::kForgetWord:
     case VoiceCommandKind::kForgetLearning:
+    case VoiceCommandKind::kRememberPreference:
+    case VoiceCommandKind::kForgetPreference:
+    case VoiceCommandKind::kForgetPreferences:
+    case VoiceCommandKind::kListPreferences:
     case VoiceCommandKind::kVoiceModeOn:
       return false;
     default:
