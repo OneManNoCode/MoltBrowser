@@ -630,7 +630,7 @@ IN_PROC_BROWSER_TEST_F(VoiceBackgroundTaskBrowserTest,
         return result;
       },
       base::Unretained(&asked)));
-  VoiceLearning* learning = VoiceLearning::Get(browser()->profile());
+  VoiceLearning* learning = VoiceLearning::Get(browser()->GetProfile());
   ASSERT_TRUE(learning);
   ASSERT_TRUE(base::test::RunUntil([&]() { return learning->loaded(); }));
   Open(Url("/molt_voice/article.html"));
