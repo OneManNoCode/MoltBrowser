@@ -157,6 +157,19 @@ constexpr CommandPattern kPatterns[] = {
      "(do|did) i have [any] (meeting|meetings|event|events|appointment|"
      "appointments) today"},
     {K::kCheckCalendar, "(when is|whens|what time is) my {text}"},
+    // An answer from the web, with its sources (voice_web_answer.h); |text|:
+    // the question. Before search: "look up X and tell me" is no search
+    // for "X and tell me".
+    {K::kWebAnswer, "find out {text}"},
+    {K::kWebAnswer,
+     "(what does|what do) the (web|internet) say (about|on) {text}"},
+    {K::kWebAnswer, "(ask|check) the (web|internet) [about] {text}"},
+    {K::kWebAnswer,
+     "(search the web|search online|search the internet|look it up) and "
+     "(tell me|find out) {text}"},
+    {K::kWebAnswer,
+     "(look up|search for|search|google) {text} and (tell me|read me) [the "
+     "answer|what it says|what you find]"},
     {K::kStartOver,
      "(start over|start again|begin again|lets start over|lets start again|"
      "start from scratch|start afresh|reset|reset everything|clear "
@@ -1153,6 +1166,10 @@ constexpr CommandInfo kInfos[] = {
      "what's on my calendar today"},
     {K::kOpenCalendar, "The browser itself", "Open the web calendar you use.",
      "open my calendar"},
+    {K::kWebAnswer, "The browser itself",
+     "Ask the web: the top results of your search engine are read by the "
+     "on-device AI, and the answer is said with its sources.",
+     "find out when the Louvre opens"},
     {K::kUngroupTabs, "The browser itself",
      "Take the tabs out of their groups.", "ungroup my tabs"},
     {K::kRemoveBookmark, "The browser itself", "Remove this page's bookmark.",

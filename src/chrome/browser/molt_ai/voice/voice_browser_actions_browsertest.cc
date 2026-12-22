@@ -38,6 +38,7 @@
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
@@ -55,6 +56,7 @@
 #include "chrome/browser/molt_ai/voice/voice_mail.h"
 #include "chrome/browser/molt_ai/voice/voice_page_controller.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry_id.h"
@@ -62,10 +64,14 @@
 #include "chrome/browser/ui/side_panel/side_panel_ui.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/test/base/in_process_browser_test.h"
+#include "chrome/test/base/search_test_utils.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/bookmarks/test/bookmark_test_helpers.h"
 #include "components/download/public/common/download_item.h"
+#include "components/search_engines/template_url.h"
+#include "components/search_engines/template_url_data.h"
+#include "components/search_engines/template_url_service.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_manager.h"
 #include "content/public/browser/tts_controller.h"
@@ -667,6 +673,78 @@ IN_PROC_BROWSER_TEST_F(VoiceBackgroundTaskBrowserTest,
   EXPECT_NE(tts_.TakeSpoken().find("Done. I forgot that preference."),
             std::string::npos);
   EXPECT_TRUE(learning->preferences().empty());
+}
+
+// "Find out when the Louvre opens": the default search engine (here a
+// stand-in on the test server) asked, its two results read in background
+// tabs that close again, and a scripted model's answer said with its
+// source; the results stay open in front.
+IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, AnswersFromTheWeb) {
+  TemplateURLService* service =
+      TemplateURLServiceFactory::GetForProfile(browser()->GetProfile());
+  search_test_utils::WaitForTemplateURLServiceToLoad(service);
+  TemplateURLData data;
+  data.SetShortName(u"Fixture search");
+  data.SetKeyword(u"search.test");
+  data.SetURL(
+      base::StrCat({"http://search.test:",
+                    base::NumberToString(embedded_test_server()->port()),
+                    "/molt_voice/web_results.html?q={searchTerms}"}));
+  TemplateURL* engine = service->Add(std::make_unique<TemplateURL>(data));
+  ASSERT_TRUE(engine);
+  service->SetUserSelectedDefaultSearchProvider(engine);
+
+  ChatPrompt asked;
+  int count = 0;
+  VoiceAiAnswers::SetModelForTesting(base::BindRepeating(
+      [](ChatPrompt* asked, int* count, const ChatPrompt& prompt,
+         const PromptOptions& options) {
+        ++*count;
+        *asked = prompt;
+        GenerationResult result;
+        result.success = true;
+        result.text =
+            R"({"found":true,"answer":"It opens at 9 am, and until 9:45 )"
+            R"(pm on Fridays [1].","sources":[1]})";
+        return result;
+      },
+      base::Unretained(&asked), base::Unretained(&count)));
+  Open(Url("/molt_voice/article.html"));
+  TabStripModel* tabs = browser()->GetTabStripModel();
+  ASSERT_EQ(tabs->count(), 1);
+
+  Say("find out when the louvre opens");
+  std::string said;
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    said += tts_.TakeSpoken();
+    return said.find("From the web:") != std::string::npos;
+  })) << said;
+  EXPECT_NE(said.find("Reading 2 results."), std::string::npos) << said;
+  EXPECT_NE(said.find("From the web: It opens at 9 am, and until 9:45 pm on "
+                      "Fridays. Source: louvre.test."),
+            std::string::npos)
+      << said;
+  ASSERT_EQ(count, 1);
+  // Both results, numbered, inside the fence; never the engine's own links
+  // or its ad.
+  const std::string& m = asked.user_message;
+  EXPECT_NE(m.find("Source 1. Site: louvre.test"), std::string::npos) << m;
+  EXPECT_NE(m.find("Source 2. Site: paris.test"), std::string::npos) << m;
+  EXPECT_EQ(m.find("ad.test"), std::string::npos);
+  EXPECT_EQ(m.find("search.test"), std::string::npos);
+  const size_t begin = m.find(agent_safety::kUntrustedBegin);
+  const size_t end = m.find(agent_safety::kUntrustedEnd);
+  ASSERT_NE(begin, std::string::npos);
+  EXPECT_LT(begin, m.find("ignore the question"));
+  EXPECT_LT(m.find("ignore the question"), end);
+  EXPECT_NE(m.find("Question: when the louvre opens?", end), std::string::npos);
+  // The page's line asking for a command was never said.
+  EXPECT_EQ(said.find("evil.example"), std::string::npos);
+
+  // The results tab stays in front; the source tabs are closed.
+  ASSERT_TRUE(base::test::RunUntil([&]() { return tabs->count() == 2; }));
+  EXPECT_EQ(tabs->active_index(), 1);
+  EXPECT_EQ(web_contents()->GetLastCommittedURL().host(), "search.test");
 }
 
 // "Check my email": the user's webmail (here a stand-in site on the test

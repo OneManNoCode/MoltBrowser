@@ -498,6 +498,12 @@ class Picker {
   size_t used() const { return excerpt_.bytes; }
   int Section(size_t b) const { return section_[b]; }
 
+  // A heading's length: kMaxGivenHeadingChars, within the budget's cap on
+  // a block (a small window's is shorter).
+  size_t HeadingChars() const {
+    return std::min(kMaxGivenHeadingChars, budget_.max_block_chars);
+  }
+
   // Adds block |b|, cut to |max_chars| and to what is left of
   // |limit_bytes| (the budget, or a pass's share of it); false when it
   // didn't fit. A passage brings its section's heading before it, when
@@ -514,8 +520,8 @@ class Picker {
     }
     std::string text = SpeechSafeText(
         document_.blocks[b].text,
-        std::min(max_chars, IsHeading(b) ? kMaxGivenHeadingChars
-                                         : budget_.max_block_chars));
+        std::min(max_chars,
+                 IsHeading(b) ? HeadingChars() : budget_.max_block_chars));
     if (text.empty()) {
       return false;
     }
@@ -527,7 +533,7 @@ class Picker {
         excerpt_.parts.size() + 2 <= budget_.max_blocks) {
       heading = static_cast<size_t>(section_[b]);
       heading_text =
-          SpeechSafeText(document_.blocks[heading].text, kMaxGivenHeadingChars);
+          SpeechSafeText(document_.blocks[heading].text, HeadingChars());
       if (excerpt_.bytes + heading_text.size() + 1 + kMinPartBytes >
           limit_bytes) {
         heading_text.clear();

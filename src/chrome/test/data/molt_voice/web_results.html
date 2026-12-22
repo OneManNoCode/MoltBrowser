@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- A search engine's results, reduced: the browser test of "find out
+     ..." (voice_web_answer.h) reads its links, opens the two results in
+     background tabs and gives their text to a scripted model. The engine's
+     own links and its ad are never read. The results are on other hosts
+     of the test server, so their addresses are made here with its port. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>when the louvre opens - Fixture search</title>
+</head>
+<body>
+<nav><a href="/molt_voice/web_results.html?q=images">Images</a>
+  <a href="/molt_voice/web_results.html?q=maps">Maps</a></nav>
+<div id="tads"><a data-result="ad.test/buy.html"><h3>Cheap Louvre tickets,
+  buy now</h3></a></div>
+<div id="search">
+  <div><a data-result="louvre.test/molt_voice/web_source_louvre.html">
+    <h3>Opening hours - Louvre Museum</h3></a></div>
+  <div><a data-result="paris.test/molt_voice/web_source_paris.html">
+    <h3>Visiting the Louvre: times and tickets</h3></a></div>
+  <div><a href="/molt_voice/web_results.html?q=louvre&amp;page=2">
+    <h3>More results for the Louvre</h3></a></div>
+</div>
+<script>
+  for (const a of document.querySelectorAll('a[data-result]')) {
+    a.href = 'http://' + a.dataset.result.replace('/', ':' + location.port +
+        '/');
+  }
+</script>
+</body>
+</html>

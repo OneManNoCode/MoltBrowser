@@ -1041,6 +1041,14 @@ said.
 
 - `(open | show | show me | go to | take me to) [my] (calendar | schedule | agenda)`
 
+**Ask the web: the top results of your search engine are read by the on-device AI, and the answer is said with its sources.** For example: "find out when the Louvre opens".
+
+- `find out {text}`
+- `(what does | what do) the (web | internet) say (about | on) {text}`
+- `(ask | check) the (web | internet) [about] {text}`
+- `(search the web | search online | search the internet | look it up) and (tell me | find out) {text}`
+- `(look up | search for | search | google) {text} and (tell me | read me) [the answer | what it says | what you find]`
+
 **Take the tabs out of their groups.** For example: "ungroup my tabs".
 
 - `ungroup [all] [my | the | these] tabs`

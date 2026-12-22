@@ -707,6 +707,29 @@ void Mail(const VoiceCommand& command,
   }
 }
 
+// "Find out when the museum opens", "what does the web say about X": the
+// user's search engine asked, its top results read and answered by the
+// on-device model, with their sources (voice_web_answer.h). Not in a
+// private window: the pages it would read stay out of the model there, as
+// the window's own pages do. (Voice mode is off in MoltNet windows.)
+void WebAnswer(const VoiceCommand& command, TurnPlanner& p) {
+  const VoiceEnvironment& env = p.Env();
+  if (env.browser.known && env.browser.private_window) {
+    p.Say(
+        "I don't answer from the web in a private window. Say search for, "
+        "then the words, to see the results.");
+    return;
+  }
+  VoiceStep step = BrowserStep(BrowserAction::kWebAnswer);
+  step.text = PageText(command.text);
+  if (step.text.empty()) {
+    p.Say("Say find out, then your question.");
+    return;
+  }
+  p.Add(std::move(step));
+  p.Status("Searching the web");
+}
+
 void UngroupTabs(TurnPlanner& p) {
   const VoiceEnvironment& env = p.Env();
   if (std::none_of(env.tabs.begin(), env.tabs.end(),
@@ -1274,6 +1297,9 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
       return;
     case K::kOpenCalendar:
       Mail(command, /*calendar=*/true, /*read=*/false, p);
+      return;
+    case K::kWebAnswer:
+      WebAnswer(command, p);
       return;
     case K::kReopenTab:
       p.Add(BrowserStep(BrowserAction::kReopenTab));

@@ -1550,6 +1550,31 @@ constexpr SpokenAnswer kAnswers[] = {
      "No pude guardarlo. Inténtalo de nuevo en un momento."},
     {"Done. I forgot that preference.", "Hecho. Olvidé esa preferencia."},
     {"Done. I forgot {0} preferences.", "Hecho. Olvidé {0} preferencias."},
+    // Answers from the web (voice_web_answer.h).
+    {"I don't answer from the web in a private window. Say search for, then "
+     "the words, to see the results.",
+     "En una ventana privada no respondo desde la web. Di busca, y las "
+     "palabras, para ver los resultados."},
+    {"Say find out, then your question.", "Di averigua, y tu pregunta."},
+    {"Searching the web", "Buscando en la web"},
+    {"The search tab was closed.", "La pestaña de la búsqueda se cerró."},
+    {"I couldn't read the search results. They're open in this tab.",
+     "No pude leer los resultados de la búsqueda. Están abiertos en esta "
+     "pestaña."},
+    {"Reading one result.", "Leyendo un resultado."},
+    {"Reading {0} results.", "Leyendo {0} resultados."},
+    {"I couldn't read the top results. They're open in this tab.",
+     "No pude leer los primeros resultados. Están abiertos en esta pestaña."},
+    {"From the web: {0}", "Según la web: {0}"},
+    {"Source: {0}.", "Fuente: {0}."},
+    {"Sources: {0} and {1}.", "Fuentes: {0} y {1}."},
+    {"Sources: {0}, {1} and {2}.", "Fuentes: {0}, {1} y {2}."},
+    {"The top results didn't answer that. They're open in this tab.",
+     "Los primeros resultados no lo respondían. Están abiertos en esta "
+     "pestaña."},
+    {"The top results didn't answer {0}. They're open in this tab.",
+     "Los primeros resultados no respondían {0}. Están abiertos en esta "
+     "pestaña."},
 };
 
 }  // namespace

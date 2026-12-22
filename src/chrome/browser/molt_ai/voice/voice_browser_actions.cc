@@ -44,6 +44,8 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/chrome_pages.h"
+#include "chrome/browser/ui/navigator/browser_navigator.h"
+#include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry_id.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry_key.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
@@ -187,6 +189,22 @@ void VoiceBrowserActions::SetWindowListening(WindowListening listening) {
   Listening() = std::move(listening);
 }
 
+// A question answered from the web, under way (WebAnswer()).
+struct VoiceBrowserActions::WebAnswerRun {
+  int run = 0;
+  std::string question;
+  base::WeakPtr<content::WebContents> results;
+  base::TimeTicks until;
+  std::vector<WebSource> sources;
+  // One per source: its background tab, whether its text is asked for and
+  // back, and the text.
+  std::vector<base::WeakPtr<content::WebContents>> tabs;
+  std::vector<bool> asked;
+  std::vector<bool> read;
+  std::vector<std::string> texts;
+  bool answered = false;
+};
+
 VoiceBrowserActions::VoiceBrowserActions(BrowserWindowInterface* browser,
                                          Delegate* delegate)
     : browser_(browser),
@@ -204,6 +222,8 @@ VoiceBrowserActions::VoiceBrowserActions(BrowserWindowInterface* browser,
   }
 }
 
+// A web answer under way is dropped; its background tabs close with the
+// window (the tab strip may be going away already).
 VoiceBrowserActions::~VoiceBrowserActions() = default;
 
 Profile* VoiceBrowserActions::GetProfile() {
@@ -215,6 +235,7 @@ bool VoiceBrowserActions::busy() const {
 }
 
 void VoiceBrowserActions::Cancel() {
+  EndWebAnswer();
   pending_run_ = 0;
   run_weak_factory_.InvalidateWeakPtrs();
   history_tracker_.TryCancelAll();
@@ -341,6 +362,8 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
       return Mail(step, run, /*read=*/false);
     case BrowserAction::kCheckMail:
       return Mail(step, run, /*read=*/true);
+    case BrowserAction::kWebAnswer:
+      return WebAnswer(step, run);
     case BrowserAction::kSearchMemory:
       pending_run_ = run;
       SearchMemory(step, run);
@@ -1794,6 +1817,327 @@ void VoiceBrowserActions::OnMailPageText(
             self->Finish(run);
           },
           run_weak_factory_.GetWeakPtr(), run));
+}
+
+// ---- Answers from the web --------------------------------------------------
+
+// The results page shows its links within this; each source page loads
+// within the second; polled meanwhile.
+constexpr base::TimeDelta kWebResultsWait = base::Seconds(15);
+constexpr base::TimeDelta kWebSourcesWait = base::Seconds(12);
+constexpr base::TimeDelta kWebPoll = base::Milliseconds(500);
+
+// The results page's links, in its order: [address, text, in a heading].
+// Ads the page marks as ads are left out. Our own script, run in an
+// isolated world; what it returns is the page's, and untrusted.
+constexpr char16_t kReadResultLinks[] =
+    u"(() => { const out = []; const seen = new Set(); "
+    u"const ads = '#tads,#bottomads,[data-text-ad],[aria-label=Ads],"
+    u"[aria-label=Sponsored],.b_ad,.ads-ad'; "
+    u"for (const a of document.querySelectorAll('a[href]')) { "
+    u"if (out.length >= 80) break; const href = a.href || ''; "
+    u"if (!href.startsWith('http') || seen.has(href) || a.closest(ads)) "
+    u"continue; "
+    u"const h = a.querySelector('h1,h2,h3,h4') || a.closest('h1,h2,h3,h4'); "
+    u"const t = ((h || a).innerText || '').trim().slice(0, 200); "
+    u"seen.add(href); out.push([href.slice(0, 2048), t, !!h]); } "
+    u"return out; })()";
+
+// A source page's main text when it holds enough, else the whole page's.
+constexpr char16_t kReadSourceText[] =
+    u"(() => { const b = document.body; if (!b) return ''; "
+    u"const m = document.querySelector('main,article,[role=main]'); "
+    u"const t = (m && m.innerText) || ''; "
+    u"return (t.length >= 500 ? t : b.innerText).slice(0, 65536); })()";
+
+VoiceBrowserActions::Result VoiceBrowserActions::WebAnswer(
+    const VoiceStep& step,
+    int run) {
+  Result result;
+  Profile* profile = GetProfile();
+  // Not a private window's (the planner says so when it knows).
+  if (!profile || profile->IsOffTheRecord() || tor::IsMoltNetProfile(profile) ||
+      step.text.empty()) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  const GURL url = DefaultSearchURLFor(profile, step.text);
+  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  EndWebAnswer();
+  NavigateParams nav(browser_, url, ui::PAGE_TRANSITION_GENERATED);
+  nav.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  Navigate(&nav);
+  content::WebContents* contents = nav.navigated_or_inserted_contents;
+  if (!contents) {
+    result.outcome = Outcome::kFailed;
+    return result;
+  }
+  pending_run_ = run;
+  web_answer_ = std::make_unique<WebAnswerRun>();
+  web_answer_->run = run;
+  web_answer_->question = step.text;
+  web_answer_->results = contents->GetWeakPtr();
+  web_answer_->until = base::TimeTicks::Now() + kWebResultsWait;
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce(&VoiceBrowserActions::ReadWebResults,
+                     run_weak_factory_.GetWeakPtr(), run),
+      kWebPoll);
+  result.outcome = Outcome::kPending;
+  return result;
+}
+
+void VoiceBrowserActions::ReadWebResults(int run) {
+  if (run != pending_run_ || !web_answer_ || web_answer_->run != run) {
+    return;
+  }
+  const Language language = delegate_->BrowserActionLanguage();
+  content::WebContents* contents = web_answer_->results.get();
+  if (!contents) {
+    delegate_->BrowserActionSays(
+        Said(language, "The search tab was closed.", {}));
+    EndWebAnswer();
+    Finish(run);
+    return;
+  }
+  if (contents->IsLoading() || !contents->GetPrimaryMainFrame() ||
+      !contents->GetPrimaryMainFrame()->IsRenderFrameLive()) {
+    OnWebResults(run, base::Value());
+    return;
+  }
+  contents->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+      kReadResultLinks,
+      mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+          base::BindOnce(&VoiceBrowserActions::OnWebResults,
+                         run_weak_factory_.GetWeakPtr(), run),
+          base::Value()),
+      content::ISOLATED_WORLD_ID_CONTENT_END);
+}
+
+void VoiceBrowserActions::OnWebResults(int run, base::Value links) {
+  if (run != pending_run_ || !web_answer_ || web_answer_->run != run) {
+    return;
+  }
+  WebAnswerRun& web = *web_answer_;
+  // The page's links (untrusted): only well-formed entries, bounded.
+  std::vector<ResultLink> found;
+  if (const base::ListValue* list = links.GetIfList()) {
+    for (const base::Value& item : *list) {
+      if (found.size() >= kMaxResultLinks) {
+        break;
+      }
+      const base::ListValue* entry = item.GetIfList();
+      if (!entry || entry->size() != 3 || !(*entry)[0].is_string() ||
+          !(*entry)[1].is_string() || !(*entry)[2].is_bool()) {
+        continue;
+      }
+      ResultLink link;
+      link.url = (*entry)[0].GetString().substr(0, kMaxResultUrlBytes + 1);
+      link.text = SpeechSafeText((*entry)[1].GetString(), kMaxTitleChars);
+      link.heading = (*entry)[2].GetBool();
+      found.push_back(std::move(link));
+    }
+  }
+  content::WebContents* contents = web.results.get();
+  const std::string results_host =
+      contents ? std::string(contents->GetLastCommittedURL().host())
+               : std::string();
+  std::vector<WebSource> sources = ChooseWebSources(found, results_host);
+  // Only addresses the agent could open itself.
+  std::erase_if(sources, [](const WebSource& source) {
+    return !agent_safety::IsAllowedNavigationURL(GURL(source.url));
+  });
+  if (sources.empty()) {
+    if (base::TimeTicks::Now() < web.until) {
+      // Still loading, or drawing its results.
+      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(&VoiceBrowserActions::ReadWebResults,
+                         run_weak_factory_.GetWeakPtr(), run),
+          kWebPoll);
+      return;
+    }
+    delegate_->BrowserActionSays(Said(
+        delegate_->BrowserActionLanguage(),
+        "I couldn't read the search results. They're open in this tab.", {}));
+    EndWebAnswer();
+    Finish(run);
+    return;
+  }
+  // The sources open behind the results, which stay in front.
+  web.sources = std::move(sources);
+  for (const WebSource& source : web.sources) {
+    NavigateParams nav(browser_, GURL(source.url), ui::PAGE_TRANSITION_LINK);
+    nav.disposition = WindowOpenDisposition::NEW_BACKGROUND_TAB;
+    Navigate(&nav);
+    content::WebContents* tab = nav.navigated_or_inserted_contents;
+    web.tabs.push_back(tab ? tab->GetWeakPtr()
+                           : base::WeakPtr<content::WebContents>());
+  }
+  web.asked.assign(web.sources.size(), false);
+  web.read.assign(web.sources.size(), false);
+  web.texts.assign(web.sources.size(), std::string());
+  web.until = base::TimeTicks::Now() + kWebSourcesWait;
+  delegate_->BrowserActionSays(
+      web.sources.size() == 1
+          ? Said(delegate_->BrowserActionLanguage(), "Reading one result.", {})
+          : Said(delegate_->BrowserActionLanguage(), "Reading {0} results.",
+                 {std::to_string(web.sources.size())}));
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce(&VoiceBrowserActions::ReadWebSources,
+                     run_weak_factory_.GetWeakPtr(), run),
+      kWebPoll);
+}
+
+void VoiceBrowserActions::ReadWebSources(int run) {
+  if (run != pending_run_ || !web_answer_ || web_answer_->run != run ||
+      web_answer_->answered) {
+    return;
+  }
+  WebAnswerRun& web = *web_answer_;
+  const bool late = base::TimeTicks::Now() >= web.until;
+  for (size_t i = 0; i < web.tabs.size(); ++i) {
+    if (web.asked[i]) {
+      continue;
+    }
+    content::WebContents* tab = web.tabs[i].get();
+    if (!tab || !tab->GetPrimaryMainFrame() ||
+        !tab->GetPrimaryMainFrame()->IsRenderFrameLive()) {
+      if (late || !tab) {
+        // Closed, or never drew: nothing to read.
+        web.asked[i] = true;
+        web.read[i] = true;
+      }
+      continue;
+    }
+    // A page that is still loading is read only when time is up: what it
+    // shows by then.
+    if (tab->IsLoading() && !late) {
+      continue;
+    }
+    web.asked[i] = true;
+    tab->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+        kReadSourceText,
+        mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+            base::BindOnce(&VoiceBrowserActions::OnWebSourceText,
+                           run_weak_factory_.GetWeakPtr(), run, i),
+            base::Value()),
+        content::ISOLATED_WORLD_ID_CONTENT_END);
+  }
+  if (std::all_of(web.read.begin(), web.read.end(),
+                  [](bool read) { return read; })) {
+    AnswerFromWebSources(run);
+    return;
+  }
+  if (late) {
+    // The last reads get a moment to come back, then the answer goes with
+    // what came.
+    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+        FROM_HERE,
+        base::BindOnce(&VoiceBrowserActions::AnswerFromWebSources,
+                       run_weak_factory_.GetWeakPtr(), run),
+        kTabTextWait);
+    return;
+  }
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce(&VoiceBrowserActions::ReadWebSources,
+                     run_weak_factory_.GetWeakPtr(), run),
+      kWebPoll);
+}
+
+void VoiceBrowserActions::OnWebSourceText(int run,
+                                          size_t index,
+                                          base::Value text) {
+  if (run != pending_run_ || !web_answer_ || web_answer_->run != run ||
+      web_answer_->answered || index >= web_answer_->read.size()) {
+    return;
+  }
+  WebAnswerRun& web = *web_answer_;
+  if (text.is_string()) {
+    // Page text: untrusted, capped here and cleaned by
+    // BuildWebAnswerPrompt().
+    web.texts[index] = text.GetString().substr(0, kMaxWebSourceTextBytes);
+  }
+  web.read[index] = true;
+  if (std::all_of(web.read.begin(), web.read.end(),
+                  [](bool read) { return read; })) {
+    AnswerFromWebSources(run);
+  }
+}
+
+void VoiceBrowserActions::AnswerFromWebSources(int run) {
+  if (run != pending_run_ || !web_answer_ || web_answer_->run != run ||
+      web_answer_->answered) {
+    return;
+  }
+  WebAnswerRun& web = *web_answer_;
+  web.answered = true;
+  std::vector<WebSourceText> pages;
+  for (size_t i = 0; i < web.sources.size(); ++i) {
+    if (!web.texts[i].empty()) {
+      WebSourceText page;
+      page.source = web.sources[i];
+      page.text = std::move(web.texts[i]);
+      pages.push_back(std::move(page));
+    }
+  }
+  const std::string question = web.question;
+  // Read: the background tabs go; the results stay.
+  EndWebAnswer();
+  ai_answers_->AnswerFromWeb(
+      pages, question, delegate_->BrowserActionLanguage(),
+      base::BindRepeating(
+          [](base::WeakPtr<VoiceBrowserActions> self, const std::string& said) {
+            if (self) {
+              self->delegate_->BrowserActionSays(said);
+            }
+          },
+          run_weak_factory_.GetWeakPtr()),
+      base::BindOnce(
+          [](base::WeakPtr<VoiceBrowserActions> self, int run, std::string text,
+             bool model) {
+            if (!self || run != self->pending_run_) {
+              return;
+            }
+            if (!text.empty()) {
+              if (model) {
+                // Model output written from web pages: read as page text,
+                // never a command.
+                self->delegate_->BrowserActionReads(text);
+              } else {
+                self->delegate_->BrowserActionSays(text);
+              }
+            }
+            self->Finish(run);
+          },
+          run_weak_factory_.GetWeakPtr(), run));
+}
+
+void VoiceBrowserActions::EndWebAnswer() {
+  if (!web_answer_) {
+    return;
+  }
+  std::unique_ptr<WebAnswerRun> web = std::move(web_answer_);
+  TabStripModel* model = browser_ ? browser_->GetTabStripModel() : nullptr;
+  if (!model) {
+    return;
+  }
+  for (const base::WeakPtr<content::WebContents>& tab : web->tabs) {
+    if (!tab) {
+      continue;
+    }
+    const int index = model->GetIndexOfWebContents(tab.get());
+    // Only the tabs this run opened, and only while they are background
+    // tabs: one the user switched to stays.
+    if (index != TabStripModel::kNoTab && index != model->active_index()) {
+      model->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
+    }
+  }
 }
 
 // ---- Tab groups -------------------------------------------------------------

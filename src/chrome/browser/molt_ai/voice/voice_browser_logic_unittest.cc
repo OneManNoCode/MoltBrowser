@@ -1851,6 +1851,68 @@ TEST(VoiceMailPlanTest, TheTurns) {
   EXPECT_EQ(turn.status, "Opening your calendar");
 }
 
+TEST(VoiceWebAnswerPlanTest, TheCommands) {
+  struct Case {
+    std::string_view said;
+    std::string_view question;
+  };
+  const Case english[] = {
+      {"find out when the louvre opens", "when the louvre opens"},
+      {"what does the web say about the new phone", "the new phone"},
+      {"what do the internet say on solar panels", "solar panels"},
+      {"ask the web how tall is mount everest", "how tall is mount everest"},
+      {"check the internet about the train strike", "the train strike"},
+      {"search the web and tell me who won the match", "who won the match"},
+      {"look up the capital of peru and tell me", "the capital of peru"},
+      {"search for flight times to lisbon and tell me what you find",
+       "flight times to lisbon"},
+  };
+  for (const Case& c : english) {
+    const VoiceCommand command = Parse(c.said);
+    EXPECT_EQ(command.kind, CK::kWebAnswer) << c.said;
+    EXPECT_EQ(command.text, c.question) << c.said;
+  }
+  const Case spanish[] = {
+      {"averigua a qué hora abre el louvre", "a qué hora abre el louvre"},
+      {"qué dice internet sobre el nuevo teléfono", "el nuevo teléfono"},
+      {"pregunta a la web cuánto mide el everest", "cuánto mide el everest"},
+      {"busca la capital de perú y dime la respuesta", "la capital de perú"},
+  };
+  for (const Case& c : spanish) {
+    const VoiceCommand command = Parse(c.said, Language::kSpanish);
+    EXPECT_EQ(command.kind, CK::kWebAnswer) << c.said;
+    EXPECT_EQ(command.text, c.question) << c.said;
+  }
+  EXPECT_TRUE(ActsOnTheBrowser(CK::kWebAnswer));
+  // A search stays a search; a background task stays one.
+  EXPECT_EQ(Parse("search for the louvre").kind, CK::kSearch);
+  EXPECT_EQ(Parse("search the web for the louvre").kind, CK::kSearch);
+  EXPECT_EQ(Parse("look up the louvre").kind, CK::kSearch);
+  EXPECT_EQ(Parse("busca el louvre", Language::kSpanish).kind, CK::kSearch);
+  EXPECT_EQ(Parse("find out when the louvre opens in the background").kind,
+            CK::kBackgroundTask);
+}
+
+TEST(VoiceWebAnswerPlanTest, TheTurns) {
+  VoiceEnvironment env = Env();
+  env.browser.known = true;
+  Conversation c(BuildPageMap(TextPage()), env);
+  VoiceTurn turn = c.Say("find out when the louvre opens");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kWebAnswer);
+  EXPECT_EQ(step->text, "when the louvre opens");
+  EXPECT_EQ(turn.status, "Searching the web");
+
+  // Not a private window's.
+  c.env().browser.private_window = true;
+  turn = c.Say("find out when the louvre opens");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "I don't answer from the web in a private window. Say search for, "
+            "then the words, to see the results.");
+}
+
 }  // namespace
 }  // namespace voice
 }  // namespace molt_ai

@@ -100,6 +100,11 @@ enum class BrowserAction : uint8_t {
   // The same, then its page read by the on-device model: summed up, or
   // asked about |text|. The answer is read as page text.
   kCheckMail,
+  // |text| asked of the web (voice_web_answer.h): the default search
+  // engine's results opened in a new tab, the top results read in
+  // background tabs (closed after), answered by the on-device model with
+  // its sources; the answer is read as page text.
+  kWebAnswer,
 };
 
 // The browser's lists voice mode reads.

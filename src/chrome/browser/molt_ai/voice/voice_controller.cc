@@ -1345,8 +1345,7 @@ void VoiceController::Say(const std::string& text) {
   interrupt_next_speech_ = false;
 }
 
-GURL VoiceController::DefaultSearchURL(const std::string& query) {
-  Profile* profile = browser_ ? browser_->GetProfile() : nullptr;
+GURL DefaultSearchURLFor(Profile* profile, const std::string& query) {
   TemplateURLService* service =
       profile ? TemplateURLServiceFactory::GetForProfile(profile) : nullptr;
   const TemplateURL* engine =
@@ -1362,6 +1361,11 @@ GURL VoiceController::DefaultSearchURL(const std::string& query) {
   // No usable engine: the web agent's (Brave Search).
   const KnownSite* fallback = FindKnownSite("bravesearch");
   return fallback ? GURL(SiteSearchURL(*fallback, query)) : GURL();
+}
+
+GURL VoiceController::DefaultSearchURL(const std::string& query) {
+  return DefaultSearchURLFor(browser_ ? browser_->GetProfile() : nullptr,
+                             query);
 }
 
 GURL VoiceController::SearchURLForTesting(const std::string& query) {

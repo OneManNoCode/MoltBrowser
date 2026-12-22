@@ -168,7 +168,9 @@ bool CarriesText(K kind) {
          kind == K::kOpenBookmark || kind == K::kOpenFromHistory ||
          kind == K::kAskAI ||
          // Saved preferences: what to remember, what to forget.
-         kind == K::kRememberPreference || kind == K::kForgetPreference;
+         kind == K::kRememberPreference || kind == K::kForgetPreference ||
+         // The question asked of the web.
+         kind == K::kWebAnswer;
 }
 
 // Kinds whose text is said or not ("check my email", "check my email for

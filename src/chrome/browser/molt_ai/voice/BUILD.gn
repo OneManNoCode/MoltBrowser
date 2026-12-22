@@ -335,6 +335,13 @@ source_set("page_questions") {
     "voice_mail.cc",
     "voice_mail.h",
 
+    # "Find out when the museum opens": an answer from the top search
+    # results, with its sources (voice_web_answer.h, voice_web_results.h).
+    "voice_web_answer.cc",
+    "voice_web_answer.h",
+    "voice_web_results.cc",
+    "voice_web_results.h",
+
     # "Rewrite this", "make it shorter": the focused field's text rewritten
     # by the on-device model (voice_rewrite.h).
     "voice_rewrite.cc",
@@ -402,6 +409,8 @@ source_set("page_questions_unit_tests") {
     "video_transcript_unittest.cc",
     "voice_compare_tabs_unittest.cc",
     "voice_mail_unittest.cc",
+    "voice_web_answer_unittest.cc",
+    "voice_web_results_unittest.cc",
   ]
 
   deps = [
@@ -485,6 +494,9 @@ source_set("voice_browser_actions_browser_tests") {
     "//chrome/browser/molt_ai:molt_ai_runtime",
     "//chrome/browser/molt_ai/security:agent_safety",
     "//chrome/browser/profiles:profile",
+
+    # "Find out ...": a stand-in search engine as the default.
+    "//chrome/browser/search_engines",
     "//chrome/browser/ui",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/side_panel",
@@ -493,6 +505,7 @@ source_set("voice_browser_actions_browser_tests") {
     "//chrome/test:test_support_ui",
     "//components/bookmarks/browser",
     "//components/bookmarks/test",
+    "//components/search_engines",
     "//components/download/public/common:public",
     "//content/public/browser",
     "//content/test:test_support",
