@@ -449,6 +449,11 @@ void CheckTurn(const VoiceTurn& turn,
         if (step.browser_action == molt_ai::voice::BrowserAction::kCheckMail) {
           CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
         }
+        if (step.browser_action == molt_ai::voice::BrowserAction::kWebAnswer) {
+          // Only ever the user's question, never empty.
+          CHECK(!step.text.empty());
+          CheckSpeakable(step.text, molt_ai::voice::kMaxCommandTextBytes);
+        }
         if (step.browser_action == molt_ai::voice::BrowserAction::kOpenMail) {
           // Only opened: nothing of the user's words goes along.
           CHECK(step.text.empty());

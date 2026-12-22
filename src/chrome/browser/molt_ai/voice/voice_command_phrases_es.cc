@@ -150,6 +150,15 @@ constexpr CommandPattern kPatterns[] = {
      "(tengo|hay) [algun|un] (correo|correos|email|emails|mensaje|mensajes) "
      "(de|sobre) {text}"},
     {K::kCheckMail, "busca en mi (correo|email|bandeja de entrada) {text}"},
+    // Una respuesta de la web, con sus fuentes (voice_web_answer.h).
+    {K::kWebAnswer, "(averigua|averiguame) {text}"},
+    {K::kWebAnswer,
+     "que dice (internet|la web|la red) (de|sobre|acerca de) {text}"},
+    {K::kWebAnswer,
+     "(pregunta a|preguntale a) (internet|la web|la red) {text}"},
+    {K::kWebAnswer,
+     "(busca|buscame) {text} y (dime|cuentame|leeme) [la respuesta|lo que "
+     "encuentres|que dice]"},
     {K::kCheckCalendar,
      "que tengo (hoy|para hoy|en mi calendario|en mi agenda)"},
     {K::kCheckCalendar, "que hay en mi (calendario|agenda) [hoy|para hoy]"},
@@ -1184,6 +1193,10 @@ constexpr CommandInfo kInfos[] = {
      "qué tengo hoy"},
     {K::kOpenCalendar, "El navegador", "Abre el calendario web que usas.",
      "abre mi calendario"},
+    {K::kWebAnswer, "El navegador",
+     "Pregunta a la web: la IA del dispositivo lee los primeros resultados "
+     "de tu buscador y dice la respuesta con sus fuentes.",
+     "averigua a qué hora abre el Louvre"},
     {K::kUngroupTabs, "El navegador", "Saca las pestañas de sus grupos.",
      "desagrupa mis pestañas"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",

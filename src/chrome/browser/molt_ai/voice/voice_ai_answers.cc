@@ -218,6 +218,36 @@ void VoiceAiAnswers::ReadMail(const MailSite& site,
   Start(std::move(chat), std::move(options));
 }
 
+void VoiceAiAnswers::AnswerFromWeb(const std::vector<WebSourceText>& pages,
+                                   const std::string& question,
+                                   Language language,
+                                   ProgressCallback progress,
+                                   DoneCallback done) {
+  Cancel();
+  language_ = language;
+  mode_ = Mode::kWeb;
+  topic_ = question;
+  done_ = std::move(done);
+  run_ = ++next_run_;
+  WebAnswerPrompt prompt = BuildWebAnswerPrompt(pages, question, language);
+  if (prompt.user_message.empty()) {
+    FinishSoon(Said(language,
+                    "I couldn't read the top results. They're open in this "
+                    "tab.",
+                    {}));
+    return;
+  }
+  web_sources_ = std::move(prompt.sources);
+  progress_ = std::move(progress);
+  ChatPrompt chat;
+  chat.system_prompt = prompt.system_prompt;
+  chat.user_message = prompt.user_message;
+  PromptOptions options;
+  options.max_tokens = kPageAnswerMaxTokens;
+  options.json_schema = std::string(WebAnswerSchema());
+  Start(std::move(chat), std::move(options));
+}
+
 void VoiceAiAnswers::Start(ChatPrompt chat, PromptOptions options) {
   if (progress_) {
     progress_.Run(Localized(language_, kStart));
@@ -322,6 +352,12 @@ void VoiceAiAnswers::OnReply(int run, GenerationResult result) {
   // Model output: hostile.
   if (mode_ == Mode::kTabs) {
     PageAnswer answer = TabsAnswerFromModel(result.text, topic_, language_);
+    Finish(std::move(answer.text), answer.kind == PageAnswer::Kind::kAnswer);
+    return;
+  }
+  if (mode_ == Mode::kWeb) {
+    PageAnswer answer =
+        WebAnswerFromModel(result.text, web_sources_, topic_, language_);
     Finish(std::move(answer.text), answer.kind == PageAnswer::Kind::kAnswer);
     return;
   }

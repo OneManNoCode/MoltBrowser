@@ -698,6 +698,13 @@ primera que encaja con todo lo que dijiste.
 
 - `(abre | muestrame | ensename | ve a | llevame a) [mi] (calendario | agenda)`
 
+**Pregunta a la web: la IA del dispositivo lee los primeros resultados de tu buscador y dice la respuesta con sus fuentes.** Por ejemplo: "averigua a qué hora abre el Louvre".
+
+- `(averigua | averiguame) {text}`
+- `que dice (internet | la web | la red) (de | sobre | acerca de) {text}`
+- `(pregunta a | preguntale a) (internet | la web | la red) {text}`
+- `(busca | buscame) {text} y (dime | cuentame | leeme) [la respuesta | lo que encuentres | que dice]`
+
 **Saca las pestañas de sus grupos.** Por ejemplo: "desagrupa mis pestañas".
 
 - `(desagrupa | desagrupar | desagrupame) [todas] [mis | las | estas] pestanas`

@@ -433,7 +433,9 @@ FUZZERS = {
         sources=VOICE_INTENT_SOURCES + [
             f"{VOICE}/{name}.cc" for name in (
                 "page_map", "page_map_text", "page_reading", "page_questions",
-                "site_skills", "site_skills_data", "html_fixture_tree")
+                "site_skills", "site_skills_data", "html_fixture_tree",
+                "video_transcript", "voice_compare_tabs", "voice_web_results",
+                "voice_web_answer")
         ] + [f"{MOLT_AI}/agents/hidden_chars.cc",
              f"{MOLT_AI}/security/agent_safety.cc",
              f"{ENGINE}/bounded_json.cc"],

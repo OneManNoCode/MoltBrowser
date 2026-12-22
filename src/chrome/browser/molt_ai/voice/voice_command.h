@@ -249,6 +249,10 @@ enum class VoiceCommandKind : uint8_t {
   kForgetPreference,
   kForgetPreferences,
   kListPreferences,
+  // An answer from the web (voice_web_answer.h): the user's search engine
+  // asked |text|, its top results read by the on-device model, and the
+  // answer said with its sources.
+  kWebAnswer,
 };
 
 // kCompareTabs: the window's web tabs compared at most, and the least that
@@ -258,7 +262,7 @@ inline constexpr size_t kMinComparedTabs = 2;
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kListPreferences;
+    VoiceCommandKind::kWebAnswer;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 

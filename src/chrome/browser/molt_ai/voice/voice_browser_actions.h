@@ -53,7 +53,9 @@
 #include "chrome/browser/molt_ai/voice/voice_controller_logic.h"
 #include "chrome/browser/molt_ai/voice/voice_mail.h"
 #include "chrome/browser/molt_ai/voice/voice_media_controls.h"
+#include "chrome/browser/molt_ai/voice/voice_web_answer.h"
 #include "components/sessions/core/session_id.h"
+#include "url/gurl.h"
 
 class BrowserWindowInterface;
 class Profile;
@@ -67,6 +69,10 @@ namespace voice {
 
 class VoiceAiAnswers;
 class VoicePageController;
+
+// The user's default search engine's results for |query| (http(s) only),
+// else the web agent's engine's; empty when neither can be had.
+GURL DefaultSearchURLFor(Profile* profile, const std::string& query);
 
 class VoiceBrowserActions {
  public:
@@ -242,6 +248,20 @@ class VoiceBrowserActions {
                       const MailSite* site,
                       base::TimeTicks until,
                       std::string text);
+  // A question answered from the web (voice_web_answer.h): the results
+  // opened in a new tab and their links read (ReadWebResults()), the chosen
+  // pages opened in background tabs and read once loaded
+  // (ReadWebSources()), the tabs closed, and the text asked of the
+  // on-device model.
+  struct WebAnswerRun;
+  Result WebAnswer(const VoiceStep& step, int run);
+  void ReadWebResults(int run);
+  void OnWebResults(int run, base::Value links);
+  void ReadWebSources(int run);
+  void OnWebSourceText(int run, size_t index, base::Value text);
+  void AnswerFromWebSources(int run);
+  // Closes the source tabs the run opened, and forgets the run.
+  void EndWebAnswer();
   void SetAlwaysListening(bool on);
   Result NewWindow(const VoiceStep& step);
   Result CloseWindow();
@@ -279,6 +299,8 @@ class VoiceBrowserActions {
   // The background task this window started; a new utterance never stops
   // it, only "stop the background task" does.
   std::unique_ptr<automation::VoiceBackgroundTask> background_;
+  // The web answer under way, if any.
+  std::unique_ptr<WebAnswerRun> web_answer_;
   base::CancelableTaskTracker history_tracker_;
   base::WeakPtrFactory<VoiceBrowserActions> run_weak_factory_{this};
   base::WeakPtrFactory<VoiceBrowserActions> weak_factory_{this};

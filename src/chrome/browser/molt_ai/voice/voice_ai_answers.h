@@ -30,6 +30,7 @@
 #include "chrome/browser/molt_ai/voice/voice_compare_tabs.h"
 #include "chrome/browser/molt_ai/voice/voice_mail.h"
 #include "chrome/browser/molt_ai/voice/voice_rewrite.h"
+#include "chrome/browser/molt_ai/voice/voice_web_answer.h"
 
 namespace molt_ai {
 namespace voice {
@@ -103,6 +104,15 @@ class VoiceAiAnswers {
                 ProgressCallback progress,
                 DoneCallback done);
 
+  // |question| answered from |pages| (the top search results' text,
+  // voice_web_answer.h). |done| gets "From the web: ... Sources: ..." with
+  // |model| true, else the browser's words. Ends the one running.
+  void AnswerFromWeb(const std::vector<WebSourceText>& pages,
+                     const std::string& question,
+                     Language language,
+                     ProgressCallback progress,
+                     DoneCallback done);
+
   void Cancel();
 
   bool running() const { return run_ != 0 && static_cast<bool>(done_); }
@@ -130,10 +140,12 @@ class VoiceAiAnswers {
   Language language_ = Language::kEnglish;
   // What the run is: a question (Ask()), a rewrite (Rewrite()), a
   // comparison of tabs (CompareTabs(), about |topic_|) or the user's mail
-  // or calendar read (ReadMail(), of |mail_kind_|).
-  enum class Mode { kAsk, kRewrite, kTabs, kMail };
+  // or calendar read (ReadMail(), of |mail_kind_|), or a question answered
+  // from the web (AnswerFromWeb(), from |web_sources_|).
+  enum class Mode { kAsk, kRewrite, kTabs, kMail, kWeb };
   Mode mode_ = Mode::kAsk;
   MailKind mail_kind_ = MailKind::kMail;
+  std::vector<WebSource> web_sources_;
   std::string topic_;
   uint64_t request_id_ = 0;
   bool generating_ = false;

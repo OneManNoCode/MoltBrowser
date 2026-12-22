@@ -42,7 +42,7 @@ Legend:
 | 11 | Other connectors (Drive, Slack, MCP) | Partial | No | Sites' own WebMCP tools (`agents/agent_tools.h`). Missing: account connectors and an MCP client |
 | 12 | Shopping: compare prices, deals, price tracking | Partial | No | Watcher workflows, `/watch`, `/receipt`. Missing: comparison across sites |
 | 13 | Memory and personalization | Partial | Yes | `MemoryService` (history with embeddings), voice learning, saved preferences given to the agent by voice ("remember that I prefer aisle seats"). Chat agent runs don't use them yet |
-| 14 | AI answers with citations as search | Partial | No | Omnibox `@ai` (local model). Missing: web retrieval and citations |
+| 14 | AI answers with citations as search | Yes, by voice | No | "Find out ...": the top results read by the on-device model, the answer said with its sources (see below). Omnibox `@ai` still answers from the model alone |
 | 15 | Find past pages by meaning | Have | Yes | Omnibox `@memory`, chat `/history`; "find that article I read about X" by voice |
 | 16 | AI tab management | Partial | Yes | Chat `/triage`. Voice opens, closes and switches tabs, and "tidy my tabs" groups them by site. Missing: grouping by topic |
 | 17 | Fill forms from saved details | **Have (Dec 2026)** | **Yes (Dec 2026)** | Chat `/fill ai`. Voice: "fill this form with my details" (below) |
@@ -88,7 +88,8 @@ end, and what reuses code that already exists.
    agent, kept on the device (done for runs started by voice, see below;
    the chat's agent runs next).
 7. **Search answers with citations**, built on the on-device model with a
-   bounded fetch of the top results.
+   bounded fetch of the top results (done by voice, see below; an answer
+   page in the omnibox next).
 8. **Mobile**, after the desktop voice loop is stable.
 
 ## Done: "fill this form with my details" by voice
@@ -312,6 +313,40 @@ Code:
   `VoiceRoutinesLogicTest.SavedPreferences`,
   `AgentPromptTest.SavedPreferencesAreFencedDataForChoices`, and the
   browser test `VoiceBackgroundTaskBrowserTest.SavedPreferencesGoToTheAgent`.
+
+## Done: answers from the web by voice
+
+- **What to say:** "find out when the Louvre opens", "what does the web say
+  about solar panels", "ask the internet how tall Everest is", "look up
+  the weather in Lisbon and tell me". In Spanish: "averigua a qué hora abre
+  el Louvre", "qué dice internet sobre paneles solares", "busca el tiempo
+  en Lisboa y dime". "Search for ..." and "look up ..." alone still just
+  show the results.
+- **How:** the user's default search engine (else Brave Search) opens in a
+  new tab. Its links are read in an isolated world, ads left out, and at
+  most three results are chosen: one per site, never the engine's own
+  pages, its ad hosts or a download, redirect links unwrapped. Those pages
+  open in background tabs, their main text is read once they load (12
+  seconds at most), and the tabs close again. The on-device model gets the
+  pages, numbered, and answers in at most 60 words with the numbers of the
+  sources it used. The browser says "From the web: ... Source: site." The
+  results stay open, so "open the first result" follows.
+- **Safety:** every page's text goes to the model inside one untrusted
+  fence, with the question after it; the answer is read as page text,
+  never a command, and never holds the wake phrase. Citation numbers are
+  checked against the sources read; the site names said are the browser's,
+  not the model's. Only plain web addresses the agent could open itself
+  are fetched (no IP addresses, local names or user info). Not in private
+  or MoltNet windows.
+- **Code:** `voice/voice_web_results.h` (choosing the results),
+  `voice/voice_web_answer.h` (the prompt, the schema, the answer said),
+  `voice_browser_actions.cc` (`WebAnswer()`: the tabs), `voice_ai_answers.cc`
+  (`AnswerFromWeb()`), `voice_browser_logic.cc` (the planner).
+- **Tests:** `voice_web_results_unittest.cc`, `voice_web_answer_unittest.cc`,
+  `VoiceWebAnswerPlanTest`, the browser test
+  `VoiceBrowserActionsBrowserTest.AnswersFromTheWeb` (a stand-in search
+  engine and a scripted model), and `molt_page_questions_fuzzer` (hostile
+  result links, pages and replies).
 
 ## Sources
 

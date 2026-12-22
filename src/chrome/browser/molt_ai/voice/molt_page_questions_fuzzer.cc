@@ -23,7 +23,16 @@
 // after it; the answer said is speech-safe, one line and capped, never
 // holds the wake phrase, and is either "The page says: ..." or one of the
 // browser's own sentences.
+//
+// Answers from the web (voice_web_results.h, voice_web_answer.h) over the
+// same input: the html's lines as a results page's links ("url\ttext",
+// in a heading when bit 7 is set), the pages chosen from them; the html as
+// each source page's text; the reply as the model's. Checks: at most three
+// sources, each http(s) on a host of its own and never the engine's; the
+// prompt fenced once, the question after it; the answer speech-safe and
+// one line, its sources only the ones read.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -40,6 +49,8 @@
 #include "chrome/browser/molt_ai/voice/page_reading.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
 #include "chrome/browser/molt_ai/voice/video_transcript.h"
+#include "chrome/browser/molt_ai/voice/voice_web_answer.h"
+#include "chrome/browser/molt_ai/voice/voice_web_results.h"
 
 namespace {
 
@@ -289,5 +300,79 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const std::string clean = CleanAnswerText(reply);
   CheckSpeakable(clean, kMaxPageAnswerChars + 1);
   CHECK_LE(Count(clean, " ") + (clean.empty() ? 0 : 1), kMaxPageAnswerWords);
+
+  // Answers from the web: the html's lines as the results page's links.
+  std::vector<molt_ai::voice::ResultLink> links;
+  for (std::string_view rest = html;
+       !rest.empty() && links.size() < molt_ai::voice::kMaxResultLinks;) {
+    const size_t end = std::min(rest.find('\n'), rest.size());
+    const std::string_view line = rest.substr(0, end);
+    rest.remove_prefix(std::min(end + 1, rest.size()));
+    const size_t tab = line.find('\t');
+    molt_ai::voice::ResultLink link;
+    link.url = std::string(line.substr(0, tab));
+    link.text = tab == std::string_view::npos
+                    ? std::string()
+                    : std::string(line.substr(tab + 1));
+    link.heading = (flags & 0x80) != 0;
+    links.push_back(std::move(link));
+  }
+  const std::string results_host(question_text);
+  const std::vector<molt_ai::voice::WebSource> sources =
+      molt_ai::voice::ChooseWebSources(links, results_host);
+  CHECK_LE(sources.size(), molt_ai::voice::kMaxWebSources);
+  for (size_t i = 0; i < sources.size(); ++i) {
+    // http(s), in any case.
+    std::string scheme = sources[i].url.substr(0, 8);
+    for (char& c : scheme) {
+      c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    CHECK(scheme.starts_with("http://") || scheme == "https://");
+    CHECK_LE(sources[i].url.size(), molt_ai::voice::kMaxResultUrlBytes);
+    CHECK(!sources[i].host.empty());
+    // The address's own host, less "www.".
+    const std::string host = molt_ai::voice::ResultHost(sources[i].url);
+    CHECK(host == sources[i].host || host == "www." + sources[i].host);
+    for (size_t j = 0; j < i; ++j) {
+      CHECK_NE(sources[i].host, sources[j].host);
+    }
+  }
+  // The html as every source's text.
+  std::vector<molt_ai::voice::WebSourceText> pages;
+  for (const molt_ai::voice::WebSource& source : sources) {
+    molt_ai::voice::WebSourceText page;
+    page.source = source;
+    page.text =
+        std::string(html.substr(0, molt_ai::voice::kMaxWebSourceTextBytes));
+    pages.push_back(std::move(page));
+  }
+  const molt_ai::voice::WebAnswerPrompt web =
+      molt_ai::voice::BuildWebAnswerPrompt(pages, question_text,
+                                           molt_ai::voice::Language::kEnglish);
+  CHECK_LE(web.sources.size(), pages.size());
+  if (!web.user_message.empty()) {
+    const std::string& u = web.user_message;
+    CHECK_EQ(Count(u, molt_ai::agent_safety::kUntrustedBegin), 1u);
+    CHECK_EQ(Count(u, molt_ai::agent_safety::kUntrustedEnd), 1u);
+    const size_t end = u.find(molt_ai::agent_safety::kUntrustedEnd);
+    CHECK_LT(u.find(molt_ai::agent_safety::kUntrustedBegin), end);
+    const std::string_view after = std::string_view(u).substr(
+        end + std::string_view(molt_ai::agent_safety::kUntrustedEnd).size());
+    CHECK(after.starts_with("\n\nQuestion: "));
+    CHECK_EQ(after.substr(2).find('\n'), std::string_view::npos);
+  }
+  for (size_t cited : molt_ai::voice::CitedSources(reply, web.sources.size())) {
+    CHECK_GE(cited, 1u);
+    CHECK_LE(cited, web.sources.size());
+  }
+  const PageAnswer from_web = molt_ai::voice::WebAnswerFromModel(
+      wrapped, web.sources, question_text, molt_ai::voice::Language::kEnglish);
+  CHECK(!from_web.text.empty());
+  CHECK_EQ(from_web.text.find('\n'), std::string::npos);
+  CHECK(molt_ai::voice::IsValidUtf8(from_web.text));
+  if (from_web.kind == PageAnswer::Kind::kAnswer) {
+    CHECK(from_web.text.starts_with("From the web: "));
+    CHECK(!HoldsWakePhrase(from_web.text));
+  }
   return 0;
 }
