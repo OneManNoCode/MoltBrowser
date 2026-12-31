@@ -4554,8 +4554,9 @@ files (helpers-limits):
 
 ### 7.6 Desktop control (macOS)
 
-docs/design/DESKTOP_CONTROL.md, Phase 1. Voice mode on, molt://ai-settings,
-"Control other apps by voice (Mac)" turned on with a click.
+docs/design/DESKTOP_CONTROL.md, Phases 1 and 2. Voice mode on,
+molt://ai-settings, "Control other apps by voice (Mac)" turned on with a
+click.
 
 - [ ] The permission: turning it on shows macOS's Accessibility dialog
   once. Before it is allowed, "click New Note" in Notes says to allow
@@ -4579,6 +4580,67 @@ docs/design/DESKTOP_CONTROL.md, Phase 1. Voice mode on, molt://ai-settings,
   opens the site in the browser.
 - [ ] With the setting off, nothing goes to other apps: the same words act
   in the browser's page.
+
+Phase 2 (keys, editing, the mouse grid, the floating caption), with the
+same setting on:
+
+- [ ] Keys, in TextEdit:
+  - "press command S" opens the save sheet and "press escape" closes it;
+  - "press down arrow 3 times" moves the cursor three lines;
+  - "press command Q" asks "Should I press Command Q in TextEdit?": "no"
+    keeps it open, "yes" quits it;
+  - "press command option escape" is refused, and Force Quit doesn't
+    open;
+  - with an AZERTY keyboard added in System Settings and chosen, "select
+    all" selects all and doesn't quit.
+- [ ] Editing, in Notes:
+  - after "type milk and eggs": "select all", "copy", "new line", "paste"
+    pastes it, and "undo" undoes the paste in Notes, not in the browser;
+  - "delete the last word" and "clear" work in the note;
+  - in Mail's message list (no field focused), "clear" says "That works
+    in a text field" and deletes nothing; "select all" then "press the
+    delete key" asks "Should I press Delete in Mail?" ("no" deletes
+    nothing), and "press delete" asks about Mail's Delete button;
+  - with a word selected in a note, "delete that" asks "Should I clear all
+    the text in Notes?";
+  - in Messages, after "type see you at 6", "send" asks "Should I press
+    Return in Messages?" and "no" sends nothing;
+  - in a list (no field focused), "take the next one" types nothing;
+  - in a password field (Safari's login form), "paste" and "press the a
+    key" are refused;
+  - in Terminal "press page up" scrolls, while "copy" and "press return"
+    are refused.
+- [ ] The grid, in Maps, Preview or Finder:
+  - "show the grid" draws nine numbered squares over the front window
+    only, and clicks by hand still reach the app;
+  - "5" redraws the grid inside square 5, and "go back" widens it again;
+  - "click" clicks at the centre (in Finder it selects the file there);
+    "double click" on a Finder file opens it; "right click" opens the
+    context menu;
+  - a grid click on Mail's Send button asks "Should I click Send in
+    Mail?"; open another Mail window over that point before saying "yes":
+    nothing is clicked ("The window changed");
+  - in Finder, delete a file from a USB drive (the "can't undo" sheet) and
+    in Photos the "delete this photo?" alert: "press return" asks first;
+  - "right click" on a message, "press down arrow 3 times", "press
+    return": asks first;
+  - move the window by hand, then "click": "The window moved", nothing
+    clicked;
+  - switching apps by hand hides the grid;
+  - a notification banner or another app's floating window over the point
+    gets no click ("That didn't work in this app.");
+  - the grid's own window never takes the click (it is hidden first; check
+    that nothing lands on it).
+- [ ] The floating caption, with Notes in front:
+  - voice mode's caption shows at the bottom centre of Notes's screen (on
+    the second display when Notes is there), with what was heard;
+  - it goes when the browser comes back to the front;
+  - it takes no clicks and no focus;
+  - VoiceOver reads it once, not once per bar;
+  - with the grid zoomed into the bottom row, check what the caption
+    covers.
+- [ ] In Spanish, the same: "pulsa comando S", "copia eso", "muestra la
+  cuadrícula", "5", "haz clic".
 
 ## 8. Leak kit and traffic capture
 

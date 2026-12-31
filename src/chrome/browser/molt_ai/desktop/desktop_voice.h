@@ -4,14 +4,16 @@
 // Voice commands in the app in front (docs/design/DESKTOP_CONTROL.md §4.1):
 // with "Control other apps" on and another app in front, a window's voice
 // controller hands each parsed command here first. Choosing, numbers,
-// typing, scrolling and reading act in that app's window through the
-// platform's DesktopBackend; switching and opening apps work from anywhere;
-// a search or a site brings the browser back first; voice mode's own
-// commands stay with the controller.
+// typing, keys, the edit commands, the mouse grid, scrolling and reading
+// act in that app's window through the platform's DesktopBackend;
+// switching and opening apps work from anywhere; a search or a site brings
+// the browser back first; voice mode's own commands stay with the
+// controller.
 //
 // It acts only on a command just said (never on text read from an app),
 // only in apps AccessFor() allows, never types in a sensitive field, and
-// presses what NeedsConfirmation() names only after a spoken "yes".
+// presses what NeedsConfirmation() names, keys RuleForKeys() marks and
+// clicks RuleForPoint() marks only after a spoken "yes".
 
 #ifndef CHROME_BROWSER_MOLT_AI_DESKTOP_DESKTOP_VOICE_H_
 #define CHROME_BROWSER_MOLT_AI_DESKTOP_DESKTOP_VOICE_H_
@@ -28,7 +30,9 @@
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
 #include "chrome/browser/molt_ai/desktop/desktop_backend.h"
+#include "chrome/browser/molt_ai/desktop/desktop_grid.h"
 #include "chrome/browser/molt_ai/desktop/desktop_logic.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 #include "chrome/browser/molt_ai/voice/voice_command.h"
 
 namespace molt_ai {
@@ -54,7 +58,7 @@ class DesktopVoice {
     virtual ~Delegate() = default;
   };
 
-  // A "yes" for a risky press is heard within this.
+  // A "yes" for a risky press, key or click is heard within this.
   static constexpr base::TimeDelta kConfirmationTimeout = base::Seconds(30);
   // What "read this" reads at most.
   static constexpr size_t kMaxReadBytes = 8000;
@@ -73,15 +77,29 @@ class DesktopVoice {
 
   // On, and an app other than the browser is in front.
   bool OtherAppInFront();
+  // What the controller parses the words said for the app in front with
+  // (ParseContext::text_field_focused): its focused element is a field the
+  // user types in, as the last reading of that app found it (or a field
+  // chosen since), and neither the numbers nor the grid show (a word is
+  // then a thing to press). Only then are "send", "done", "clear" or a
+  // misheard "type" its dictation commands; each is checked again against
+  // the window read when it runs.
+  bool TextFieldFocusedInFront();
 
-  // A risky press waits for "yes" or "no".
+  // A risky press, key or click waits for "yes" or "no".
   bool expecting_yes_no() const;
   // A reading or an action is under way.
   bool busy() const { return busy_; }
   // The numbers are shown over an app's window.
   bool numbers_shown() const { return !shown_.empty(); }
-  // Hides the numbers if their app is no longer in front (the user
-  // switched apps, or came back to the browser). Before each utterance.
+  // The mouse grid is shown over an app's window: a number narrows it,
+  // "go back" widens it (and from the whole window hides it), "click",
+  // "double click" or "right click" clicks at its centre once the element
+  // there is checked, and hides it. Never with the numbers.
+  bool grid_shown() const { return grid_.has_value(); }
+  // Hides the numbers or the grid if their app is no longer in front (the
+  // user switched apps, or came back to the browser). Before each
+  // utterance.
   void HideStaleNumbers();
 
   // What became of a command given to Handle().
@@ -93,19 +111,44 @@ class DesktopVoice {
     kNotHandled,
   };
   // |command| was heard while OtherAppInFront(), or is kSwitchApp /
-  // kOpenApp heard while enabled().
+  // kOpenApp heard while enabled(), or answers expecting_yes_no(). Once a
+  // waiting question is answered (or dropped), anything but kSwitchApp
+  // and kOpenApp heard with the browser in front is kNotHandled.
   Outcome Handle(const voice::VoiceCommand& command);
 
-  // Drops a waiting confirmation and hides the numbers.
+  // Drops a waiting confirmation and hides the numbers or the grid.
   void Cancel();
 
   DesktopBackend* backend_for_testing() { return backend_.get(); }
 
  private:
-  struct PendingPress {
+  // What waits for a spoken "yes": a press of an element, keys, or a
+  // click at a point, all in the snapshot read when it was asked.
+  struct Pending {
+    Pending();
+    Pending(const Pending&);
+    Pending& operator=(const Pending&);
+    Pending(Pending&&);
+    Pending& operator=(Pending&&);
+    ~Pending();
+
+    enum class Kind : uint8_t { kPress, kKeys, kClick };
+    Kind kind = Kind::kPress;
     uint64_t snapshot_id = 0;
+    // kPress.
     int element = -1;
-    std::string name;
+    // kKeys: pressed in order, one "yes" for all of them.
+    std::vector<voice::KeyPress> keys;
+    // kClick: at |point|, in the window of app |pid| with |window_bounds|,
+    // over |under| (what ElementAt() found there when it was asked). After
+    // the "yes", clicked only if a new reading still finds all of it.
+    DesktopPoint point;
+    ClickKind click = ClickKind::kClick;
+    int pid = 0;
+    DesktopRect window_bounds;
+    std::optional<DesktopElement> under;
+    // Said once it is done (already in the user's language).
+    std::string done;
     base::TimeTicks asked;
   };
 
@@ -122,10 +165,76 @@ class DesktopVoice {
               AppAccess access);
   void PressElement(const DesktopWindow& window, int element);
   void ShowNumbers(const DesktopWindow& window, AppAccess access);
-  void Type(const std::string& text,
+  // "Type hello"; |command| is kType. Words that are "type" only as heard
+  // with a field focused ("take the next one") type nothing unless the
+  // window read now has one.
+  void Type(const voice::VoiceCommand& command,
             const DesktopWindow& window,
             AppAccess access);
-  void Key(DesktopKey key, const DesktopWindow& window, AppAccess access);
+  // A field chosen by name or number got the focus.
+  void OnFieldFocused(int pid, std::string done, ActionResult result);
+
+  // Keys (desktop_keys.h): "press command S" (|words| as ParseKeyPress()
+  // reads them), and the edit commands' keys.
+  void PressSpokenKeys(const std::string& words,
+                       const DesktopWindow& window,
+                       AppAccess access);
+  void EditCommand(voice::VoiceCommandKind kind,
+                   const DesktopWindow& window,
+                   AppAccess access);
+  // Checks |keys| with RuleForKeys() and the focused field, then presses
+  // them in order, or asks first; |description| names them in the
+  // question, |done| is said once they are pressed. |edit| when they are
+  // an edit command's (said why not as such). |question|, when not empty,
+  // is asked first whatever the checks find.
+  void PressKeysChecked(std::vector<voice::KeyPress> keys,
+                        const std::string& description,
+                        std::string done,
+                        bool edit,
+                        std::string question,
+                        const DesktopWindow& window,
+                        AppAccess access);
+  // Presses |keys| from |index| on, one after another while each is done.
+  void SendKeys(uint64_t snapshot_id,
+                std::vector<voice::KeyPress> keys,
+                size_t index,
+                std::string done);
+  void OnKeysSent(uint64_t snapshot_id,
+                  std::vector<voice::KeyPress> keys,
+                  size_t index,
+                  std::string done,
+                  ActionResult result);
+
+  // The mouse grid (desktop_grid.h).
+  void ShowGrid(const DesktopWindow& window, AppAccess access);
+  void DrawGrid();
+  void ZoomGrid(int number);
+  void WidenGrid();
+  void ClickGrid(ClickKind kind, const DesktopWindow& window, AppAccess access);
+  void OnElementAtGrid(DesktopWindow window,
+                       AppAccess access,
+                       ClickKind kind,
+                       DesktopPoint target,
+                       std::optional<DesktopElement> under);
+  // After the "yes" to a click: the window read again, and the element
+  // under the point found again, before anything is clicked.
+  void OnWindowForConfirmedClick(Pending pending,
+                                 const DesktopWindow& window,
+                                 AppAccess access);
+  void OnElementForConfirmedClick(Pending pending,
+                                  DesktopWindow window,
+                                  AppAccess access,
+                                  std::optional<DesktopElement> under);
+  // Clicks in the window of app |pid| read in |snapshot_id|.
+  void Click(uint64_t snapshot_id,
+             int pid,
+             const DesktopPoint& point,
+             ClickKind kind,
+             std::string done);
+  void OnClicked(int pid,
+                 ClickKind kind,
+                 std::string done,
+                 ActionResult result);
   void ScrollWindow(ScrollDirection direction,
                     const DesktopWindow& window,
                     AppAccess access);
@@ -142,7 +251,12 @@ class DesktopVoice {
            std::initializer_list<std::string_view> args = {});
   // |done| is said when |result| is kDone (nothing when empty).
   void OnAction(std::string done, ActionResult result);
+  // Hides the numbers or the grid, whichever is shown.
   void HideNumbers();
+  // Forgets the grid, leaving the screen as it is (the numbers replace it).
+  void ForgetGrid();
+  // Asks |question| and keeps |pending| for the answer.
+  void Ask(Pending pending, const std::string& question);
 
   raw_ptr<Delegate> delegate_;
   std::unique_ptr<DesktopBackend> backend_;
@@ -153,7 +267,21 @@ class DesktopVoice {
   // pressed only if the element under it is still the one shown.
   int numbers_pid_ = 0;
   std::vector<std::pair<DesktopRect, std::string>> shown_;
-  std::optional<PendingPress> pending_press_;
+  // The grid shown, over the window with these bounds of the app with this
+  // pid; nullopt when none is. A click is made only while that window is
+  // still where it was.
+  std::optional<DesktopGrid> grid_;
+  int grid_pid_ = 0;
+  DesktopRect grid_window_;
+  // The app whose menu a right click may have opened, or 0: a menu isn't
+  // part of the window read, so return or space there, which choose its
+  // highlighted item unseen, wait for a "yes". Until something is pressed
+  // or clicked, a key closes it, or another app comes to the front.
+  int menu_pid_ = 0;
+  // The app in front's focus as last read (TextFieldFocusedInFront()).
+  int focus_pid_ = 0;
+  bool text_entry_focused_ = false;
+  std::optional<Pending> pending_;
   base::WeakPtrFactory<DesktopVoice> weak_factory_{this};
 };
 

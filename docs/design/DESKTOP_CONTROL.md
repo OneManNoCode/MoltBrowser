@@ -236,6 +236,14 @@ more.
     transferring, publishing, quitting, emptying the trash or erasing
     (English and Spanish words) needs a spoken "yes" first.
   - The same applies to any press in a dialog that says it can't be undone.
+  - The same goes for a grid click on such a thing or in such a dialog, and
+    for Return or Space pressed there.
+  - Keys that quit, close, delete or send also need a "yes" (Phase 2):
+    Delete outside a text field, Return in a text field (it sends the
+    message or the form), and Return or Space while a right click's menu
+    may be open (its items aren't in the window read).
+- **Keys never pressed:** the system's own (Force Quit, lock the screen,
+  log out), in any app. In a shell, only keys that move.
 - **Untrusted text:**
   - What the browser reads from an app goes to the on-device model inside
     the untrusted fence, apart from the user's request.
@@ -291,6 +299,87 @@ more.
   - The mouse grid.
   - Clipboard commands.
   - A floating caption bar over every app.
+
+  Built (keys, editing, the grid and the caption):
+  - **Keys:** `voice/spoken_keys.*` reads what follows "press" as one key
+    press ("press command S", "press down arrow 3 times", "pulsa comando
+    S"; `kPressKeys`, std-only). A letter must be a plain ASCII letter as
+    said, so "comando ñ" is no command N. Delete, Forward Delete, Home and
+    End alone are things on screen ("press delete" presses the Delete
+    button, asking first), keys when said as keys, with a modifier or a
+    count ("press the delete key"). `desktop/desktop_keys.*` decides
+    what is pressed:
+    - never the system's own chords (Force Quit, lock the screen, log out);
+    - in a read-only app only the arrows, Page Up/Down, Home and End;
+    - nothing in a blocked app;
+    - a spoken "yes" first for quit, close, delete and send chords.
+  - **Editing in the app in front:** select all, copy, cut, paste, undo,
+    delete the last word, clear, new line and submit press macOS keys
+    (`KeysForEditCommand()`). "Undo" is command Z there, never the
+    browser's undo. With another app in front, the dictation words
+    ("send", "done", "clear", a misheard "type") are the app's only while
+    its last reading found a text field focused, and neither numbers nor
+    the grid show; each is checked again in the window read when it runs.
+    Safety:
+    - deleting ("clear", "delete the last word") and "new line" only with
+      a text field focused in the app, never command A then delete in a
+      list of mail; clearing a multi-line field (a document, a message
+      body) asks first;
+    - the Delete key outside a text field asks first;
+    - "submit" (Return) in a text field asks first;
+    - a misheard "type" types only into a text field;
+    - nothing typed or pasted into a password or code field, nor copied
+      out of one (the backend checks the focus again for command C, X, V);
+    - Return or Space asks first in a window that says it can't be undone,
+      with a risky button focused, with a risky button in a sheet or a
+      dialog (Return presses its default button, which isn't read), or
+      after a right click (its menu may be open);
+    - keys go only to the window read: another window of the app in front
+      since makes them stale.
+  - **The same edit commands and the safe keys on web pages**
+    (`voice/voice_browser_actions.*`): the tab's own edit commands, and
+    Escape, Tab, the arrows, Page Up/Down, Home, End, Space and Delete.
+  - **The mouse grid** (`desktop/desktop_grid.*`, std-only, unit tested
+    and fuzzed by `molt_desktop_tree_fuzzer`), drawn by the numbers window:
+    - "show the grid" splits the front window into nine numbered squares;
+    - a number narrows to that square;
+    - "go back" widens it, and from the whole window hides it;
+    - "click", "double click" or "right click" acts at the centre.
+    Before a click, the element under the point is read (`ElementAt()`)
+    and `RuleForPoint()` applies the same rules as a press: refused
+    outside the window and in blocked or read-only apps; a "yes" first for
+    a risky element or anywhere in a window that can't be undone; a right
+    click never asks. After a "yes", the window is read again and the
+    element under the point found again: a moved window or anything else
+    there clicks nothing. Then `ClickAt()` clicks, but only if what the
+    app has at the point is in the window read and that window (or a
+    sheet in it) is on top there, not another window of the app. A window
+    that moved, or another app in front, hides the grid.
+  - **The floating caption** (`desktop/desktop_caption_ui.h`,
+    `ui/views/molt_ai/desktop/desktop_caption_views.*`): voice mode's
+    caption at the bottom of the screen of the app in front, while another
+    app is in front.
+  - **The backends:** `PressKeys()`, `ElementAt()` and `ClickAt()` on macOS
+    (`desktop_backend_mac.mm`) and in the fake. Letters follow the keyboard
+    layout, so command A is never command Q on AZERTY. All of it goes
+    through `desktop_voice.*`.
+
+  Still to do in Phase 2:
+  - Tasks across apps, planned by the agent (copy from a page into a
+    spreadsheet; attach a file), each step shown and kept to the apps the
+    task named.
+  - Dragging: "drag from here … to here", with two points of the grid.
+  - Reading the clipboard: "what did I copy", and the clipboard as a
+    task's input.
+  - The helper process that would hold the permission (§9, decision 2).
+
+  Known limits:
+  - "New line" presses Return, which sends in Messages and in some chat
+    apps.
+  - Neither the grid nor the floating caption shows over a full-screen
+    app's Space.
+  - Copy and select all are refused in read-only apps (shells), where they
+    would be safe.
 - **Phase 3: looking.**
   - Calibration, look and say, magnet targets, nudges.
   - Optional double blink.

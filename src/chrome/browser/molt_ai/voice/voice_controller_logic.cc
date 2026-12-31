@@ -13,6 +13,7 @@
 #include "chrome/browser/molt_ai/voice/phonetic_key.h"
 #include "chrome/browser/molt_ai/voice/phonetic_key_es.h"
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_logic.h"
 #include "chrome/browser/molt_ai/voice/voice_command_phrases.h"
@@ -431,6 +432,31 @@ class Planner : public TurnPlanner {
   // ---- Commands ----------------------------------------------------------
 
   void Plan(const VoiceCommand& command, int depth) {
+    // "Click it", "click here" are kClickHere where the grid may show
+    // (desktop control takes them there); on the page, where no grid shows,
+    // they are the click they always were (voice_command.h).
+    if (command.kind == K::kClickHere &&
+        command.choice.kind != ChoiceRef::Kind::kNone) {
+      VoiceCommand click = command;
+      click.kind = K::kChoose;
+      click.count = 1;
+      Plan(click, depth);
+      return;
+    }
+    // "Press return", "press the enter key" on the page: Enter is
+    // kSubmit's, which asks first on a form that isn't a search.
+    if (command.kind == K::kPressKeys) {
+      const std::optional<KeyPress> keys =
+          ParseKeyPress(command.text, env_.language);
+      if (keys && keys->count == 1 && keys->chord.key == KeyName::kReturn &&
+          !keys->chord.has_modifier()) {
+        VoiceCommand submit = command;
+        submit.kind = K::kSubmit;
+        submit.text.clear();
+        Plan(submit, depth);
+        return;
+      }
+    }
     turn_.kind = command.kind;
     turn_.heard = SpeechSafeText(command.heard, kMaxStatusChars);
     if (env_.moltnet) {
@@ -444,6 +470,9 @@ class Planner : public TurnPlanner {
       SayAgainOnceQuiet(/*understood=*/command.kind != K::kUnknown);
       return;
     }
+    // Asked before the prompt is dropped below: "select all" may answer
+    // it (EditWordNamesAThing()).
+    const bool select_prompt_waits = SelectPromptWaits();
     // "Which site?" stays asked until something the grammar understands
     // (a misheard answer can be said again).
     if (depth == 0 && command.kind != K::kUnknown &&
@@ -952,9 +981,119 @@ class Planner : public TurnPlanner {
       case K::kWebAnswer:
       case K::kSwitchApp:
       case K::kOpenApp:
+      // Keys, the clipboard and the grid, on the page (desktop control
+      // takes them when another app is in front).
+      case K::kPressKeys:
+      case K::kClickHere:
+      case K::kRightClickHere:
+        PlanBrowserCommand(command, *this);
+        break;
+      case K::kSelectAll:
+      case K::kCopy:
+      case K::kCut:
+      case K::kPaste:
+      case K::kShowGrid:
+        if (depth == 0 && !confirming &&
+            EditWordNamesAThing(command, select_prompt_waits)) {
+          break;
+        }
         PlanBrowserCommand(command, *this);
         break;
     }
+  }
+
+  // The list's options were just read ("<name> list ... Say choose, then
+  // one."), on this page, within kSelectPromptMs.
+  bool SelectPromptWaits() {
+    const ConversationState& s = state();
+    const int64_t since = env_.now_ms - s.select_prompt_ms;
+    return s.select_prompt_ms >= 0 && since >= 0 && since <= kSelectPromptMs &&
+           s.select_page_id == env_.page_id && s.select.valid();
+  }
+
+  // Before they were commands, "copy", "cut", "paste" and "show grid" said
+  // alone were a name, and "select all" a choice: the one thing on the
+  // page named just that is pressed as before (a code block's "Copy", a
+  // "Grid" view), outside a list waiting for an answer; "select all" (or
+  // "todo") answering a list read or a list's options chooses its "All".
+  // Whole names only (MatchOptions::whole_name_only); anything else is the
+  // edit command or the grid's answer.
+  bool EditWordNamesAThing(const VoiceCommand& command,
+                           bool select_prompt_waits) {
+    const ParseContext context = ContextFor(state(), map_, env_);
+    const std::string words = CommandWords(command.heard, context);
+    std::vector<std::string_view> said;
+    for (size_t at = 0; at < words.size();) {
+      size_t space = words.find(' ', at);
+      if (space == std::string::npos) {
+        space = words.size();
+      }
+      said.push_back(std::string_view(words).substr(at, space - at));
+      at = space + 1;
+    }
+    switch (command.kind) {
+      case K::kCopy:
+      case K::kCut:
+      case K::kPaste:
+        return said.size() == 1 && !context.expecting_choice &&
+               PressNameAlone(words);
+      case K::kShowGrid: {
+        // "Show grid", "show me the grid": "grid". The mouse grid named so
+        // is the grid.
+        if (said.size() < 2 || context.expecting_choice ||
+            std::find_if(said.begin(), said.end(), [](std::string_view w) {
+              return w == "mouse" || w == "raton";
+            }) != said.end()) {
+          return false;
+        }
+        return PressNameAlone(std::string(said.back()));
+      }
+      case K::kSelectAll:
+        break;
+      default:
+        return false;
+    }
+    // "Select all", "selecciona todo": the word after the verb.
+    if (said.size() != 2 || (!select_prompt_waits && !context.expecting_choice)) {
+      return false;
+    }
+    const std::optional<ChoiceRef> ref = ParseChoiceRef(
+        std::string(said[1]), env_.language, /*bare_numbers=*/false);
+    if (!ref || ref->kind != ChoiceRef::Kind::kDescription) {
+      return false;
+    }
+    if (select_prompt_waits &&
+        ChooseOption(*ref, /*any_select=*/false, /*whole_name_only=*/true)) {
+      return true;
+    }
+    if (!context.expecting_choice) {
+      return false;
+    }
+    const ConversationState& s = state();
+    Attempt attempt;
+    if (ListValid(s, env_) && s.list != ListContext::kTabs) {
+      attempt.set = ContextSet();
+      attempt.context = s.list;
+      if (s.list == ListContext::kPageList) {
+        attempt.list = FindList(map_, s.list_container, s.list_label);
+      }
+    } else if (s.numbers_shown) {
+      attempt.set = CandidatesFromItems(map_);
+      attempt.context = ListContext::kItems;
+    }
+    if (attempt.set.empty()) {
+      return false;
+    }
+    MatchOptions options;
+    options.language = env_.language;
+    options.whole_name_only = true;
+    const ChoiceMatch match =
+        MatchSpokenChoice(*ref, attempt.set.candidates, options);
+    if (match.outcome != ChoiceOutcome::kUnique) {
+      return false;
+    }
+    Chosen(attempt, match.index, ChoiceVerb::kSelect);
+    return true;
   }
 
   // ---- The browser's lists ----------------------------------------------

@@ -399,6 +399,14 @@ TEST(VoiceBrowserGrammarTest, CommandWordsAndActsOnTheBrowser) {
   EXPECT_FALSE(ActsOnTheBrowser(CK::kSetSpeed));
   EXPECT_FALSE(ActsOnTheBrowser(CK::kNextMatch));
   EXPECT_FALSE(ActsOnTheBrowser(CK::kPause));
+  // Keys, the clipboard and the grid reach past the page; a click at the
+  // grid's centre picks, as a number does.
+  for (CK kind : {CK::kPressKeys, CK::kSelectAll, CK::kCopy, CK::kCut,
+                  CK::kPaste, CK::kShowGrid}) {
+    EXPECT_TRUE(ActsOnTheBrowser(kind)) << VoiceCommandKindName(kind);
+  }
+  EXPECT_FALSE(ActsOnTheBrowser(CK::kClickHere));
+  EXPECT_FALSE(ActsOnTheBrowser(CK::kRightClickHere));
 }
 
 // ---------------------------------------------------------------------------
@@ -1911,6 +1919,297 @@ TEST(VoiceWebAnswerPlanTest, TheTurns) {
   EXPECT_EQ(Said(turn),
             "I don't answer from the web in a private window. Say search for, "
             "then the words, to see the results.");
+}
+
+// ---------------------------------------------------------------------------
+// Keys, editing and the mouse grid on the page (DESKTOP_CONTROL.md §2)
+// ---------------------------------------------------------------------------
+
+// A sign-in page: a username field, a password field and a risky button.
+PageTree SignInPage(bool password_focused, bool button_focused) {
+  TreeBuilder b("Sign in");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Sign in", 0);
+  const uint32_t main = b.Add(root, PageRole::kMain, "", 0);
+  b.Add(main, PageRole::kTextField, "Username", kField);
+  const uint32_t password =
+      b.Add(main, PageRole::kTextField, "Password", kField | kStateProtected);
+  const uint32_t button = b.Button(main, "Delete my account");
+  if (password_focused) {
+    b.SetFocus(password);
+  }
+  if (button_focused) {
+    b.SetFocus(button);
+  }
+  return b.Take();
+}
+
+TEST(VoicePageKeysTest, EditCommandsRunInTheTab) {
+  Conversation c(BuildPageMap(VideoPage()), Env());
+  const struct {
+    std::string_view said;
+    PageEditCommand edit;
+    std::string_view answer;
+  } kCases[] = {
+      {"select all", PageEditCommand::kSelectAll, "Selected all."},
+      {"copy that", PageEditCommand::kCopy, "Copied."},
+      {"cut", PageEditCommand::kCut, "Cut."},
+      {"paste it here", PageEditCommand::kPaste, "Pasted."},
+  };
+  for (const auto& test : kCases) {
+    const VoiceTurn turn = c.Say(test.said);
+    const VoiceStep* step = BrowserStep(turn);
+    ASSERT_TRUE(step) << test.said;
+    EXPECT_EQ(step->browser_action, BA::kEditCommand);
+    EXPECT_EQ(step->index, static_cast<int>(test.edit));
+    EXPECT_EQ(Said(turn), test.answer);
+  }
+  // "Undo" keeps its meaning: voice mode's own last action.
+  EXPECT_FALSE(BrowserStep(c.Say("undo")) &&
+               BrowserStep(c.Say("undo"))->browser_action == BA::kEditCommand);
+  // Not on a page that isn't a web page.
+  c.env().web_page = false;
+  const VoiceTurn turn = c.Say("copy");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "I can't do that on this page.");
+}
+
+TEST(VoicePageKeysTest, NotInAPasswordField) {
+  Conversation c(BuildPageMap(SignInPage(/*password_focused=*/true, false)),
+                 Env());
+  ASSERT_GT(c.map().focused_item, 0);
+  for (std::string_view said :
+       {"paste", "copy", "cut", "press the delete key", "press space"}) {
+    const VoiceTurn turn = c.Say(said);
+    EXPECT_FALSE(BrowserStep(turn)) << said;
+    EXPECT_EQ(Said(turn),
+              "Password is a password field. Voice mode never types or "
+              "reads passwords, card numbers or codes.")
+        << said;
+  }
+  // Moving on is fine.
+  const VoiceStep* step = BrowserStep(c.Say("press tab"));
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kPressPageKey);
+  step = BrowserStep(c.Say("select all"));
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kEditCommand);
+}
+
+// Said alone, the edit words and "show grid" were a name before they were
+// commands: the one thing named just that is still pressed.
+TEST(VoicePageKeysTest, AThingNamedLikeAnEditWord) {
+  TreeBuilder b("Docs");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Docs", 0);
+  const uint32_t main = b.Add(root, PageRole::kMain, "", 0);
+  b.Text(main, "npm install molt");
+  b.Button(main, "Copy");
+  b.Button(main, "Grid");
+  b.Button(main, "Delete");
+  b.Link(main, "Home", "https://example.com/");
+  const uint32_t select =
+      b.Add(main, PageRole::kSelect, "Category",
+            kStateFocusable | kStateHasDefaultAction | kStateCollapsed);
+  b.node(select).value = "All";
+  const uint32_t popup = b.Add(select, PageRole::kGeneric, "", kStateInvisible);
+  for (std::string_view option : {"All", "Books", "Music"}) {
+    b.Add(popup, PageRole::kOption, option, kStateInvisible);
+  }
+  Conversation c(BuildPageMap(b.Take()), Env());
+
+  for (std::string_view said : {"copy", "show grid", "show me the grid"}) {
+    const VoiceTurn turn = c.Say(said);
+    EXPECT_FALSE(BrowserStep(turn)) << said;
+    EXPECT_TRUE(FindStep(turn, SK::kPress)) << said;
+  }
+  // With what to copy said, or the mouse grid named, the command.
+  VoiceTurn turn = c.Say("copy that");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kEditCommand);
+  EXPECT_EQ(Said(c.Say("show the mouse grid")),
+            "The mouse grid is for other apps, with Control other apps on "
+            "(Mac). On a web page, say show numbers.");
+  // "Press delete", "press home": the button and the link, not the keys
+  // (the Delete button asks first).
+  turn = c.Say("press delete");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_TRUE(turn.state.confirming);
+  turn = c.Say("press home");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_TRUE(FindStep(turn, SK::kPress) || FindStep(turn, SK::kNavigate));
+
+  // "Select all" answering the list's options chooses its "All"; later,
+  // it selects the page's text.
+  c.Say("click category");
+  turn = c.Say("select all");
+  ASSERT_TRUE(FindStep(turn, SK::kSelectOption));
+  EXPECT_EQ(FindStep(turn, SK::kSelectOption)->text, "All");
+  turn = c.Say("select all");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kEditCommand);
+}
+
+TEST(VoicePageKeysTest, TheKeysAPageGets) {
+  Conversation c(BuildPageMap(VideoPage()), Env());
+  VoiceTurn turn = c.Say("press escape");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kPressPageKey);
+  EXPECT_EQ(step->index, static_cast<int>(KeyName::kEscape));
+  EXPECT_FALSE(step->flag);
+  EXPECT_EQ(step->count, 1);
+  EXPECT_EQ(Said(turn), "Pressed Escape.");
+
+  turn = c.Say("press down arrow 3 times");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->index, static_cast<int>(KeyName::kDown));
+  EXPECT_EQ(step->count, 3);
+  EXPECT_EQ(Said(turn), "Pressed Down Arrow 3 times.");
+
+  turn = c.Say("press shift tab");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->index, static_cast<int>(KeyName::kTab));
+  EXPECT_TRUE(step->flag);
+
+  for (std::string_view said :
+       {"press tab twice", "press page down", "press the home key",
+        "press the end key", "press backspace twice",
+        "press the forward delete key", "press space", "press up"}) {
+    step = BrowserStep(c.Say(said));
+    ASSERT_TRUE(step) << said;
+    EXPECT_EQ(step->browser_action, BA::kPressPageKey) << said;
+  }
+
+  // Shortcuts and letters are for other apps, or typing.
+  turn = c.Say("press command s");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "Command S works in other apps, with Control other apps on "
+            "(Mac). On a web page I press Escape, Tab, the arrows, Page Up "
+            "and Page Down, Home, End, Space and Delete.");
+  for (std::string_view said :
+       {"press control c", "press option escape", "press shift escape",
+        "press f5", "press shift return"}) {
+    EXPECT_FALSE(BrowserStep(c.Say(said))) << said;
+  }
+  turn = c.Say("press the a key");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "To type on a web page, say type, then the words.");
+  turn = c.Say("press return 3 times");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "On a web page I press Enter only once.");
+}
+
+TEST(VoicePageKeysTest, ReturnIsSubmit) {
+  Conversation c(BuildPageMap(VideoPage()), Env());
+  c.Say("click comment");
+  const VoiceTurn turn = c.Say("press the return key");
+  EXPECT_FALSE(BrowserStep(turn));
+  // The comment form isn't a search: asked first, as "submit" is.
+  EXPECT_TRUE(turn.state.confirming);
+  EXPECT_EQ(turn.state.confirm_steps.front().kind, SK::kSubmit);
+}
+
+TEST(VoicePageKeysTest, SpaceOnARiskyButtonAsksFirst) {
+  Conversation c(BuildPageMap(SignInPage(false, /*button_focused=*/true)),
+                 Env());
+  VoiceTurn turn = c.Say("press space");
+  EXPECT_FALSE(BrowserStep(turn));
+  ASSERT_TRUE(turn.state.confirming);
+  EXPECT_EQ(Said(turn), "Say yes to press Delete my account, or no to cancel.");
+  turn = c.Say("yes");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kPressPageKey);
+  EXPECT_EQ(step->index, static_cast<int>(KeyName::kSpace));
+  EXPECT_EQ(Said(turn), "Pressed Space.");
+}
+
+TEST(VoicePageKeysTest, TheGridIsForOtherApps) {
+  Conversation c(BuildPageMap(VideoPage()), Env());
+  VoiceTurn turn = c.Say("show the grid");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "The mouse grid is for other apps, with Control other apps on "
+            "(Mac). On a web page, say show numbers.");
+  // While numbers show: a bare click, a double or right click is the
+  // grid's; "click it", "click here" are the page's clicks they were.
+  c.Say("show numbers");
+  ASSERT_TRUE(c.state().numbers_shown);
+  for (std::string_view said : {"click", "double click", "right click"}) {
+    turn = c.Say(said);
+    EXPECT_EQ(Said(turn),
+              "Clicking on a spot is for the mouse grid in other apps, with "
+              "Control other apps on (Mac). On a web page, say show numbers, "
+              "then the number to click.")
+        << said;
+    c.Say("show numbers");
+  }
+  turn = c.Say("click opening hours");
+  EXPECT_TRUE(FindStep(turn, SK::kPress));
+  c.Say("show numbers");
+  EXPECT_EQ(c.Say("click here").kind, CK::kChoose);
+  c.Say("show numbers");
+  EXPECT_EQ(c.Say("click it").kind, CK::kChoose);
+}
+
+TEST(VoicePageKeysTest, InSpanish) {
+  Conversation c(BuildPageMap(VideoPage()), Env(Language::kSpanish));
+  VoiceTurn turn = c.Say("pulsa escape");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->index, static_cast<int>(KeyName::kEscape));
+  EXPECT_EQ(Said(turn), "He pulsado Escape.");
+  turn = c.Say("pulsa flecha abajo tres veces");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->count, 3);
+  EXPECT_EQ(Said(turn), "He pulsado Flecha abajo 3 veces.");
+  EXPECT_EQ(Said(c.Say("copia eso")), "Copiado.");
+  EXPECT_EQ(Said(c.Say("pega")), "Pegado.");
+  EXPECT_EQ(Said(c.Say("selecciona todo")), "Todo seleccionado.");
+  turn = c.Say("pulsa comando s");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn),
+            "Comando S funciona en otras apps, con Controlar otras apps "
+            "activado (Mac). En una página web pulso Escape, Tabulador, las "
+            "flechas, Página arriba y Página abajo, Inicio, Fin, Espacio y "
+            "Borrar.");
+  EXPECT_EQ(Said(c.Say("muestra la cuadrícula")),
+            "La cuadrícula del ratón es para otras apps, con Controlar otras "
+            "apps activado (Mac). En una página web, di muestra los números.");
+}
+
+TEST(VoicePageKeysTest, TheRuleForAPagesKeys) {
+  KeyPress press;
+  press.chord.key = KeyName::kTab;
+  EXPECT_TRUE(PageKeyAllowed(press));
+  press.chord.shift = true;
+  EXPECT_TRUE(PageKeyAllowed(press));
+  press.chord.key = KeyName::kEscape;
+  EXPECT_FALSE(PageKeyAllowed(press));
+  press.chord.shift = false;
+  EXPECT_TRUE(PageKeyAllowed(press));
+  press.count = kMaxKeyRepeat + 1;
+  EXPECT_FALSE(PageKeyAllowed(press));
+  press.count = 0;
+  EXPECT_FALSE(PageKeyAllowed(press));
+  press.count = 1;
+  for (KeyName key : {KeyName::kReturn, KeyName::kLetter, KeyName::kDigit,
+                      KeyName::kFunction, KeyName::kNone}) {
+    press.chord.key = key;
+    EXPECT_FALSE(PageKeyAllowed(press));
+  }
+  press.chord.key = KeyName::kDown;
+  for (bool KeyChord::*modifier :
+       {&KeyChord::command, &KeyChord::control, &KeyChord::option}) {
+    KeyPress chord = press;
+    chord.chord.*modifier = true;
+    EXPECT_FALSE(PageKeyAllowed(chord));
+  }
 }
 
 }  // namespace

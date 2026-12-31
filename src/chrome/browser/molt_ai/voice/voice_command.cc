@@ -16,6 +16,7 @@
 #include "chrome/browser/molt_ai/voice/phonetic_key.h"
 #include "chrome/browser/molt_ai/voice/phonetic_key_es.h"
 #include "chrome/browser/molt_ai/voice/spoken_choice.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 #include "chrome/browser/molt_ai/voice/spoken_numbers.h"
 #include "chrome/browser/molt_ai/voice/spoken_phrases.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
@@ -164,6 +165,14 @@ constexpr std::array<std::string_view, kVoiceCommandKindCount> kKindNames = {
     "web_answer",
     "switch_app",
     "open_app",
+    "press_keys",
+    "select_all",
+    "copy",
+    "cut",
+    "paste",
+    "show_grid",
+    "click_here",
+    "right_click_here",
 };
 
 // --- Patterns ---------------------------------------------------------------
@@ -1130,6 +1139,139 @@ void SetPageQuestion(PatternVariant variant,
   }
 }
 
+// The words a key press pattern took, as ParseKeyPress() reads them, one
+// space between: all those after the verb ("the a key", "la tecla a",
+// "down arrow 3 times"), else its slot's own ("command s" of "keyboard
+// shortcut command s"). Said with the verb and nothing but the keys
+// ("press escape"), they must look like keys too (LooksLikeKeys()): "press
+// OK", "press send" are things on screen. nullopt when it is no key press.
+std::optional<std::string> KeyWords(const Utterance& u,
+                                    const Captures& captures,
+                                    Language language) {
+  if (!captures.text || u.words.size() < 2) {
+    return std::nullopt;
+  }
+  const size_t begin = captures.text->first;
+  const size_t end = captures.text->second;
+  const auto join = [&u](size_t from, size_t to) {
+    std::string out;
+    for (size_t i = from; i < to && i < u.words.size(); ++i) {
+      if (!out.empty()) {
+        out += ' ';
+      }
+      out.append(u.words[i]);
+    }
+    return out;
+  };
+  // A letter key is one plain ASCII letter as said: "ñ", "é" or "ſ" fold
+  // to "n", "e" and "s", and "command ñ" must not press command N.
+  const auto plain_letters = [&u](size_t from, size_t to) {
+    for (size_t i = from; i < to && i < u.words.size(); ++i) {
+      const std::string_view word = u.words[i];
+      if (word.size() != 1 || word[0] < 'a' || word[0] > 'z') {
+        continue;
+      }
+      const std::string source = SpanText(u, i, i + 1);
+      if (source.size() != 1 || !((source[0] >= 'a' && source[0] <= 'z') ||
+                                  (source[0] >= 'A' && source[0] <= 'Z'))) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const bool bare = begin == 1 && end == u.words.size();
+  for (const auto& [from, to] : {std::pair<size_t, size_t>(1, u.words.size()),
+                                 std::pair<size_t, size_t>(begin, end)}) {
+    const std::string words = join(from, to);
+    if (words.empty() || words.size() > kMaxCommandTextBytes ||
+        !ParseKeyPress(words, language) || !plain_letters(from, to)) {
+      continue;
+    }
+    if (bare && !LooksLikeKeys(words, language)) {
+      return std::nullopt;
+    }
+    return words;
+  }
+  return std::nullopt;
+}
+
+// The word that makes a click a double click ("double click", "doble
+// clic"), per language.
+bool IsDoubleWord(std::string_view word, Language language) {
+  switch (language) {
+    case Language::kEnglish:
+      return word == "double" || word == "doubleclick";
+    case Language::kSpanish:
+      return word == "doble";
+  }
+  return false;
+}
+
+// kClickHere: a double click when said so (|count| 2). A single click said
+// with words after the verb ("click here", "click it") also carries what
+// kChoose makes of the same words, the grid's context aside: where no grid
+// shows (a web page) that is what it does, as it did before the grid.
+void FinishClickHere(std::string_view utterance,
+                     const ParseContext& context,
+                     const Utterance& u,
+                     VoiceCommand& command) {
+  for (std::string_view word : u.words) {
+    if (IsDoubleWord(word, context.language)) {
+      command.count = 2;
+    }
+  }
+  if (command.count != 1 || u.words.size() < 2) {
+    return;
+  }
+  // Without the context that makes it kClickHere: one level deep.
+  ParseContext plain = context;
+  plain.expecting_choice = false;
+  VoiceCommand as_choice = ParseVoiceCommand(utterance, plain);
+  if (as_choice.kind == VoiceCommandKind::kChoose &&
+      as_choice.verb == ChoiceVerb::kClick) {
+    command.verb = ChoiceVerb::kClick;
+    command.choice = std::move(as_choice.choice);
+  }
+}
+
+// "Right click" while numbers or the grid show (kRightClickHere) is the
+// verb, not "right, click" ("Right. Click that.": an answer, then a click,
+// told apart by the stop or comma written between).
+bool StartsRightClick(const Utterance& u, size_t at, Language language) {
+  const WordList& words = u.words;
+  if (language != Language::kEnglish || at + 1 >= words.size() ||
+      words[at] != "right" ||
+      (words[at + 1] != "click" && words[at + 1] != "clicks")) {
+    return false;
+  }
+  const size_t first = u.index[at];
+  const size_t second = u.index[at + 1];
+  if (first >= u.normalized.words.size() ||
+      second >= u.normalized.words.size()) {
+    return false;
+  }
+  const size_t gap_begin = u.normalized.words[first].source_end;
+  const size_t gap_end = u.normalized.words[second].source_begin;
+  if (gap_begin < gap_end && gap_end <= u.source.size() &&
+      u.source.substr(gap_begin, gap_end - gap_begin)
+              .find_first_of(",.;:!?") != std::string_view::npos) {
+    return false;
+  }
+  // Nothing after it, or where ("right click here", "right click on
+  // it"); "right click the photo" is still "click the photo".
+  if (at + 2 == words.size()) {
+    return true;
+  }
+  size_t where = at + 2;
+  if (words[where] == "on" && where + 1 < words.size()) {
+    ++where;
+  }
+  const std::string_view place = words[where];
+  return where + 1 == words.size() &&
+         (place == "here" || place == "there" || place == "it" ||
+          place == "that" || place == "this");
+}
+
 // What CleanUp() leaves.
 struct Cleaned {
   // The words the wake phrase took (normalized indices before it).
@@ -1179,7 +1321,9 @@ Cleaned CleanUp(std::string_view utterance,
       changed = true;
     } else if (const size_t m =
                    LongestPhraseAt(p.leading_if_more, u.words, begin)) {
-      if (begin + m < u.words.size()) {
+      if (begin + m < u.words.size() &&
+          !(context.expecting_choice &&
+            StartsRightClick(u, begin, context.language))) {
         begin += m;
         changed = true;
       }
@@ -1300,6 +1444,17 @@ bool ActsOnTheBrowser(VoiceCommandKind kind) {
     case K::kWebAnswer:
     case K::kSwitchApp:
     case K::kOpenApp:
+    // Keys, the clipboard and the grid reach past the page being read (the
+    // app in front, what the user copied): never on the browser's own
+    // voice heard back. A click at the grid's centre picks, as a number
+    // does, and "click it" on a page is the choice it always was: those
+    // stay as a choice does (voice_session_logic.h's TakenOverOwnVoice()).
+    case K::kPressKeys:
+    case K::kSelectAll:
+    case K::kCopy:
+    case K::kCut:
+    case K::kPaste:
+    case K::kShowGrid:
       return true;
     default:
       return false;
@@ -1377,8 +1532,19 @@ VoiceCommand ParseVoiceCommand(std::string_view utterance,
     if (!MatchPattern(pattern, u, context.language, p, captures)) {
       continue;
     }
+    // Keys: only what ParseKeyPress() reads, and after a verb alone only
+    // what looks like keys ("press OK" is a thing on screen: kChoose).
+    std::optional<std::string> keys;
+    if (pattern.kind == VoiceCommandKind::kPressKeys) {
+      keys = KeyWords(u, captures, context.language);
+      if (!keys) {
+        continue;
+      }
+    }
     command.kind = pattern.kind;
-    if (captures.text) {
+    if (keys) {
+      command.text = std::move(*keys);
+    } else if (captures.text) {
       size_t text_end = captures.text->second;
       // Free text that ends the utterance keeps "now", "for me".
       if (captures.text_ends_pattern)
@@ -1540,6 +1706,9 @@ VoiceCommand ParseVoiceCommand(std::string_view utterance,
           }
         }
         break;
+    }
+    if (command.kind == VoiceCommandKind::kClickHere) {
+      FinishClickHere(utterance, context, u, command);
     }
     return command;
   }

@@ -1,23 +1,41 @@
 # Copyright 2026 GenEye AI Labs Inc.
 # Licensed under GPLv3. See LICENSE file.
 
-# Desktop control's numbers over another app's window
-# (docs/design/DESKTOP_CONTROL.md §4.5), installed by the Voice button.
+# What desktop control shows over another app (docs/design/DESKTOP_CONTROL.md
+# §4.5, §8): the numbers and the mouse grid over its window, and voice
+# mode's caption floating over it; installed by the Voice button.
 source_set("numbers") {
   sources = [
+    "desktop_caption_views.cc",
+    "desktop_caption_views.h",
+    "desktop_front_window.cc",
+    "desktop_front_window.h",
     "desktop_numbers_views.cc",
     "desktop_numbers_views.h",
   ]
-  public_deps = [ "//chrome/browser/molt_ai/desktop:backend" ]
-  deps = [
+  public_deps = [
     "//base",
+    "//chrome/browser/molt_ai/desktop:backend",
+  ]
+  deps = [
+    "//build:buildflag_header_h",
     "//cc/paint",
     "//chrome/browser/ui/views/molt_ai/voice:layout",
     "//chrome/browser/ui/views/molt_ai/voice:views",
     "//ui/base",
     "//ui/base/metadata",
+    "//ui/display",
     "//ui/gfx",
     "//ui/gfx/geometry",
     "//ui/views",
   ]
+  if (is_mac) {
+    # Which screen the app in front is on, and when another comes to the
+    # front (desktop_front_window.h).
+    sources += [ "desktop_front_window_mac.mm" ]
+    frameworks = [
+      "AppKit.framework",
+      "CoreGraphics.framework",
+    ]
+  }
 }

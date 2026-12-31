@@ -11,6 +11,10 @@ import("//testing/libfuzzer/fuzzer_test.gni")
 # molt_ai_unittests and a standalone harness build the same code.
 source_set("desktop_logic") {
   sources = [
+    "desktop_grid.cc",
+    "desktop_grid.h",
+    "desktop_keys.cc",
+    "desktop_keys.h",
     "desktop_logic.cc",
     "desktop_logic.h",
     "desktop_tree.cc",
@@ -29,11 +33,19 @@ source_set("backend") {
   sources = [
     "desktop_backend.cc",
     "desktop_backend.h",
+
+    # Voice mode's caption over other apps (desktop_caption_ui.h), drawn by
+    # //chrome/browser/ui/views/molt_ai/desktop.
+    "desktop_caption_ui.cc",
+    "desktop_caption_ui.h",
   ]
   public_deps = [
     ":desktop_logic",
     "//base",
     "//build:buildflag_header_h",
+
+    # The caption's state (voice::VoiceState, std-only).
+    "//chrome/browser/ui/views/molt_ai/voice:layout",
   ]
   if (is_mac) {
     sources += [ "desktop_backend_mac.mm" ]
@@ -74,6 +86,8 @@ source_set("test_support") {
 source_set("unit_tests") {
   testonly = true
   sources = [
+    "desktop_grid_unittest.cc",
+    "desktop_keys_unittest.cc",
     "desktop_logic_unittest.cc",
     "desktop_voice_unittest.cc",
   ]
@@ -81,6 +95,9 @@ source_set("unit_tests") {
     ":desktop",
     ":desktop_logic",
     ":test_support",
+
+    # desktop_voice_unittest.cc: base::test::TaskEnvironment (mock time).
+    "//base/test:test_support",
     "//testing/gtest",
   ]
 }

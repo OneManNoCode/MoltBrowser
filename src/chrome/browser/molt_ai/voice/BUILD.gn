@@ -91,6 +91,8 @@ source_set("spoken_choice") {
     "phonetic_key_es.h",
     "spoken_choice.cc",
     "spoken_choice.h",
+    "spoken_keys.cc",
+    "spoken_keys.h",
     "spoken_numbers.cc",
     "spoken_numbers.h",
     "spoken_phrases.cc",
@@ -186,6 +188,7 @@ source_set("voice_intent_unit_tests") {
   sources = [
     "phonetic_key_unittest.cc",
     "spoken_choice_unittest.cc",
+    "spoken_keys_unittest.cc",
     "spoken_numbers_unittest.cc",
     "spoken_text_unittest.cc",
     "voice_command_unittest.cc",

@@ -22,6 +22,7 @@
 
 #include "chrome/browser/molt_ai/voice/browser_ui_map.h"
 #include "chrome/browser/molt_ai/voice/page_map.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 #include "chrome/browser/molt_ai/voice/voice_undo.h"
 
 namespace molt_ai {
@@ -105,7 +106,32 @@ enum class BrowserAction : uint8_t {
   // background tabs (closed after), answered by the on-device model with
   // its sources; the answer is read as page text.
   kWebAnswer,
+  // The active tab's edit command (|index|: PageEditCommand) in its
+  // focused frame, as the Edit menu runs it (http(s) pages only).
+  kEditCommand,
+  // A key pressed on the active tab's page, in its focused frame, as the
+  // keyboard sends it: |index| the KeyName (spoken_keys.h), |flag| with
+  // shift, |count| times. Only what PageKeyAllowed() allows (http(s) pages
+  // only); Enter is kSubmit's.
+  kPressPageKey,
 };
+
+// kEditCommand's |index|.
+enum class PageEditCommand : uint8_t {
+  kSelectAll,
+  kCopy,
+  kCut,
+  kPaste,
+};
+inline constexpr PageEditCommand kLastPageEditCommand = PageEditCommand::kPaste;
+
+// The keys voice mode presses on a web page (kPressPageKey): Escape, Tab
+// (and Shift Tab), the arrows, Page Up and Page Down, Home, End, Space,
+// Delete (backspace) and Forward Delete, without command, control or
+// option, and Shift only with Tab. Nothing that types a letter or a digit,
+// or runs a shortcut: those are desktop control's, in other apps. Enter
+// is kSubmit's (it asks first on a form). |count| 1..kMaxKeyRepeat.
+bool PageKeyAllowed(const KeyPress& press);
 
 // The browser's lists voice mode reads.
 enum class BrowserListKind : uint8_t {

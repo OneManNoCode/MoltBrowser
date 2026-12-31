@@ -46,7 +46,9 @@ std::unique_ptr<views::Label> MakeLabel() {
 
 VoiceCaptionBar::VoiceCaptionBar(BrowserWindowInterface* window,
                                  views::WebView* contents_view)
-    : window_(window), contents_view_(contents_view) {
+    : window_(window),
+      contents_view_(contents_view),
+      floating_(!window && !contents_view) {
   // Its own layer, so it is drawn above a tab-modal dialog's scrim, which
   // covers the whole contents area.
   SetPaintToLayer();
@@ -84,16 +86,23 @@ VoiceCaptionBar::VoiceCaptionBar(BrowserWindowInterface* window,
     window_closed_ = window_->RegisterBrowserDidClose(base::BindRepeating(
         &VoiceCaptionBar::OnWindowClosed, base::Unretained(this)));
   }
-  attached_ = contents_view_->AddWebContentsAttachedCallback(
-      base::BindRepeating([](VoiceCaptionBar* bar,
-                             views::WebView*) { bar->UpdateUp(); },
-                          base::Unretained(this)));
-  contents_observation_.Observe(contents_view_);
-  VoiceOverlay::AddCaptionSink(this);
+  if (contents_view_) {
+    attached_ = contents_view_->AddWebContentsAttachedCallback(
+        base::BindRepeating([](VoiceCaptionBar* bar,
+                               views::WebView*) { bar->UpdateUp(); },
+                            base::Unretained(this)));
+    contents_observation_.Observe(contents_view_);
+  }
+  // A bar of no window takes no window's caption.
+  if (!floating_) {
+    VoiceOverlay::AddCaptionSink(this);
+  }
 }
 
 VoiceCaptionBar::~VoiceCaptionBar() {
-  VoiceOverlay::RemoveCaptionSink(this);
+  if (!floating_) {
+    VoiceOverlay::RemoveCaptionSink(this);
+  }
 }
 
 int VoiceCaptionBar::HeightForArea(int area_height) const {
@@ -134,7 +143,9 @@ bool VoiceCaptionBar::ShowsActiveTab() const {
 }
 
 void VoiceCaptionBar::UpdateUp() {
-  const bool up = caption_.has_value() && ShowsActiveTab();
+  // A window's bar is up in the area that shows the active tab; a bar of
+  // no window whenever it has a caption.
+  const bool up = caption_.has_value() && (floating_ || ShowsActiveTab());
   if (up == GetVisible()) {
     return;
   }

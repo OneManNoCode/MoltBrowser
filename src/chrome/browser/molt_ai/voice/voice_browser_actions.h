@@ -198,6 +198,10 @@ class VoiceBrowserActions {
   void Deliver(int run, VoiceStep step, std::vector<BrowserItem> items);
 
   Result OpenUrl(const VoiceStep& step);
+  // Keys and editing on the active tab's page (kEditCommand,
+  // kPressPageKey).
+  Result EditCommand(const VoiceStep& step);
+  Result PressPageKey(const VoiceStep& step);
   Result OpenDownload(const VoiceStep& step);
   Result ReopenTab(const VoiceStep& step);
   Result Bookmark(const VoiceStep& step, bool add);

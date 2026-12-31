@@ -905,6 +905,155 @@ TEST(VoiceCommandTest, Dictation) {
   });
 }
 
+// Keys and editing (DESKTOP_CONTROL.md §2): keys only when the words are
+// keys (ParseKeyPress()); a thing on screen to press stays kChoose.
+TEST(VoiceCommandTest, KeysAndEditing) {
+  Check({
+      {"press command s", "press_keys", "text=command s"},
+      {"press Command-S", "press_keys", "text=command s"},
+      {"press escape", "press_keys", "text=escape"},
+      {"hit escape", "press_keys", "text=escape"},
+      {"tap escape please", "press_keys", "text=escape"},
+      {"press down arrow 3 times", "press_keys", "text=down arrow 3 times"},
+      {"press tab twice", "press_keys", "text=tab twice"},
+      {"press shift tab", "press_keys", "text=shift tab"},
+      {"press control option delete", "press_keys",
+       "text=control option delete"},
+      {"press f5", "press_keys", "text=f5"},
+      {"press the a key", "press_keys", "text=the a key"},
+      {"press letter a", "press_keys", "text=letter a"},
+      {"press the down arrow key", "press_keys", "text=the down arrow key"},
+      {"press escape", "press_keys", "text=escape", kField},
+      {"press escape", "press_keys", "text=escape", kList},
+      {"keyboard shortcut command shift 4", "press_keys",
+       "text=command shift 4"},
+      {"press the keyboard shortcut command c", "press_keys", "text=command c"},
+      {"use the shortcut command z", "press_keys", "text=command z"},
+      // A thing on screen, as before.
+      {"press ok", "choose", "verb=click;choice=desc:ok"},
+      {"press send", "choose", "verb=click;choice=desc:send"},
+      {"press 3", "choose", "verb=click;choice=num:3"},
+      {"press the third one", "choose", "verb=click;choice=pos:3"},
+      {"push the button", "choose", "verb=click"},
+      {"press command", "choose", "verb=click"},
+      {"tap on escape", "choose", "verb=click"},
+      {"click escape", "choose", "verb=click;choice=desc:escape"},
+      // Keys named as buttons and links often are: alone, the thing so
+      // named (the Delete button asks first); as a key, with a modifier or
+      // a count, keys.
+      {"press delete", "choose", "verb=click;choice=desc:delete"},
+      {"hit delete", "choose", "verb=click;choice=desc:delete"},
+      {"press home", "choose", "verb=click;choice=desc:home"},
+      {"press end", "choose", "verb=click;choice=desc:end"},
+      {"press forward delete", "choose", "verb=click"},
+      {"press backspace", "choose", "verb=click;choice=desc:backspace"},
+      {"press the delete key", "press_keys", "text=the delete key"},
+      {"hit delete 5 times", "press_keys", "text=delete 5 times"},
+      {"press command delete", "press_keys", "text=command delete"},
+      {"press the home key", "press_keys", "text=the home key"},
+      {"press delete", "choose", "verb=click;choice=desc:delete", kField},
+      {"press play", "play"},
+      {"press enter", "submit"},
+      {"press the enter key", "submit"},
+      {"hit return", "submit"},
+      {"type command s", "type", "text=command s"},
+      // Editing.
+      {"select all", "select_all"},
+      {"select all the text", "select_all"},
+      {"select everything", "select_all"},
+      {"select all of it", "select_all"},
+      {"select all", "select_all", "", kField},
+      {"select the third one", "choose", "verb=select;choice=pos:3"},
+      {"copy", "copy"},
+      {"copy that", "copy"},
+      {"copy the text", "copy"},
+      {"cut", "cut"},
+      {"cut that", "cut"},
+      {"cut that", "cut", "", kField},
+      {"cut John Brown", "type", "text=John Brown", kField},
+      {"cut everything", "cut", "", kField},
+      {"cut all", "cut", "", kField},
+      {"cut it all", "cut", "", kField},
+      {"cut this line", "cut", "", kField},
+      {"cut that word", "cut", "", kField},
+      {"cut the word", "cut", "", kField},
+      {"paste", "paste"},
+      {"paste it here", "paste"},
+      {"paste here", "paste", "", kField},
+      {"undo", "undo"},
+  });
+  // Never keys ParseKeyPress() doesn't read.
+  for (std::string_view said :
+       {"press ok", "press send", "press a", "press 3", "press the button",
+        "press it", "press a 30 times", "press shift", "hit the road",
+        // A letter is a plain ASCII letter as said: these fold to "e", "o"
+        // and "s", and must not press command E, O or S.
+        "press command é", "press command ø", "press the é key",
+        "press command ſ"}) {
+    EXPECT_NE(ParseVoiceCommand(said, ParseContext()).kind,
+              VoiceCommandKind::kPressKeys)
+        << said;
+  }
+}
+
+// The mouse grid (desktop/desktop_grid.h): shown, hidden, and its clicks
+// while numbers or the grid show.
+TEST(VoiceCommandTest, MouseGrid) {
+  Check({
+      {"show the grid", "show_grid"},
+      {"show me the grid", "show_grid"},
+      {"show grid", "show_grid"},
+      {"mouse grid", "show_grid"},
+      {"show the mouse grid", "show_grid"},
+      {"show the grid", "show_grid", "", kList},
+      {"hide the grid", "hide_numbers"},
+      {"close the grid", "hide_numbers", "", kList},
+      {"show the numbers", "show_numbers"},
+      {"hide the numbers", "hide_numbers"},
+      {"click", "click_here", "", kList},
+      {"click here", "click_here", "choice=desc:here", kList},
+      {"click it", "click_here", "choice=rel:current", kList},
+      {"click that", "click_here", "choice=rel:current", kList},
+      {"double click", "click_here", "count=2", kList},
+      {"double click here", "click_here", "count=2", kList},
+      {"right click", "right_click_here", "", kList},
+      {"right click here", "right_click_here", "", kList},
+      {"right click it", "right_click_here", "", kList},
+      {"right click on it", "right_click_here", "", kList},
+      {"click on it", "click_here", "choice=rel:current", kList},
+      {"click this", "click_here", "choice=rel:current", kList},
+      {"click on that", "click_here", "choice=rel:current", kList},
+      {"double click on it", "click_here", "count=2", kList},
+      // "Right, click it": an answer, then a click (of the current item on
+      // a page, where the planner makes it the choice it carries).
+      {"Right, click it", "click_here", "choice=rel:current", kList},
+      {"Right. Click that.", "click_here", "choice=rel:current", kList},
+      {"Right click it.", "right_click_here", "", kList},
+      // Numbers, and what isn't a click at the grid's centre.
+      {"5", "choose", "choice=num:5", kList},
+      {"click 5", "choose", "verb=click;choice=num:5", kList},
+      {"click Wikipedia", "choose", "verb=click;choice=desc:wikipedia", kList},
+      {"right click Wikipedia", "choose", "verb=click;choice=desc:wikipedia",
+       kList},
+      {"go back", "back", "", kList},
+      // Without numbers or the grid: the clicks they always were.
+      {"click here", "choose", "verb=click;choice=desc:here"},
+      {"click it", "choose", "verb=click;choice=rel:current"},
+      {"right click Wikipedia", "choose", "verb=click;choice=desc:wikipedia"},
+      {"right open google", "open_site", "site=google"},
+  });
+  // A click with no words after it carries no choice; a double or right
+  // click never does.
+  ParseContext grid;
+  grid.expecting_choice = true;
+  for (std::string_view said : {"click", "double click", "double click here",
+                                "right click", "right click it"}) {
+    EXPECT_EQ(ParseVoiceCommand(said, grid).choice.kind, ChoiceRef::Kind::kNone)
+        << said;
+  }
+  EXPECT_EQ(ParseVoiceCommand("click it", grid).verb, ChoiceVerb::kClick);
+}
+
 TEST(VoiceCommandTest, Conversation) {
   Check({
       {"yes", "yes", "", kYesNo},

@@ -5,8 +5,9 @@
 // §4.5): a frameless, transparent window above every other, that takes no
 // clicks and no focus, drawing voice mode's badges (voice_overlay_layout.h,
 // the same placement and colours as on pages) at the elements desktop
-// control numbered. Installed as DesktopNumbersUi with the first Voice
-// button.
+// control numbered, or the mouse grid (desktop_grid.h): its squares' lines
+// and a badge with each square's number at its centre. Installed as
+// DesktopNumbersUi with the first Voice button.
 
 #ifndef CHROME_BROWSER_UI_VIEWS_MOLT_AI_DESKTOP_DESKTOP_NUMBERS_VIEWS_H_
 #define CHROME_BROWSER_UI_VIEWS_MOLT_AI_DESKTOP_DESKTOP_NUMBERS_VIEWS_H_
@@ -37,6 +38,8 @@ class DesktopNumbersViews : public DesktopNumbersUi {
   // DesktopNumbersUi:
   void Show(const DesktopRect& window_bounds,
             const std::vector<DesktopBadge>& badges) override;
+  void ShowGrid(const DesktopRect& area,
+                const std::vector<DesktopRect>& cells) override;
   void Hide() override;
   bool shown() const override;
 

@@ -503,7 +503,7 @@ constexpr CommandPattern kPatterns[] = {
     {K::kSubmit,
      "(submit|send|enter|go|search|done|send it|submit it|send the message)",
      C::kTextField},
-    {K::kSubmit, "(press|hit) (enter|return)"},
+    {K::kSubmit, "(press|hit) [the] (enter|return) [key]"},
     {K::kSubmit, "submit [the] form"},
     // "Tight": how some voices' "type" is heard.
     {K::kType, "(type|write|dictate|tight) {text}"},
@@ -568,6 +568,42 @@ constexpr CommandPattern kPatterns[] = {
      "(switch to|go to|change to|jump to) [the] (app|application) {text}"},
     {K::kOpenApp, "(open|launch|start|run) [the] {text} (app|application)"},
     {K::kOpenApp, "(open|launch|start|run) [the] (app|application) {text}"},
+    // The mouse grid over the app in front (desktop/desktop_grid.h). Before
+    // choosing: "show the grid" is no item called "grid", "click it" no
+    // item called "it" while the grid shows. A number then picks a square,
+    // "go back" widens it.
+    {K::kShowGrid, "(show|turn on|bring up) [me] [the|a] [mouse] grid"},
+    {K::kShowGrid, "[the] mouse grid"},
+    {K::kHideNumbers, "(hide|close|remove|turn off) [the] [mouse] grid"},
+    {K::kRightClickHere, "right click [on] [here|there|it|that|this]",
+     C::kChoice},
+    {K::kClickHere, "(double click|doubleclick) [on] [here|there|it|that|this]",
+     C::kChoice},
+    {K::kClickHere, "click [on] [here|there|it|that|this]", C::kChoice},
+
+    // --- Keys and editing ---------------------------------------------------
+    // In the app in front, or on the page (DESKTOP_CONTROL.md §2). Keys
+    // said with "key" or as a shortcut; a verb and the keys alone ("press
+    // escape") are with choosing, below. The words after "press" are read
+    // by ParseKeyPress() (spoken_keys.h): a pattern takes them only when
+    // they are keys. "Press enter" is kSubmit (above).
+    {K::kPressKeys, "(press|hit|push|tap) [the] {text} (key|keys)"},
+    {K::kPressKeys,
+     "(press|use) [the] [keyboard] (shortcut|key combination) {text}"},
+    {K::kPressKeys, "(keyboard shortcut|shortcut|key combination) {text}"},
+    {K::kSelectAll,
+     "select (all|everything) [the text|of the text|text|of (it|this|that)]"},
+    {K::kCopy,
+     "copy [that|this|it|the selection|selection|the text|the selected "
+     "text|what is selected|whats selected]"},
+    // "Cut" is also how "type" is heard ("cut John Brown", below): what
+    // can only be a cut is one here, before that.
+    {K::kCut,
+     "cut [that|this|it|the selection|selection|the text|the selected "
+     "text|what is selected|whats selected|all|everything|it all|all of "
+     "it|all of that|the whole thing|this line|that line|the line|this "
+     "word|that word|the word|those words|these words]"},
+    {K::kPaste, "paste [that|this|it|here|the text] [here|in here|there]"},
 
     // --- Going places -------------------------------------------------------
     {K::kHome,
@@ -894,6 +930,10 @@ constexpr CommandPattern kPatterns[] = {
     {K::kChoose, "(play|watch|listen to) {choice}", C::kAlways, V::kVerbPlay},
     {K::kChoose, "(open|go to|follow|visit|show me|show|bring up) {position}",
      C::kAlways, V::kVerbOpen},
+    // Keys: "press escape", "press command S", "press down arrow 3 times";
+    // only when the words are keys (KeyWords() in voice_command.cc), so
+    // "press OK" and "press send" are clicks, as before.
+    {K::kPressKeys, "(press|hit|push|tap) {text}"},
     {K::kChoose,
      "(click|click on|press|tap|tap on|push|hit|activate|check|uncheck|"
      "tick|untick|toggle) {choice}",
@@ -1184,13 +1224,6 @@ constexpr CommandInfo kInfos[] = {
      "Ask the web: the top results of your search engine are read by the "
      "on-device AI, and the answer is said with its sources.",
      "find out when the Louvre opens"},
-    {K::kSwitchApp, "Other apps",
-     "Bring another app to the front, or come back to the browser, with "
-     "Control other apps on (Mac).",
-     "switch to the Notes app"},
-    {K::kOpenApp, "Other apps",
-     "Open an app, with Control other apps on (Mac).",
-     "open the Calculator app"},
     {K::kUngroupTabs, "The browser itself",
      "Take the tabs out of their groups.", "ungroup my tabs"},
     {K::kRemoveBookmark, "The browser itself", "Remove this page's bookmark.",
@@ -1252,6 +1285,41 @@ constexpr CommandInfo kInfos[] = {
      "Open the browser's menu, then say what to click.", "open the menu"},
     {K::kCloseMenu, "The browser itself", "Close the browser's menu.",
      "close the menu"},
+    // Other apps (desktop control).
+    {K::kSwitchApp, "Other apps",
+     "Bring another app to the front, or come back to the browser, with "
+     "Control other apps on (Mac).",
+     "switch to the Notes app"},
+    {K::kOpenApp, "Other apps",
+     "Open an app, with Control other apps on (Mac).",
+     "open the Calculator app"},
+    {K::kShowGrid, "Other apps",
+     "Show the mouse grid over the app in front, for what has no name (a "
+     "spot in a photo, on a map): say a number to zoom into that square, go "
+     "back to zoom out, hide the grid to stop.",
+     "show the grid"},
+    {K::kClickHere, "Other apps",
+     "With the grid shown: click, or double click, in the middle of the "
+     "square.",
+     "click", C::kChoice},
+    {K::kRightClickHere, "Other apps",
+     "With the grid shown: right click in the middle of the square.",
+     "right click", C::kChoice},
+    // Keys and editing.
+    {K::kPressKeys, "Keys and editing",
+     "Press keys: a key, with command, control, option or shift, and how "
+     "many times. In other apps (Control other apps on, Mac) the keys that "
+     "are safe there; on a web page Escape, Tab, Enter, the arrows, Page Up "
+     "and Page Down, Home, End, Space and Delete. Say Delete, Home and End "
+     "as keys (press the delete key): alone, they press the button or link "
+     "so named.",
+     "press escape"},
+    {K::kSelectAll, "Keys and editing",
+     "Select all: the text you're typing in, or the page or app in front.",
+     "select all"},
+    {K::kCopy, "Keys and editing", "Copy what is selected.", "copy that"},
+    {K::kCut, "Keys and editing", "Cut what is selected.", "cut that"},
+    {K::kPaste, "Keys and editing", "Paste what you copied.", "paste"},
     // Routines.
     {K::kRememberRoutine, "Routines", "Save what you just did as a routine.",
      "remember this as my news"},

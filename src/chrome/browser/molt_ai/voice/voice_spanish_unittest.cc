@@ -611,6 +611,98 @@ TEST(SpanishGrammarTest, ConversationAndDictation) {
   EXPECT_EQ(Kind("nueva línea"), "unknown");
 }
 
+// Teclas y edición, y la cuadrícula del ratón (DESKTOP_CONTROL.md §2).
+TEST(SpanishGrammarTest, KeysEditingAndTheGrid) {
+  VoiceCommand c = Parse("pulsa comando S");
+  EXPECT_EQ(c.kind, VoiceCommandKind::kPressKeys);
+  EXPECT_EQ(c.text, "comando s");
+  c = Parse("pulsa flecha abajo tres veces");
+  EXPECT_EQ(c.kind, VoiceCommandKind::kPressKeys);
+  EXPECT_EQ(c.text, "flecha abajo tres veces");
+  c = Parse("pulsa la tecla a");
+  EXPECT_EQ(c.kind, VoiceCommandKind::kPressKeys);
+  EXPECT_EQ(c.text, "la tecla a");
+  c = Parse("pulsa las teclas comando c");
+  EXPECT_EQ(c.kind, VoiceCommandKind::kPressKeys);
+  EXPECT_EQ(c.text, "comando c");
+  c = Parse("atajo de teclado comando z");
+  EXPECT_EQ(c.kind, VoiceCommandKind::kPressKeys);
+  EXPECT_EQ(c.text, "comando z");
+  for (std::string_view said :
+       {"pulsa escape", "presiona escape", "aprieta escape", "oprime escape",
+        "toca escape", "pulsa tabulador dos veces"}) {
+    EXPECT_EQ(Kind(said), "press_keys") << said;
+    EXPECT_EQ(Kind(said, kField), "press_keys") << said;
+  }
+  // Lo que hay en pantalla, como antes.
+  c = Parse("pulsa aceptar");
+  EXPECT_EQ(c.kind, VoiceCommandKind::kChoose);
+  EXPECT_EQ(c.verb, ChoiceVerb::kClick);
+  EXPECT_EQ(Kind("pulsa enviar"), "choose");
+  EXPECT_EQ(Kind("pulsa 3"), "choose");
+  EXPECT_EQ(Kind("toca el botón azul"), "choose");
+  // Teclas que también nombran botones y enlaces: solas, lo así nombrado;
+  // como tecla, con modificador o con cuenta, teclas.
+  for (std::string_view said : {"pulsa borrar", "presiona suprimir",
+                                "pulsa inicio", "toca inicio", "pulsa fin"}) {
+    EXPECT_EQ(Kind(said), "choose") << said;
+    EXPECT_EQ(Kind(said, kField), "choose") << said;
+  }
+  for (std::string_view said :
+       {"pulsa la tecla borrar", "pulsa borrar dos veces",
+        "pulsa comando borrar", "pulsa la tecla inicio"}) {
+    EXPECT_EQ(Kind(said), "press_keys") << said;
+  }
+  EXPECT_EQ(Kind("pulsa intro"), "submit");
+  EXPECT_EQ(Kind("pulsa la tecla intro"), "submit");
+  c = Parse("teclea comando s");
+  EXPECT_EQ(c.kind, VoiceCommandKind::kType);
+  EXPECT_EQ(c.text, "comando s");
+  // "Ñ" is no N, nor "é" an E: no keys (command N would open a window).
+  EXPECT_NE(Kind("pulsa comando ñ"), "press_keys");
+  EXPECT_NE(Kind("pulsa la tecla é"), "press_keys");
+  EXPECT_EQ(Kind("pulsa comando N"), "press_keys");
+
+  EXPECT_EQ(Kind("selecciona todo"), "select_all");
+  EXPECT_EQ(Kind("selecciona todo el texto"), "select_all");
+  EXPECT_EQ(Kind("selecciónalo todo"), "select_all");
+  EXPECT_EQ(Kind("selecciona el tercero"), "choose");
+  EXPECT_EQ(Kind("copia"), "copy");
+  EXPECT_EQ(Kind("copia eso"), "copy");
+  EXPECT_EQ(Kind("cópialo"), "copy");
+  EXPECT_EQ(Kind("corta"), "cut");
+  EXPECT_EQ(Kind("corta eso", kField), "cut");
+  EXPECT_EQ(Kind("pega"), "paste");
+  EXPECT_EQ(Kind("pega aquí"), "paste");
+  EXPECT_EQ(Kind("pégalo"), "paste");
+  EXPECT_EQ(Kind("deshaz"), "undo");
+
+  EXPECT_EQ(Kind("muestra la cuadrícula"), "show_grid");
+  EXPECT_EQ(Kind("muéstrame la cuadrícula"), "show_grid");
+  EXPECT_EQ(Kind("cuadrícula del ratón"), "show_grid");
+  EXPECT_EQ(Kind("oculta la cuadrícula"), "hide_numbers");
+  EXPECT_EQ(Kind("muestra los números"), "show_numbers");
+  EXPECT_EQ(Kind("haz clic", kList), "click_here");
+  EXPECT_EQ(Kind("haz clic aquí", kList), "click_here");
+  EXPECT_EQ(Kind("clic", kList), "click_here");
+  c = Parse("doble clic", kList);
+  EXPECT_EQ(c.kind, VoiceCommandKind::kClickHere);
+  EXPECT_EQ(c.count, 2);
+  c = Parse("haz doble clic aquí", kList);
+  EXPECT_EQ(c.kind, VoiceCommandKind::kClickHere);
+  EXPECT_EQ(c.count, 2);
+  EXPECT_EQ(Kind("clic derecho", kList), "right_click_here");
+  EXPECT_EQ(Kind("haz clic derecho aquí", kList), "right_click_here");
+  EXPECT_EQ(Kind("clic con el botón derecho", kList), "right_click_here");
+  // Los números siguen eligiendo; sin cuadrícula, "haz clic" no es nada.
+  c = Parse("haz clic en el tercero", kList);
+  EXPECT_EQ(c.kind, VoiceCommandKind::kChoose);
+  EXPECT_EQ(c.choice.ordinal, 3);
+  EXPECT_EQ(Kind("cinco", kList), "choose");
+  EXPECT_EQ(Kind("haz clic"), "unknown");
+  EXPECT_EQ(Kind("haz clic en el enlace"), "choose");
+}
+
 TEST(SpanishGrammarTest, RoutinesAndVoiceMode) {
   VoiceCommand c = Parse("recuerda esto como mis noticias");
   EXPECT_EQ(c.kind, VoiceCommandKind::kRememberRoutine);

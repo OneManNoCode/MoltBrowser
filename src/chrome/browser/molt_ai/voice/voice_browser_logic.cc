@@ -13,6 +13,7 @@
 
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
 #include "chrome/browser/molt_ai/voice/spoken_choice.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
 #include "chrome/browser/molt_ai/voice/voice_candidates.h"
 #include "chrome/browser/molt_ai/voice/voice_media_controls.h"
@@ -730,6 +731,154 @@ void WebAnswer(const VoiceCommand& command, TurnPlanner& p) {
   p.Status("Searching the web");
 }
 
+// ---- Keys and editing, on the page ----------------------------------------
+// Desktop control takes them when another app is in front
+// (desktop/desktop_voice.h); here the page is.
+
+// The item with the page's focus: the map's, else the field voice mode
+// chose on this page; null when none.
+const PageItem* FocusedItem(TurnPlanner& p) {
+  const PageMap& map = p.Map();
+  if (map.focused_item > 0) {
+    return map.ItemByNumber(map.focused_item);
+  }
+  const ConversationState& s = p.State();
+  if (s.field.valid() && s.field_page_id == p.Env().page_id) {
+    return map.ItemForHandle(s.field);
+  }
+  return nullptr;
+}
+
+// Said and true when the focus is on a password, card or code field: voice
+// mode never types or reads those, so it neither pastes nor deletes there,
+// nor copies or cuts out of one.
+bool RefuseCredentialField(TurnPlanner& p) {
+  const PageItem* item = FocusedItem(p);
+  if (!item || item->credential == CredentialKind::kNone) {
+    return false;
+  }
+  const std::string name =
+      item->label.empty() ? Tr(p, "The field", {}) : PageText(item->label);
+  p.Say(Tr(p,
+           "{0} is a {1} field. Voice mode never types or reads passwords, "
+           "card numbers or codes.",
+           {name, Tr(p, CredentialKindName(item->credential), {})}));
+  return true;
+}
+
+// "Select all", "copy", "cut", "paste": the tab's own edit command, in its
+// focused frame, as the Edit menu runs it.
+void EditCommand(VoiceCommandKind kind, TurnPlanner& p) {
+  if (!p.Env().web_page) {
+    p.Say("I can't do that on this page.");
+    return;
+  }
+  PageEditCommand edit = PageEditCommand::kSelectAll;
+  std::string_view done = "Selected all.";
+  switch (kind) {
+    case VoiceCommandKind::kCopy:
+      edit = PageEditCommand::kCopy;
+      done = "Copied.";
+      break;
+    case VoiceCommandKind::kCut:
+      edit = PageEditCommand::kCut;
+      done = "Cut.";
+      break;
+    case VoiceCommandKind::kPaste:
+      edit = PageEditCommand::kPaste;
+      done = "Pasted.";
+      break;
+    default:
+      break;
+  }
+  if (edit != PageEditCommand::kSelectAll && RefuseCredentialField(p)) {
+    return;
+  }
+  VoiceStep step = BrowserStep(BrowserAction::kEditCommand);
+  step.index = static_cast<int>(edit);
+  p.Add(std::move(step));
+  p.Say(std::string(done));
+}
+
+// "Press escape", "press tab twice", "press down arrow 3 times": the keys
+// PageKeyAllowed() allows, sent to the page as the keyboard sends them.
+// Enter is kSubmit's (the planner hands "press return" there); a chord or
+// a letter is for other apps.
+void PageKeys(const VoiceCommand& command, TurnPlanner& p) {
+  const Language language = p.Env().language;
+  const std::optional<KeyPress> press = ParseKeyPress(command.text, language);
+  if (!press) {
+    p.Say("I can't do that here.");
+    return;
+  }
+  const std::string said = DescribeKeyPress(*press, language);
+  if (press->chord.key == KeyName::kReturn && !press->chord.has_modifier()) {
+    p.Say("On a web page I press Enter only once.");
+    return;
+  }
+  if (!PageKeyAllowed(*press)) {
+    if (press->chord.types_character()) {
+      p.Say("To type on a web page, say type, then the words.");
+      return;
+    }
+    p.Say(Tr(p,
+             "{0} works in other apps, with Control other apps on (Mac). On "
+             "a web page I press Escape, Tab, the arrows, Page Up and Page "
+             "Down, Home, End, Space and Delete.",
+             {said}));
+    return;
+  }
+  if (!p.Env().web_page) {
+    p.Say("I can't do that on this page.");
+    return;
+  }
+  const KeyName key = press->chord.key;
+  // Space and the deletes type into the focused field.
+  if ((key == KeyName::kSpace || key == KeyName::kDelete ||
+       key == KeyName::kForwardDelete) &&
+      RefuseCredentialField(p)) {
+    return;
+  }
+  VoiceStep step = BrowserStep(BrowserAction::kPressPageKey);
+  step.index = static_cast<int>(key);
+  step.flag = press->chord.shift;
+  step.count = press->count;
+  // Space presses the focused button as a click does: what a click would
+  // ask about first, this asks too.
+  if (key == KeyName::kSpace) {
+    const PageItem* item = FocusedItem(p);
+    if (item && item->kind != ItemKind::kTextField) {
+      const std::string name =
+          item->label.empty() ? said : PageText(item->label);
+      if (NeedsConfirmation(item->label, item->url, p.Map(), language) ||
+          NeedsConfirmation(name, std::string_view(), p.Map(), language)) {
+        std::vector<VoiceStep> steps;
+        steps.push_back(std::move(step));
+        steps.push_back(SpeakStep(Tr(p, "Pressed {0}.", {said})));
+        p.AskToConfirm(std::move(steps), Tr(p, "press {0}", {name}));
+        return;
+      }
+    }
+  }
+  p.Add(std::move(step));
+  p.Say(Tr(p, "Pressed {0}.", {said}));
+}
+
+// The mouse grid and its clicks are desktop control's, over other apps; a
+// page has its numbers.
+void GridOnPage(VoiceCommandKind kind, TurnPlanner& p) {
+  if (kind == VoiceCommandKind::kShowGrid) {
+    p.Say(
+        "The mouse grid is for other apps, with Control other apps on (Mac). "
+        "On a web page, say show numbers.");
+    return;
+  }
+  p.Say(
+      "Clicking on a spot is for the mouse grid in other apps, with Control "
+      "other apps on (Mac). On a web page, say show numbers, then the number "
+      "to click.");
+}
+
 void UngroupTabs(TurnPlanner& p) {
   const VoiceEnvironment& env = p.Env();
   if (std::none_of(env.tabs.begin(), env.tabs.end(),
@@ -1300,6 +1449,20 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
       return;
     case K::kWebAnswer:
       WebAnswer(command, p);
+      return;
+    case K::kSelectAll:
+    case K::kCopy:
+    case K::kCut:
+    case K::kPaste:
+      EditCommand(command.kind, p);
+      return;
+    case K::kPressKeys:
+      PageKeys(command, p);
+      return;
+    case K::kShowGrid:
+    case K::kClickHere:
+    case K::kRightClickHere:
+      GridOnPage(command.kind, p);
       return;
     case K::kSwitchApp:
     case K::kOpenApp:
