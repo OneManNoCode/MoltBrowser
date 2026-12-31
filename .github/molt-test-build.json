@@ -1,12 +1,12 @@
 {
- "resume_run": "51165313798",
+ "resume_run": "52892962907",
  "run_tests": true,
  "e2e_only": false,
  "e2e_runs": "typed",
  "e2e_speech_check": false,
  "e2e_field_trials": "",
  "e2e_model": "qwen3.5-4b",
- "request": "Hundred and third build (incremental on the hundred and second, run 51165313798): desktop control, Phase 1 (control the app in front by voice; the Mac backend is built by the Mac release test). Runs the unit and browser tests and the typed spoken suite.",
+ "request": "Hundred and fourth build (incremental on the hundred and third, run 52892962907): the desktop voice unit tests drop their backend pointer before the backend. Runs the unit and browser tests and the typed spoken suite.",
  "e2e_scenarios": "",
  "vendor_dump": false
 }
