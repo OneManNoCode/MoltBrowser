@@ -1,12 +1,12 @@
 {
- "resume_run": "52892962907",
+ "resume_run": "52902799646",
  "run_tests": true,
  "e2e_only": false,
  "e2e_runs": "typed",
  "e2e_speech_check": false,
  "e2e_field_trials": "",
  "e2e_model": "qwen3.5-4b",
- "request": "Hundred and fourth build (incremental on the hundred and third, run 52892962907): the desktop voice unit tests drop their backend pointer before the backend. Runs the unit and browser tests and the typed spoken suite.",
+ "request": "Hundred and fifth build (incremental on the hundred and fourth, run 52902799646): desktop control phase 2 (spoken keys, edit commands, the mouse grid and the floating caption for the app in front). Runs the unit and browser tests and the typed spoken suite.",
  "e2e_scenarios": "",
  "vendor_dump": false
 }
