@@ -18,6 +18,7 @@
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/molt_ai/agents/voice_agent_planner.h"
 #include "chrome/browser/molt_ai/common/molt_settings_file.h"
+#include "chrome/browser/molt_ai/desktop/desktop_caption_ui.h"
 #include "chrome/browser/molt_ai/security/activation_guard.h"
 #include "chrome/browser/molt_ai/security/agent_safety.h"
 #include "chrome/browser/molt_ai/tor/molt_net_profile_id.h"
@@ -96,6 +97,11 @@ constexpr int kMaxNumbersRefreshAttempts = 10;
 // Caption updates an observer asks for while one is being sent, at most
 // (each sends the latest caption).
 constexpr int kMaxCaptionRounds = 4;
+
+// The controller that showed the caption floating over other apps last
+// (there is one for the whole browser, desktop_caption_ui.h), or null: only
+// it hides it. Compared, never followed.
+const VoiceController* g_desktop_caption_owner = nullptr;
 
 // An utterance that comes before the page's tree (the first thing said
 // turned voice mode on, or the tab is on a page that just loaded) waits
@@ -374,6 +380,7 @@ VoiceController::~VoiceController() {
   }
   CancelRun();
   DetachFromTab();
+  HideDesktopCaption();
 }
 
 void VoiceController::OnBrowserDidClose(BrowserWindowInterface* browser) {
@@ -775,6 +782,7 @@ void VoiceController::NotifyCaptionOnce() {
   // The caption bar: up for as long as voice mode is on.
   if (!active_) {
     VoiceOverlay::HideCaptionForWindow(browser_);
+    HideDesktopCaption();
     return;
   }
   VoiceState state = VoiceState::kListening;
@@ -813,6 +821,26 @@ void VoiceController::NotifyCaptionOnce() {
   VoiceOverlay::SetCaptionForWindow(
       browser_, state, heard, status,
       prompts_ ? prompts_->ShownWord() : std::string());
+  // With another app in front, the window's bar is behind it: the same
+  // caption, without the word, floats over that app (OtherAppInFront() is
+  // a cheap question to the system, not a reading of the app).
+  desktop::DesktopCaptionUi* floating = desktop::DesktopCaptionUi::Get();
+  if (floating && desktop_ && desktop_->OtherAppInFront()) {
+    g_desktop_caption_owner = this;
+    floating->Show(state, heard, status);
+  } else {
+    HideDesktopCaption();
+  }
+}
+
+void VoiceController::HideDesktopCaption() {
+  if (g_desktop_caption_owner != this) {
+    return;
+  }
+  g_desktop_caption_owner = nullptr;
+  if (desktop::DesktopCaptionUi* floating = desktop::DesktopCaptionUi::Get()) {
+    floating->Hide();
+  }
 }
 
 void VoiceController::SetStatus(std::string status) {
@@ -1231,7 +1259,11 @@ void VoiceController::PlanAndRunUtterance(const std::string& text) {
   // As PlanUtterance() does, with the numbers on screen checked between.
   ParseContext context = ContextFor(state_, map, env);
   // Desktop control: its "Should I press Send?" waits for a yes, and its
-  // numbers over the app in front take a bare number.
+  // numbers or grid over the app in front take a bare number (and the
+  // grid "click"). The dictation commands ("new line", "delete the last
+  // word", "clear", "submit") are the app's: the page's field doesn't
+  // decide them, the app's focused field as last read does
+  // (TextFieldFocusedInFront()), and desktop_voice.h checks it again.
   if (desktop_) {
     desktop_->HideStaleNumbers();
   }
@@ -1239,8 +1271,11 @@ void VoiceController::PlanAndRunUtterance(const std::string& text) {
   if (desktop_ && desktop_->expecting_yes_no()) {
     context.expecting_yes_no = true;
   }
-  if (other_app && desktop_->numbers_shown()) {
+  if (other_app && (desktop_->numbers_shown() || desktop_->grid_shown())) {
     context.expecting_choice = true;
+  }
+  if (other_app) {
+    context.text_field_focused = desktop_->TextFieldFocusedInFront();
   }
   VoiceCommand command = ParseVoiceCommand(utterance, context);
   if (test_log_) {
@@ -1745,6 +1780,10 @@ void VoiceController::SetDesktopControl(bool on) {
     desktop_ = std::make_unique<desktop::DesktopVoice>(this, std::move(backend));
   }
   desktop_->SetEnabled(on);
+  if (!on) {
+    // The caption over other apps goes with it.
+    HideDesktopCaption();
+  }
 }
 
 void VoiceController::SetDesktopBackendForTesting(

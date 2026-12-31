@@ -513,6 +513,7 @@ primera que encaja con todo lo que dijiste.
 
 **Quita los números.** Por ejemplo: "oculta los números".
 
+- `(oculta | ocultar | esconde | quita | quitar | desactiva | cierra) [la] (cuadricula | rejilla) [del raton]`
 - `((oculta | ocultar | esconde | quita | quitar | desactiva) [los] (numeros | etiquetas) | (numeros | etiquetas) (off | desactivados) | sin numeros)`
 
 ## Escribir
@@ -705,19 +706,6 @@ primera que encaja con todo lo que dijiste.
 - `(pregunta a | preguntale a) (internet | la web | la red) {text}`
 - `(busca | buscame) {text} y (dime | cuentame | leeme) [la respuesta | lo que encuentres | que dice]`
 
-## Otras apps
-
-**Trae otra app al frente, o vuelve al navegador, con Controlar otras apps activado (Mac).** Por ejemplo: "cambia a la app Notas".
-
-- `(vuelve al | volver al | regresa al | ve al | ir al | cambia al | pasa al) navegador [web]`
-- `(cambia a | cambiar a | ve a | ir a | pasa a | vuelve a) [la] (app | aplicacion) [de] {text}`
-
-**Abre una app, con Controlar otras apps activado (Mac).** Por ejemplo: "abre la aplicación Calculadora".
-
-- `(abre | abrir | abreme | inicia | iniciar | lanza | ejecuta) [la] (app | aplicacion) [de] {text}`
-
-## El navegador
-
 **Saca las pestañas de sus grupos.** Por ejemplo: "desagrupa mis pestañas".
 
 - `(desagrupa | desagrupar | desagrupame) [todas] [mis | las | estas] pestanas`
@@ -833,6 +821,60 @@ primera que encaja con todo lo que dijiste.
 **Cierra el menú del navegador.** Por ejemplo: "cierra el menú".
 
 - `(cierra | cerrar | cierre | sal del | salir del | oculta | quita) [el] menu [del navegador | principal]`
+
+## Otras apps
+
+**Trae otra app al frente, o vuelve al navegador, con Controlar otras apps activado (Mac).** Por ejemplo: "cambia a la app Notas".
+
+- `(vuelve al | volver al | regresa al | ve al | ir al | cambia al | pasa al) navegador [web]`
+- `(cambia a | cambiar a | ve a | ir a | pasa a | vuelve a) [la] (app | aplicacion) [de] {text}`
+
+**Abre una app, con Controlar otras apps activado (Mac).** Por ejemplo: "abre la aplicación Calculadora".
+
+- `(abre | abrir | abreme | inicia | iniciar | lanza | ejecuta) [la] (app | aplicacion) [de] {text}`
+
+**Muestra la cuadrícula del ratón sobre la app de delante, para lo que no tiene nombre (un punto de una foto, de un mapa): di un número para acercarte a ese cuadro, vuelve para alejarte, oculta la cuadrícula para terminar.** Por ejemplo: "muestra la cuadrícula".
+
+- `(muestra | muestrame | mostrar | ensena | ensename | pon | activa) [la] (cuadricula | rejilla) [del raton]`
+- `[la] (cuadricula | rejilla) del raton`
+
+**Con la cuadrícula a la vista: haz clic, o doble clic, en el centro del cuadro.** Por ejemplo: "haz clic".
+
+- `[haz | hacer] doble (clic | click) [aqui | ahi | alli]` (justo después de que el navegador lea una lista, o con los números a la vista)
+- `[haz | hacer] (clic | click) [aqui | ahi | alli]` (justo después de que el navegador lea una lista, o con los números a la vista)
+
+**Con la cuadrícula a la vista: clic derecho en el centro del cuadro.** Por ejemplo: "clic derecho".
+
+- `[haz | hacer] (clic | click) (derecho | con el boton derecho) [aqui | ahi | alli]` (justo después de que el navegador lea una lista, o con los números a la vista)
+
+## Teclas y edición
+
+**Pulsa teclas: una tecla, con comando, control, opción o mayúsculas, y cuántas veces. En otras apps (Controlar otras apps activado, Mac) las que son seguras allí; en una página web Escape, Tab, Intro, las flechas, Inicio, Fin, las de avanzar y retroceder página, Espacio y Borrar. Borrar, Suprimir, Inicio y Fin se dicen como tecla (pulsa la tecla borrar): solos, pulsan el botón o enlace así llamado, como opción con un número o una letra (pulsa la opción 2; pulsa alt 2 es la tecla).** Por ejemplo: "pulsa escape".
+
+- `(pulsa | pulsar | pulse | presiona | presionar | presione | aprieta | apretar | apriete | oprime | oprimir | oprima | toca | tocar | toque) [la | las] (tecla | teclas) {text}`
+- `(pulsa | pulsar | pulse | presiona | presionar | presione | usa | usar | use) [el] atajo [de teclado] {text}`
+- `atajo [de teclado] {text}`
+- `(pulsa | pulsar | pulse | presiona | presionar | presione | aprieta | apretar | apriete | oprime | oprimir | oprima | toca | tocar | toque) {text}`
+
+**Selecciónalo todo: el texto que escribes, o la página o la app de delante.** Por ejemplo: "selecciona todo".
+
+- `(selecciona | seleccionar | seleccione) (todo | todo el texto | el texto entero | todo esto | todo eso)`
+- `(seleccionalo | seleccionalo todo)`
+
+**Copia lo seleccionado.** Por ejemplo: "copia eso".
+
+- `(copia | copiar | copie) [eso | esto | lo seleccionado | el texto | la seleccion | el texto seleccionado]`
+- `copialo`
+
+**Corta lo seleccionado.** Por ejemplo: "corta eso".
+
+- `(corta | cortar | corte) [eso | esto | lo seleccionado | el texto | la seleccion | el texto seleccionado]`
+- `cortalo`
+
+**Pega lo que copiaste.** Por ejemplo: "pega".
+
+- `(pega | pegar | pegue) [eso | esto | el texto] [aqui | ahi]`
+- `pegalo [aqui | ahi]`
 
 ## Rutinas
 

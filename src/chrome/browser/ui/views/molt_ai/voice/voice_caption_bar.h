@@ -7,7 +7,8 @@
 // ("Playing: Bohemian Rhapsody, Live Aid"). One per contents area of a
 // browser window (ContentsContainerView); a window's bars show its caption
 // (VoiceOverlay::SetCaption()), and the one in the area that shows the
-// window's active tab is up.
+// window's active tab is up. Desktop control floats one more, of no
+// window, over other apps (desktop_caption_views.h).
 //
 // While it is up it takes its height from the bottom of the page area, as
 // other browser bars do, so it covers nothing of the page; its height
@@ -62,7 +63,11 @@ class VoiceCaptionBar : public views::View,
 
  public:
   // |window| is the browser window; |contents_view| shows the page of this
-  // contents area.
+  // contents area. With neither (both null) the bar belongs to no window:
+  // it takes no window's caption, only what its owner gives it with
+  // OnCaptionChanged(), and it is up whenever it has one (desktop
+  // control's caption over other apps,
+  // ui/views/molt_ai/desktop/desktop_caption_views.h).
   VoiceCaptionBar(BrowserWindowInterface* window,
                   views::WebView* contents_view);
   VoiceCaptionBar(const VoiceCaptionBar&) = delete;
@@ -106,6 +111,8 @@ class VoiceCaptionBar : public views::View,
 
   raw_ptr<BrowserWindowInterface> window_;
   raw_ptr<views::WebView> contents_view_;
+  // A bar of no window (made with neither).
+  const bool floating_;
   raw_ptr<views::Label> state_label_ = nullptr;
   raw_ptr<views::Label> heard_label_ = nullptr;
   raw_ptr<views::Label> status_label_ = nullptr;

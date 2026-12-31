@@ -13,6 +13,7 @@
 #include "chrome/browser/molt_ai/voice/phonetic_key.h"
 #include "chrome/browser/molt_ai/voice/phonetic_key_es.h"
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_logic.h"
 #include "chrome/browser/molt_ai/voice/voice_command_phrases.h"
@@ -431,6 +432,36 @@ class Planner : public TurnPlanner {
   // ---- Commands ----------------------------------------------------------
 
   void Plan(const VoiceCommand& command, int depth) {
+    // "Click it", "click here" are kClickHere where the grid may show
+    // (desktop control takes them there); on the page, where no grid shows,
+    // they are the click they always were (voice_command.h).
+    if (command.kind == K::kClickHere &&
+        command.choice.kind != ChoiceRef::Kind::kNone) {
+      VoiceCommand click = command;
+      click.kind = K::kChoose;
+      click.count = 1;
+      Plan(click, depth);
+      return;
+    }
+    // "Press return", "press the enter key" on the page: Enter is
+    // kSubmit's, which asks first on a form that isn't a search. "Tap
+    // enter" where one thing on the page is named Enter is that thing
+    // (KeyNameMayNameAThing(), below).
+    if (command.kind == K::kPressKeys) {
+      const std::optional<KeyPress> keys =
+          ParseKeyPress(command.text, env_.language);
+      if (keys && keys->count == 1 && keys->chord.key == KeyName::kReturn &&
+          !keys->chord.has_modifier() &&
+          !(KeyNameMayNameAThing(command, depth,
+                                 ConfirmationValid(state(), env_)) &&
+            NameAlone(command.text))) {
+        VoiceCommand submit = command;
+        submit.kind = K::kSubmit;
+        submit.text.clear();
+        Plan(submit, depth);
+        return;
+      }
+    }
     turn_.kind = command.kind;
     turn_.heard = SpeechSafeText(command.heard, kMaxStatusChars);
     if (env_.moltnet) {
@@ -444,6 +475,9 @@ class Planner : public TurnPlanner {
       SayAgainOnceQuiet(/*understood=*/command.kind != K::kUnknown);
       return;
     }
+    // Asked before the prompt is dropped below: "select all" may answer
+    // it (EditWordNamesAThing()).
+    const bool select_prompt_waits = SelectPromptWaits();
     // "Which site?" stays asked until something the grammar understands
     // (a misheard answer can be said again).
     if (depth == 0 && command.kind != K::kUnknown &&
@@ -952,9 +986,177 @@ class Planner : public TurnPlanner {
       case K::kWebAnswer:
       case K::kSwitchApp:
       case K::kOpenApp:
+      // Keys, the clipboard and the grid, on the page (desktop control
+      // takes them when another app is in front).
+      case K::kClickHere:
+      case K::kRightClickHere:
+        PlanBrowserCommand(command, *this);
+        break;
+      case K::kPressKeys:
+        // "Press up" with vote buttons "Up" and "Down": the button.
+        if (KeyNameMayNameAThing(command, depth, confirming) &&
+            PressNameAlone(command.text)) {
+          break;
+        }
+        PlanBrowserCommand(command, *this);
+        break;
+      case K::kSelectAll:
+      case K::kCopy:
+      case K::kCut:
+      case K::kPaste:
+      case K::kShowGrid:
+        if (depth == 0 && !confirming &&
+            EditWordNamesAThing(command, select_prompt_waits)) {
+          break;
+        }
         PlanBrowserCommand(command, *this);
         break;
     }
+  }
+
+  // The list's options were just read ("<name> list ... Say choose, then
+  // one."), on this page, within kSelectPromptMs.
+  bool SelectPromptWaits() {
+    const ConversationState& s = state();
+    const int64_t since = env_.now_ms - s.select_prompt_ms;
+    return s.select_prompt_ms >= 0 && since >= 0 && since <= kSelectPromptMs &&
+           s.select_page_id == env_.page_id && s.select.valid();
+  }
+
+  // Before they were commands, "copy", "cut", "paste" and "show grid" said
+  // alone were a name, and "select all" a choice: the one thing on the
+  // page named so is pressed as before (a code block's "Copy", a "Grid
+  // view" toggle, a mail list's "Select all" check box, a search's "All"
+  // tab), while no list waits for an answer (NoListAnswerWaits(); the
+  // page's numbers may show). The edit words name a thing only while no
+  // text field has the focus: there they are the edit commands. "Select
+  // all" (or "todo") answering a list read or a list's options chooses its
+  // "All". Whole names only (MatchOptions::whole_name_only), but for the
+  // grid: a thing named with the word ("Grid view"). Anything else is the
+  // edit command or the grid's answer.
+  bool EditWordNamesAThing(const VoiceCommand& command,
+                           bool select_prompt_waits) {
+    const ParseContext context = ContextFor(state(), map_, env_);
+    const std::string words = CommandWords(command.heard, context);
+    std::vector<std::string_view> said;
+    for (size_t at = 0; at < words.size();) {
+      size_t space = words.find(' ', at);
+      if (space == std::string::npos) {
+        space = words.size();
+      }
+      said.push_back(std::string_view(words).substr(at, space - at));
+      at = space + 1;
+    }
+    const bool may_name = NoListAnswerWaits();
+    switch (command.kind) {
+      case K::kCopy:
+      case K::kCut:
+      case K::kPaste:
+        return said.size() == 1 && may_name && !context.text_field_focused &&
+               PressNameAlone(words);
+      case K::kShowGrid: {
+        // "Show grid", "show me the grid": "grid". The mouse grid named so
+        // is the grid.
+        if (said.size() < 2 || !may_name ||
+            std::find_if(said.begin(), said.end(), [](std::string_view w) {
+              return w == "mouse" || w == "raton";
+            }) != said.end()) {
+          return false;
+        }
+        const std::string grid(said.back());
+        return PressNameAlone(grid) || PressNamedWith(grid);
+      }
+      case K::kSelectAll:
+        break;
+      default:
+        return false;
+    }
+    // "Select all", "selecciona todo" answering a list's options or a list
+    // read: the word after the verb, its "All".
+    if (said.size() == 2 && (select_prompt_waits || context.expecting_choice)) {
+      const std::optional<ChoiceRef> ref = ParseChoiceRef(
+          std::string(said[1]), env_.language, /*bare_numbers=*/false);
+      if (ref && ref->kind == ChoiceRef::Kind::kDescription) {
+        if (select_prompt_waits && ChooseOption(*ref, /*any_select=*/false,
+                                                /*whole_name_only=*/true)) {
+          return true;
+        }
+        if (context.expecting_choice && ChooseFromListRead(*ref)) {
+          return true;
+        }
+      }
+    }
+    if (!may_name || context.text_field_focused) {
+      return false;
+    }
+    // The page's own select-all control, named as said ("Select all"); in
+    // Spanish named with the infinitive, however the verb was said
+    // ("Seleccionar todo" for "selecciona todo"). Then its "All" ("Todo").
+    if (said.size() >= 2) {
+      if (PressNameAlone(words)) {
+        return true;
+      }
+      if (env_.language == Language::kSpanish && said[0] != "seleccionar" &&
+          said[0].starts_with("seleccion") &&
+          PressNameAlone("seleccionar" + words.substr(said[0].size()))) {
+        return true;
+      }
+    }
+    return said.size() == 2 && PressNameAlone(std::string(said[1]));
+  }
+
+  // "Select all" answering the page's list read (not the tabs'): its item
+  // named |ref| wholly, chosen.
+  bool ChooseFromListRead(const ChoiceRef& ref) {
+    const ConversationState& s = state();
+    if (!ListValid(s, env_) || s.list == ListContext::kTabs) {
+      return false;
+    }
+    Attempt attempt;
+    attempt.set = ContextSet();
+    attempt.context = s.list;
+    if (s.list == ListContext::kPageList) {
+      attempt.list = FindList(map_, s.list_container, s.list_label);
+    }
+    if (attempt.set.empty()) {
+      return false;
+    }
+    MatchOptions options;
+    options.language = env_.language;
+    options.whole_name_only = true;
+    const ChoiceMatch match =
+        MatchSpokenChoice(ref, attempt.set.candidates, options);
+    if (match.outcome != ChoiceOutcome::kUnique) {
+      return false;
+    }
+    Chosen(attempt, match.index, ChoiceVerb::kSelect);
+    return true;
+  }
+
+  // Whether no list waits for an answer: neither one read from the page
+  // ("3 items. Say a number or a name.") nor the browser's own list or
+  // menu. The page's numbers may show: they number the same things a name
+  // names.
+  bool NoListAnswerWaits() {
+    const ConversationState& s = state();
+    return !(s.expecting_choice && ListValid(s, env_)) &&
+           !BrowserListValid(s, env_) && !env_.browser.menu_open;
+  }
+
+  // "Press up", "tap enter", "pulsa arriba": a key's bare name said with
+  // the verb alone (KeyNameAlone(); VoiceCommand::verb kClick) may be the
+  // name of a thing on the page, as it was before keys were commands: vote
+  // buttons "Up" and "Down", a link "Arriba", an age gate's "Enter"
+  // (PressNameAlone() decides). Not while a text field has the focus (the
+  // key is meant there) or a list waits for an answer, nor said to a
+  // question or inside another command.
+  bool KeyNameMayNameAThing(const VoiceCommand& command,
+                            int depth,
+                            bool confirming) {
+    return command.kind == K::kPressKeys && depth == 0 && !confirming &&
+           command.verb == ChoiceVerb::kClick &&
+           KeyNameAlone(command.text, env_.language) &&
+           !FieldInFocus(state(), map_, env_) && NoListAnswerWaits();
   }
 
   // ---- The browser's lists ----------------------------------------------
@@ -3651,17 +3853,69 @@ class Planner : public TurnPlanner {
   }
 
   // The one item on the page whose whole name is |words| (of role |only|,
-  // when given), pressed.
-  bool PressNameAlone(const std::string& words,
-                      std::optional<ChoiceRole> only = std::nullopt) {
+  // when given): its index in |items|, which it fills with the page's
+  // items.
+  std::optional<size_t> ItemNamedAlone(const std::string& words,
+                                       Attempt& items,
+                                       std::optional<ChoiceRole> only) {
     if (words.empty()) {
-      return false;
+      return std::nullopt;
     }
     const std::optional<ChoiceRef> ref =
         ParseChoiceRef(words, env_.language, /*bare_numbers=*/false);
     if (!ref || ref->kind != ChoiceRef::Kind::kDescription || ref->roles ||
         ref->ordinal != 0 || ref->words.empty() ||
         ref->words.size() > kMaxNameAloneWords || !ref->by_words.empty() ||
+        !ref->from_words.empty()) {
+      return std::nullopt;
+    }
+    items.set = CandidatesFromItems(map_);
+    items.context = ListContext::kItems;
+    if (items.set.empty()) {
+      return std::nullopt;
+    }
+    MatchOptions options;
+    options.language = env_.language;
+    options.whole_name_only = true;
+    const ChoiceMatch match =
+        MatchSpokenChoice(*ref, items.set.candidates, options);
+    if (match.outcome != ChoiceOutcome::kUnique ||
+        (only && items.set.candidates[match.index].role != *only)) {
+      return std::nullopt;
+    }
+    return match.index;
+  }
+
+  // The one item on the page whose whole name is |words| (of role |only|,
+  // when given), pressed.
+  bool PressNameAlone(const std::string& words,
+                      std::optional<ChoiceRole> only = std::nullopt) {
+    Attempt items;
+    const std::optional<size_t> index = ItemNamedAlone(words, items, only);
+    if (!index) {
+      return false;
+    }
+    Chosen(items, *index, ChoiceVerb::kDefault);
+    return true;
+  }
+
+  // Whether one item on the page is named |words| wholly (PressNameAlone()
+  // would press it).
+  bool NameAlone(const std::string& words) {
+    Attempt items;
+    return ItemNamedAlone(words, items, std::nullopt).has_value();
+  }
+
+  // The one control on the page named with |word| ("Grid view" for
+  // "grid"), pressed: the matcher's unique match, when it is a button, a
+  // tab, a radio button, a check box or a menu item (not a link, which
+  // may be a headline about a power grid) and its name holds the word
+  // itself or its plural (not only a word that sounds like it).
+  bool PressNamedWith(const std::string& word) {
+    const std::optional<ChoiceRef> ref =
+        ParseChoiceRef(word, env_.language, /*bare_numbers=*/false);
+    if (!ref || ref->kind != ChoiceRef::Kind::kDescription || ref->roles ||
+        ref->ordinal != 0 || ref->words.empty() || !ref->by_words.empty() ||
         !ref->from_words.empty()) {
       return false;
     }
@@ -3673,11 +3927,28 @@ class Planner : public TurnPlanner {
     }
     MatchOptions options;
     options.language = env_.language;
-    options.whole_name_only = true;
     const ChoiceMatch match =
         MatchSpokenChoice(*ref, items.set.candidates, options);
-    if (match.outcome != ChoiceOutcome::kUnique ||
-        (only && items.set.candidates[match.index].role != *only)) {
+    if (match.outcome != ChoiceOutcome::kUnique) {
+      return false;
+    }
+    const ChoiceCandidate& candidate = items.set.candidates[match.index];
+    switch (candidate.role) {
+      case ChoiceRole::kButton:
+      case ChoiceRole::kTab:
+      case ChoiceRole::kRadioButton:
+      case ChoiceRole::kCheckBox:
+      case ChoiceRole::kOption:
+        break;
+      default:
+        return false;
+    }
+    const NormalizedText name = NormalizeSpokenText(candidate.title, {});
+    bool holds = false;
+    for (size_t i = 0; i < name.words.size() && !holds; ++i) {
+      holds = SameWordOrPlural(name.Word(i), word);
+    }
+    if (!holds) {
       return false;
     }
     Chosen(items, match.index, ChoiceVerb::kDefault);

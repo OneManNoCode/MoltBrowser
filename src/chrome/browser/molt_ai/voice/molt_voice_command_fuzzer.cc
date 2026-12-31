@@ -31,6 +31,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "chrome/browser/molt_ai/voice/spoken_choice.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 #include "chrome/browser/molt_ai/voice/spoken_numbers.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
 #include "chrome/browser/molt_ai/voice/voice_command.h"
@@ -39,16 +40,22 @@
 namespace {
 
 using molt_ai::voice::ChoiceRef;
+using molt_ai::voice::ChoiceVerb;
 using molt_ai::voice::IsValidUtf8;
+using molt_ai::voice::KeyNameAlone;
+using molt_ai::voice::KeyPress;
 using molt_ai::voice::kMaxChoiceRefWords;
 using molt_ai::voice::kMaxCommandTextBytes;
+using molt_ai::voice::kMaxKeyRepeat;
 using molt_ai::voice::kMaxSiteBytes;
 using molt_ai::voice::kMaxSpokenRate;
 using molt_ai::voice::kMaxSpokenSeconds;
 using molt_ai::voice::kMaxUtteranceBytes;
 using molt_ai::voice::kMinSpokenRate;
 using molt_ai::voice::Language;
+using molt_ai::voice::LooksLikeKeys;
 using molt_ai::voice::ParseContext;
+using molt_ai::voice::ParseKeyPress;
 using molt_ai::voice::ParseVoiceCommand;
 using molt_ai::voice::RefusalReason;
 using molt_ai::voice::VoiceCommand;
@@ -172,7 +179,9 @@ bool CarriesText(K kind) {
          // The question asked of the web.
          kind == K::kWebAnswer ||
          // The app opened.
-         kind == K::kOpenApp;
+         kind == K::kOpenApp ||
+         // The keys pressed.
+         kind == K::kPressKeys;
 }
 
 // Kinds whose text is said or not ("check my email", "check my email for
@@ -263,6 +272,36 @@ void CheckUtterance(uint8_t flags,
   if (command.kind == K::kNewLine || command.kind == K::kDeleteLastWord ||
       command.kind == K::kClearField || command.kind == K::kReadBack) {
     CHECK(context.text_field_focused);
+  }
+  // The grid's clicks: only while numbers or the grid show; a double click
+  // or a single one, and a choice only with a single click's words.
+  if (command.kind == K::kClickHere || command.kind == K::kRightClickHere) {
+    CHECK(context.expecting_choice);
+    CHECK(command.count == 1 ||
+          (command.kind == K::kClickHere && command.count == 2));
+    if (command.choice.kind != ChoiceRef::Kind::kNone) {
+      CHECK(command.kind == K::kClickHere);
+      CHECK_EQ(command.count, 1);
+      CHECK(command.verb == ChoiceVerb::kClick);
+    }
+  }
+  // Keys only as ParseKeyPress() reads them; said with the verb alone (the
+  // click's verb), only what looks like keys.
+  if (command.kind == K::kPressKeys) {
+    const std::optional<KeyPress> keys = ParseKeyPress(command.text, language);
+    CHECK(keys.has_value());
+    CHECK_GE(keys->count, 1);
+    CHECK_LE(keys->count, kMaxKeyRepeat);
+    CHECK(command.verb == ChoiceVerb::kDefault ||
+          command.verb == ChoiceVerb::kClick);
+    if (command.verb == ChoiceVerb::kClick) {
+      CHECK(LooksLikeKeys(command.text, language));
+    }
+    // A key's bare name is one key, once, with no modifier.
+    if (KeyNameAlone(command.text, language)) {
+      CHECK_EQ(keys->count, 1);
+      CHECK(!keys->chord.has_modifier());
+    }
   }
 
   // Values within range.

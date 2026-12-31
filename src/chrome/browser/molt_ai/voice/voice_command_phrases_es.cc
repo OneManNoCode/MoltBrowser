@@ -570,6 +570,54 @@ constexpr CommandPattern kPatterns[] = {
     {K::kOpenApp,
      "(abre|abrir|abreme|inicia|iniciar|lanza|ejecuta) [la] (app|aplicacion) "
      "[de] {text}"},
+    // La cuadrícula del ratón sobre la app de delante
+    // (desktop/desktop_grid.h). Antes de elegir: "muestra la cuadrícula" no
+    // es un elemento llamado "cuadrícula", ni "haz clic aquí" uno llamado
+    // "aquí" mientras se ve la cuadrícula. Un número elige un cuadro,
+    // "vuelve" lo amplía.
+    {K::kShowGrid,
+     "(muestra|muestrame|mostrar|ensena|ensename|pon|activa) [la] "
+     "(cuadricula|rejilla) [del raton]"},
+    {K::kShowGrid, "[la] (cuadricula|rejilla) del raton"},
+    {K::kHideNumbers,
+     "(oculta|ocultar|esconde|quita|quitar|desactiva|cierra) [la] "
+     "(cuadricula|rejilla) [del raton]"},
+    {K::kRightClickHere,
+     "[haz|hacer] (clic|click) (derecho|con el boton derecho) [aqui|ahi|"
+     "alli]",
+     C::kChoice},
+    {K::kClickHere, "[haz|hacer] doble (clic|click) [aqui|ahi|alli]",
+     C::kChoice},
+    {K::kClickHere, "[haz|hacer] (clic|click) [aqui|ahi|alli]", C::kChoice},
+
+    // --- Teclas y edición ---------------------------------------------------
+    // En la app de delante, o en la página (DESKTOP_CONTROL.md §2). Teclas
+    // dichas con "tecla" o como atajo; un verbo y las teclas solas ("pulsa
+    // escape") van con elegir, más abajo. ParseKeyPress() (spoken_keys.h)
+    // lee las palabras: el patrón solo las toma cuando son teclas. "Pulsa
+    // intro" es kSubmit (arriba). "Teclea" escribe (kType).
+    {K::kPressKeys,
+     "(pulsa|pulsar|pulse|presiona|presionar|presione|aprieta|apretar|"
+     "apriete|oprime|oprimir|oprima|toca|tocar|toque) [la|las] (tecla|"
+     "teclas) {text}"},
+    {K::kPressKeys,
+     "(pulsa|pulsar|pulse|presiona|presionar|presione|usa|usar|use) [el] "
+     "atajo [de teclado] {text}"},
+    {K::kPressKeys, "atajo [de teclado] {text}"},
+    {K::kSelectAll,
+     "(selecciona|seleccionar|seleccione) (todo|todo el texto|el texto "
+     "entero|todo esto|todo eso)"},
+    {K::kSelectAll, "(seleccionalo|seleccionalo todo)"},
+    {K::kCopy,
+     "(copia|copiar|copie) [eso|esto|lo seleccionado|el texto|la seleccion|"
+     "el texto seleccionado]"},
+    {K::kCopy, "copialo"},
+    {K::kCut,
+     "(corta|cortar|corte) [eso|esto|lo seleccionado|el texto|la seleccion|"
+     "el texto seleccionado]"},
+    {K::kCut, "cortalo"},
+    {K::kPaste, "(pega|pegar|pegue) [eso|esto|el texto] [aqui|ahi]"},
+    {K::kPaste, "pegalo [aqui|ahi]"},
 
     // --- Going places -------------------------------------------------------
     {K::kHome,
@@ -913,6 +961,16 @@ constexpr CommandPattern kPatterns[] = {
      "(abre|abrir|abra|ve a|ir a|entra en|sigue|visita|muestra|muestrame|"
      "ensename) {position}",
      C::kAlways, V::kVerbOpen},
+    // Teclas: "pulsa escape", "pulsa comando S", "pulsa flecha abajo tres
+    // veces"; solo cuando las palabras son teclas (KeyWords() en
+    // voice_command.cc), así que "pulsa aceptar" y "pulsa enviar" siguen
+    // siendo clics. Dichas así, con el verbo del clic (VoiceCommand::verb):
+    // el nombre solo de una tecla es lo así nombrado en la página, si lo
+    // hay ("pulsa arriba": el enlace Arriba).
+    {K::kPressKeys,
+     "(pulsa|pulsar|pulse|presiona|presionar|presione|aprieta|apretar|"
+     "apriete|oprime|oprimir|oprima|toca|tocar|toque) {text}",
+     C::kAlways, V::kVerbClick},
     {K::kChoose,
      "(haz clic en|haz click en|hacer clic en|clic en|click en|pulsa|"
      "pulsar|pulse|presiona|presionar|toca|tocar|aprieta|marca|desmarca) "
@@ -1210,13 +1268,6 @@ constexpr CommandInfo kInfos[] = {
      "Pregunta a la web: la IA del dispositivo lee los primeros resultados "
      "de tu buscador y dice la respuesta con sus fuentes.",
      "averigua a qué hora abre el Louvre"},
-    {K::kSwitchApp, "Otras apps",
-     "Trae otra app al frente, o vuelve al navegador, con Controlar otras "
-     "apps activado (Mac).",
-     "cambia a la app Notas"},
-    {K::kOpenApp, "Otras apps",
-     "Abre una app, con Controlar otras apps activado (Mac).",
-     "abre la aplicación Calculadora"},
     {K::kUngroupTabs, "El navegador", "Saca las pestañas de sus grupos.",
      "desagrupa mis pestañas"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",
@@ -1282,6 +1333,45 @@ constexpr CommandInfo kInfos[] = {
      "Abre el menú del navegador, y luego di qué pulsar.", "abre el menú"},
     {K::kCloseMenu, "El navegador", "Cierra el menú del navegador.",
      "cierra el menú"},
+    // Otras apps (control del escritorio).
+    {K::kSwitchApp, "Otras apps",
+     "Trae otra app al frente, o vuelve al navegador, con Controlar otras "
+     "apps activado (Mac).",
+     "cambia a la app Notas"},
+    {K::kOpenApp, "Otras apps",
+     "Abre una app, con Controlar otras apps activado (Mac).",
+     "abre la aplicación Calculadora"},
+    {K::kShowGrid, "Otras apps",
+     "Muestra la cuadrícula del ratón sobre la app de delante, para lo que "
+     "no tiene nombre (un punto de una foto, de un mapa): di un número para "
+     "acercarte a ese cuadro, vuelve para alejarte, oculta la cuadrícula "
+     "para terminar.",
+     "muestra la cuadrícula"},
+    {K::kClickHere, "Otras apps",
+     "Con la cuadrícula a la vista: haz clic, o doble clic, en el centro del "
+     "cuadro.",
+     "haz clic", C::kChoice},
+    {K::kRightClickHere, "Otras apps",
+     "Con la cuadrícula a la vista: clic derecho en el centro del cuadro.",
+     "clic derecho", C::kChoice},
+    // Teclas y edición.
+    {K::kPressKeys, "Teclas y edición",
+     "Pulsa teclas: una tecla, con comando, control, opción o mayúsculas, y "
+     "cuántas veces. En otras apps (Controlar otras apps activado, Mac) las "
+     "que son seguras allí; en una página web Escape, Tab, Intro, las "
+     "flechas, Inicio, Fin, las de avanzar y retroceder página, Espacio y "
+     "Borrar. Borrar, Suprimir, Inicio y Fin se dicen como tecla (pulsa la "
+     "tecla borrar): solos, pulsan el botón o enlace así llamado, como "
+     "opción con un número o una letra (pulsa la opción 2; pulsa alt 2 es "
+     "la tecla).",
+     "pulsa escape"},
+    {K::kSelectAll, "Teclas y edición",
+     "Selecciónalo todo: el texto que escribes, o la página o la app de "
+     "delante.",
+     "selecciona todo"},
+    {K::kCopy, "Teclas y edición", "Copia lo seleccionado.", "copia eso"},
+    {K::kCut, "Teclas y edición", "Corta lo seleccionado.", "corta eso"},
+    {K::kPaste, "Teclas y edición", "Pega lo que copiaste.", "pega"},
     // Routines.
     {K::kRememberRoutine, "Rutinas",
      "Guarda lo que acabas de hacer como una rutina.",

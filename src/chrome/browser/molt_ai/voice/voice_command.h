@@ -260,6 +260,28 @@ enum class VoiceCommandKind : uint8_t {
   // apps; nothing here is a path.
   kSwitchApp,
   kOpenApp,
+  // Keys and editing (DESKTOP_CONTROL.md §2, Phase 2), in the app in front
+  // or on the page: keys pressed ("press command S", "press escape",
+  // "press down arrow 3 times"; |text| the words after the verb, folded,
+  // exactly as ParseKeyPress() (spoken_keys.h) reads them, the count among
+  // them), and the edit commands. "Undo", "delete the last word", "clear",
+  // "new line" and "submit" are the kinds above.
+  kPressKeys,
+  kSelectAll,
+  kCopy,
+  kCut,
+  kPaste,
+  // The mouse grid over the app in front: shown ("show the grid"), and a
+  // click at its square's centre (|count| 1, or 2 for "double click") or a
+  // right click. A number then picks a square (kChoose), "go back" widens
+  // it (kBack), "hide the grid" is kHideNumbers. The clicks are understood
+  // only while numbers or the grid show (ParseContext::expecting_choice).
+  // A click said with words after it ("click here", "click it") also
+  // carries what kChoose would make of them (|verb| kClick, |choice|): on
+  // a web page, where no grid shows, that is what it does.
+  kShowGrid,
+  kClickHere,
+  kRightClickHere,
 };
 
 // kCompareTabs: the window's web tabs compared at most, and the least that
@@ -269,7 +291,7 @@ inline constexpr size_t kMinComparedTabs = 2;
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kOpenApp;
+    VoiceCommandKind::kRightClickHere;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 
@@ -413,7 +435,8 @@ struct VoiceCommand {
   // kRunRoutine), the section's name (kReadSection), the word to forget
   // (kForgetWord), the question or its topic (kAskPage), a bookmark's name
   // (kOpenBookmark), what to look for in the history (kOpenFromHistory),
-  // the question for the AI (kAskAI).
+  // the question for the AI (kAskAI). The keys (kPressKeys) are the one
+  // exception: folded words, as ParseKeyPress() reads them.
   std::string text;
   // kOpenSite, and kSearch with kNamedSite: the site as host-like text,
   // lower case: "youtube", "new york times" -> "newyorktimes",
@@ -445,7 +468,10 @@ struct VoiceCommand {
   // A wake phrase began the utterance, and the grammar took it: |heard| is
   // without it.
   bool wake_said = false;
-  // kChoose (and kCloseTab, kSwitchTab, kOpenDownload).
+  // kChoose (and kCloseTab, kSwitchTab, kOpenDownload; kClickHere said with
+  // words after the verb; kPressKeys said with the verb and the keys alone,
+  // "press up": kClick, for a key's bare name that names a thing on the
+  // page too).
   ChoiceVerb verb = ChoiceVerb::kDefault;
   ChoiceRef choice;
   // kSkipForward, kSkipBack: seconds, 0 for the default step.
@@ -462,7 +488,7 @@ struct VoiceCommand {
   bool on = true;
   // kProtectedSetting.
   ProtectedSetting protected_setting = ProtectedSetting::kWordAloud;
-  // kScroll*.
+  // kScroll*; kClickHere (2: a double click).
   ScrollAmount scroll = ScrollAmount::kDefault;
   int count = 1;
   // kVerbosity.

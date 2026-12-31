@@ -45,6 +45,7 @@
 #include "base/test/scoped_run_loop_timeout.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/molt_ai/desktop/desktop_tree.h"
+#include "chrome/browser/molt_ai/desktop/desktop_voice.h"
 #include "chrome/browser/molt_ai/desktop/fake_desktop_backend.h"
 #include "chrome/browser/molt_ai/agents/agent_features.h"
 #include "chrome/browser/molt_ai/agents/web_agent.h"
@@ -838,6 +839,79 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, Undo) {
             "/molt_voice/player.html");
 }
 
+// Editing on the page (DESKTOP_CONTROL.md §2): the tab's own edit
+// commands, in the focused field.
+IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, EditingOnThePage) {
+  Open(Url("/molt_voice/player.html"));
+  WaitForPage();
+  Say("click the note");
+  ASSERT_EQ("note", Js("document.activeElement.id"));
+  tts_.TakeSpoken();
+  Say("select all");
+  EXPECT_EQ(tts_.TakeSpoken(), "Selected all.");
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return Js("(() => { const n = document.getElementById('note');"
+              " return n.selectionStart === 0 && n.selectionEnd === 5; })()")
+        .ExtractBool();
+  }));
+  Say("cut");
+  EXPECT_EQ(tts_.TakeSpoken(), "Cut.");
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return Js("document.getElementById('note').value").ExtractString().empty();
+  }));
+  Say("paste");
+  EXPECT_EQ(tts_.TakeSpoken(), "Pasted.");
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return Js("document.getElementById('note').value").ExtractString() ==
+           "Hello";
+  }));
+}
+
+// The keys a page gets, as the keyboard sends them (trusted events), and a
+// shortcut left for other apps: nothing of it reaches the page.
+IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, KeysOnThePage) {
+  Open(Url("/molt_voice/player.html"));
+  WaitForPage();
+  ASSERT_TRUE(
+      content::ExecJs(web_contents(),
+                      "window.keys = [];"
+                      "document.addEventListener('keydown', (e) => keys.push("
+                      "    (e.shiftKey ? 'Shift+' : '') + e.key +"
+                      "    (e.isTrusted ? '' : ' (untrusted)')), true);",
+                      content::EXECUTE_SCRIPT_NO_USER_GESTURE));
+  Say("click the note");
+  ASSERT_EQ("note", Js("document.activeElement.id"));
+  tts_.TakeSpoken();
+  Say("press tab");
+  EXPECT_EQ(tts_.TakeSpoken(), "Pressed Tab.");
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return Js("document.activeElement.tagName").ExtractString() == "A";
+  }));
+  Say("press shift tab");
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return Js("document.activeElement.id").ExtractString() == "note";
+  }));
+  // "Press end" alone would be a thing named End; "backspace" is only a
+  // key.
+  Say("press the end key");
+  Say("press backspace");
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return Js("document.getElementById('note').value").ExtractString() ==
+           "Hell";
+  }));
+  Say("press left arrow 3 times");
+  Say("press escape");
+  EXPECT_TRUE(base::test::RunUntil(
+      [&]() { return Js("keys.length").ExtractInt() == 8; }));
+  EXPECT_EQ("Tab,Shift+Tab,End,Backspace,ArrowLeft,ArrowLeft,ArrowLeft,Escape",
+            Js("keys.join(',')"));
+  tts_.TakeSpoken();
+  // A shortcut is for other apps.
+  Say("press command s");
+  EXPECT_NE(tts_.TakeSpoken().find("works in other apps"), std::string::npos);
+  EXPECT_EQ(8, Js("keys.length"));
+}
+
 // The first thing said turns voice mode on, and the page's tree comes a
 // moment after: the command waits for it instead of finding nothing (as
 // typed into Agent mode, or said right after a page loads).
@@ -969,13 +1043,10 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, APlayerInAFrame) {
   }));
 }
 
-// Desktop control (desktop/desktop_voice.h), with a fake app in front: the
-// same words act in its window, a risky press waits for "yes", its text is
-// read, and with the setting off nothing goes to the app.
-IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, ControlsTheAppInFront) {
-  Open(Url("/molt_voice/article.html"));
-  auto backend = std::make_unique<desktop::FakeDesktopBackend>();
-  desktop::FakeDesktopBackend* fake = backend.get();
+// A fake app's window for desktop control: Mail's inbox, 1000 by 800
+// points, with Reply (1), Send (2), a line of text (3) and the Subject
+// field (4).
+desktop::DesktopWindow FakeMailWindow() {
   desktop::DesktopWindow window;
   window.app.name = "Mail";
   window.app.bundle_id = "com.apple.mail";
@@ -998,7 +1069,18 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, ControlsTheAppInFront) {
   add(desktop::ElementRole::kButton, "Reply", {10, 10, 60, 24});
   add(desktop::ElementRole::kButton, "Send", {80, 10, 60, 24});
   add(desktop::ElementRole::kStaticText, "Lunch on Friday?", {10, 60, 300, 20});
-  fake->window = window;
+  add(desktop::ElementRole::kTextField, "Subject", {10, 100, 400, 24});
+  return window;
+}
+
+// Desktop control (desktop/desktop_voice.h), with a fake app in front: the
+// same words act in its window, a risky press waits for "yes", its text is
+// read, and with the setting off nothing goes to the app.
+IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, ControlsTheAppInFront) {
+  Open(Url("/molt_voice/article.html"));
+  auto backend = std::make_unique<desktop::FakeDesktopBackend>();
+  desktop::FakeDesktopBackend* fake = backend.get();
+  fake->window = FakeMailWindow();
   voice()->SetDesktopBackendForTesting(std::move(backend));
   tts_.TakeSpoken();
 
@@ -1023,6 +1105,100 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, ControlsTheAppInFront) {
   fake->log.clear();
   Say("click Reply");
   EXPECT_TRUE(fake->log.empty());
+}
+
+// Desktop control's Phase 2 through the controller, with a fake app in
+// front: keys (a risky one waits for "yes"), the edit commands as the
+// app's (its dictation words understood without a field on the page,
+// "undo" as command Z there), and the mouse grid (a bare number and
+// "click" are choices while it shows).
+IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest,
+                       KeysEditingAndTheGridInTheAppInFront) {
+  Open(Url("/molt_voice/article.html"));
+  auto backend = std::make_unique<desktop::FakeDesktopBackend>();
+  desktop::FakeDesktopBackend* fake = backend.get();
+  fake->window = FakeMailWindow();
+  voice()->SetDesktopBackendForTesting(std::move(backend));
+  desktop::DesktopVoice* desktop = voice()->desktop_for_testing();
+  ASSERT_TRUE(desktop);
+  tts_.TakeSpoken();
+
+  Say("press command s");
+  EXPECT_EQ(fake->log, std::vector<std::string>{"keys command+s"});
+  EXPECT_EQ(tts_.TakeSpoken(), "Pressed Command S.");
+  Say("press down arrow 3 times");
+  EXPECT_EQ(fake->log.back(), "keys down x3");
+  tts_.TakeSpoken();
+
+  Say("press command q");
+  EXPECT_EQ(tts_.TakeSpoken(),
+            "Should I press Command Q in Mail? Say yes or no.");
+  Say("no");
+  EXPECT_EQ(fake->log.size(), 2u);
+  EXPECT_EQ(tts_.TakeSpoken(), "Okay, I didn't press it.");
+  Say("press command option escape");
+  EXPECT_EQ(fake->log.size(), 2u);
+  tts_.TakeSpoken();
+
+  // The edit commands, in the app's Subject field.
+  fake->window->focused = 4;
+  fake->log.clear();
+  Say("select all");
+  Say("copy");
+  Say("delete the last word");
+  Say("new line");
+  Say("undo");
+  EXPECT_EQ(fake->log,
+            (std::vector<std::string>{"keys command+a", "keys command+c",
+                                      "keys option+delete",
+                                      "keys option+return", "keys command+z"}));
+  EXPECT_EQ(tts_.TakeSpoken(),
+            "Selected all.|Copied.|Deleted the last word.|New line.|Undone.");
+  // The page behind is untouched.
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(),
+            Url("/molt_voice/article.html"));
+
+  // The grid: show, narrow to the middle square, click at its centre.
+  fake->log.clear();
+  Say("show the grid");
+  EXPECT_TRUE(desktop->grid_shown());
+  Say("5");
+  Say("click");
+  EXPECT_EQ(fake->log,
+            (std::vector<std::string>{"element at 500,400", "click 500,400"}));
+  EXPECT_FALSE(desktop->grid_shown());
+  tts_.TakeSpoken();
+
+  // A risky element under the point waits for "yes".
+  desktop::DesktopElement send;
+  send.role = desktop::ElementRole::kButton;
+  send.name = "Send";
+  send.can_press = true;
+  fake->element_at = send;
+  fake->log.clear();
+  Say("show the grid");
+  EXPECT_EQ(tts_.TakeSpoken(), "Say a number to zoom in, or say click.");
+  Say("double click");
+  EXPECT_EQ(tts_.TakeSpoken(),
+            "Should I double click Send in Mail? Say yes or no.");
+  EXPECT_EQ(fake->log, std::vector<std::string>{"element at 500,400"});
+  Say("yes");
+  EXPECT_EQ(fake->log.back(), "double click 500,400");
+
+  // "Go back" widens the grid, and from the whole window hides it; then it
+  // is the page's again ("That works in the browser").
+  Say("show the grid");
+  Say("1");
+  Say("go back");
+  EXPECT_TRUE(desktop->grid_shown());
+  Say("go back");
+  EXPECT_FALSE(desktop->grid_shown());
+  tts_.TakeSpoken();
+  Say("go back");
+  EXPECT_EQ(tts_.TakeSpoken(),
+            "That works in the browser. Say go back to the browser first.");
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(),
+            Url("/molt_voice/article.html"));
 }
 
 }  // namespace

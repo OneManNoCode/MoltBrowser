@@ -953,6 +953,126 @@ void VoicePageController::FinishSubmit(ActionResult result) {
   std::move(done).Run(result);
 }
 
+namespace {
+
+// A key as the keyboard sends it (PressKey()).
+struct KeyCodes {
+  ui::DomKey dom_key;
+  ui::DomCode dom_code;
+  ui::KeyboardCode windows_key_code;
+  // The character it types (its char event), 0 for none.
+  char16_t text = 0;
+};
+
+KeyCodes CodesFor(VoicePageController::PageKey key) {
+  using PageKey = VoicePageController::PageKey;
+  switch (key) {
+    case PageKey::kEscape:
+      return {ui::DomKey::ESCAPE, ui::DomCode::ESCAPE, ui::VKEY_ESCAPE, 0};
+    case PageKey::kTab:
+      return {ui::DomKey::TAB, ui::DomCode::TAB, ui::VKEY_TAB, u'\t'};
+    case PageKey::kSpace:
+      return {ui::DomKey::FromCharacter(' '), ui::DomCode::SPACE,
+              ui::VKEY_SPACE, u' '};
+    case PageKey::kBackspace:
+      return {ui::DomKey::BACKSPACE, ui::DomCode::BACKSPACE, ui::VKEY_BACK, 0};
+    case PageKey::kDelete:
+      return {ui::DomKey::DEL, ui::DomCode::DEL, ui::VKEY_DELETE, 0};
+    case PageKey::kUp:
+      return {ui::DomKey::ARROW_UP, ui::DomCode::ARROW_UP, ui::VKEY_UP, 0};
+    case PageKey::kDown:
+      return {ui::DomKey::ARROW_DOWN, ui::DomCode::ARROW_DOWN, ui::VKEY_DOWN,
+              0};
+    case PageKey::kLeft:
+      return {ui::DomKey::ARROW_LEFT, ui::DomCode::ARROW_LEFT, ui::VKEY_LEFT,
+              0};
+    case PageKey::kRight:
+      return {ui::DomKey::ARROW_RIGHT, ui::DomCode::ARROW_RIGHT, ui::VKEY_RIGHT,
+              0};
+    case PageKey::kHome:
+      return {ui::DomKey::HOME, ui::DomCode::HOME, ui::VKEY_HOME, 0};
+    case PageKey::kEnd:
+      return {ui::DomKey::END, ui::DomCode::END, ui::VKEY_END, 0};
+    case PageKey::kPageUp:
+      return {ui::DomKey::PAGE_UP, ui::DomCode::PAGE_UP, ui::VKEY_PRIOR, 0};
+    case PageKey::kPageDown:
+      return {ui::DomKey::PAGE_DOWN, ui::DomCode::PAGE_DOWN, ui::VKEY_NEXT, 0};
+  }
+  return {ui::DomKey::ESCAPE, ui::DomCode::ESCAPE, ui::VKEY_ESCAPE, 0};
+}
+
+}  // namespace
+
+VoicePageController::ActionResult VoicePageController::PressKey(PageKey key,
+                                                                bool shift,
+                                                                int count) {
+  if (!active()) {
+    return ActionResult::kNotActive;
+  }
+  if (count < 1 || count > kMaxPageKeyRepeat ||
+      (shift && key != PageKey::kTab)) {
+    return ActionResult::kNotAllowed;
+  }
+  content::RenderFrameHost* frame = web_contents()->GetFocusedFrame();
+  if (!frame) {
+    frame = web_contents()->GetPrimaryMainFrame();
+  }
+  if (!frame || !frame->IsActive()) {
+    return ActionResult::kStale;
+  }
+  // Only http(s) documents, as the agents act on (agent_safety.h): the
+  // focused frame's and the page's.
+  if (!agent_safety::IsAllowedNavigationURL(frame->GetLastCommittedURL()) ||
+      !agent_safety::IsAllowedNavigationURL(
+          web_contents()->GetPrimaryMainFrame()->GetLastCommittedURL())) {
+    return ActionResult::kNotAllowed;
+  }
+  content::RenderWidgetHost* widget = frame->GetRenderWidgetHost();
+  if (!widget) {
+    return ActionResult::kStale;
+  }
+  const KeyCodes codes = CodesFor(key);
+  int modifiers = blink::WebInputEvent::kNoModifiers;
+  if (shift) {
+    modifiers |= blink::WebInputEvent::kShiftKey;
+  }
+  // As SendEnter() does: the presses give the page user activation as an
+  // action does, and come back as the tab's input, the browser's here.
+  ActivationGuard::NoteAction(web_contents(), activation::Intent::kNone);
+  for (int i = 0; i < count; ++i) {
+    // Esc is no user input to the guard (it gives no activation): nothing
+    // to expect.
+    if (codes.windows_key_code != ui::VKEY_ESCAPE) {
+      if (ActivationGuard* guard =
+              ActivationGuard::FromWebContents(web_contents())) {
+        guard->ExpectOwnKeyDown(codes.windows_key_code);
+      }
+    }
+    for (blink::WebInputEvent::Type type :
+         {blink::WebInputEvent::Type::kRawKeyDown,
+          blink::WebInputEvent::Type::kChar,
+          blink::WebInputEvent::Type::kKeyUp}) {
+      if (type == blink::WebInputEvent::Type::kChar && !codes.text) {
+        continue;
+      }
+      input::NativeWebKeyboardEvent event(type, modifiers,
+                                          base::TimeTicks::Now());
+      event.dom_key = codes.dom_key;
+      event.dom_code = static_cast<int>(codes.dom_code);
+      event.native_key_code =
+          ui::KeycodeConverter::DomCodeToNativeKeycode(codes.dom_code);
+      event.windows_key_code = codes.windows_key_code;
+      event.is_system_key = false;
+      if (type != blink::WebInputEvent::Type::kKeyUp && codes.text) {
+        event.text[0] = codes.text;
+        event.unmodified_text[0] = codes.text;
+      }
+      widget->ForwardKeyboardEvent(event);
+    }
+  }
+  return ActionResult::kDone;
+}
+
 void VoicePageController::SendEnter(content::RenderFrameHost* frame) {
   content::RenderWidgetHost* widget = frame->GetRenderWidgetHost();
   if (!widget) {

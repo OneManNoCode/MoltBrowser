@@ -4554,8 +4554,9 @@ files (helpers-limits):
 
 ### 7.6 Desktop control (macOS)
 
-docs/design/DESKTOP_CONTROL.md, Phase 1. Voice mode on, molt://ai-settings,
-"Control other apps by voice (Mac)" turned on with a click.
+docs/design/DESKTOP_CONTROL.md, Phases 1 and 2. Voice mode on,
+molt://ai-settings, "Control other apps by voice (Mac)" turned on with a
+click.
 
 - [ ] The permission: turning it on shows macOS's Accessibility dialog
   once. Before it is allowed, "click New Note" in Notes says to allow
@@ -4579,6 +4580,100 @@ docs/design/DESKTOP_CONTROL.md, Phase 1. Voice mode on, molt://ai-settings,
   opens the site in the browser.
 - [ ] With the setting off, nothing goes to other apps: the same words act
   in the browser's page.
+
+Phase 2 (keys, editing, the mouse grid, the floating caption), with the
+same setting on:
+
+- [ ] Keys, in TextEdit:
+  - "press command S" opens the save sheet and "press escape" closes it;
+  - "press down arrow 3 times" moves the cursor three lines;
+  - "press command Q" asks "Should I press Command Q in TextEdit?": "no"
+    keeps it open, "yes" quits it;
+  - with the save sheet of an edited document open, "press command D"
+    asks "Should I press Command D in TextEdit?" and "no" keeps the
+    sheet and the document;
+  - "press command option escape" is refused, and Force Quit doesn't
+    open;
+  - "press alt 2" and "press option a" type "™" and "å" (keys), and the
+    browser stays behind;
+  - in Finder, "click Action" (the toolbar's menu button) or a grid
+    "click" on it opens its menu; "press down arrow", then "press
+    return" asks "Should I press Return in Finder?" ("no" chooses
+    nothing); "press escape" closes the menu, and the next "press
+    return" doesn't ask. The same on a pop-up button (a grid "click" on
+    the font name in TextEdit's format bar);
+  - with Full Keyboard Access on (System Settings, Keyboard, Keyboard
+    navigation), Tab to Finder's Action button and "press space": its menu
+    opens without a question; "press down arrow" twice, then "press
+    return" asks "Should I press Return in Finder?"; "no" chooses
+    nothing. The same with a Safari page's list box reached with Tab and
+    opened with "press down arrow";
+  - with an AZERTY keyboard added in System Settings and chosen, "select
+    all" selects all and doesn't quit.
+- [ ] Editing, in Notes:
+  - after "type milk and eggs": "select all", "copy", "new line", "paste"
+    pastes it, and "undo" undoes the paste in Notes, not in the browser;
+  - in Messages, after "type see you", "new line" starts a second line of
+    the message and sends nothing;
+  - "delete the last word" and "clear" work in the note;
+  - in Mail's message list (no field focused), "clear" says "That works
+    in a text field" and deletes nothing; "select all" then "press the
+    delete key" asks "Should I press Delete in Mail?" ("no" deletes
+    nothing), and "press delete" asks about Mail's Delete button;
+  - with a word selected in a note, "delete that" asks "Should I clear all
+    the text in Notes?";
+  - in Messages, after "type see you at 6", "send" asks "Should I press
+    Return in Messages?" and "no" sends nothing; "tap return" and "press
+    enter twice" in the message field ask too;
+  - in Slack with a long channel open (the read stops before the message
+    field), typing in the message field and "tap return" asks "Should I
+    press Return in Slack?"; "yes" sends the message;
+  - in a Mail message body, "clear" asks "Should I clear all the text in
+    Mail?"; click the message list by hand, then "yes": "The focus
+    moved. Say it again.", and nothing is deleted;
+  - in a list (no field focused), "take the next one" types nothing;
+  - in a password field (Safari's login form), "paste" and "press the a
+    key" are refused;
+  - in Terminal "press page up" scrolls, while "copy" and "press return"
+    are refused.
+- [ ] The grid, in Maps, Preview or Finder:
+  - "show the grid" draws nine numbered squares over the front window
+    only, and clicks by hand still reach the app;
+  - "5" redraws the grid inside square 5, and "go back" widens it again;
+  - "click" clicks at the centre (in Finder it selects the file there);
+    "double click" on a Finder file opens it; "right click" opens the
+    context menu;
+  - a grid click on Mail's Send button asks "Should I click Send in
+    Mail?"; open another Mail window over that point before saying "yes":
+    nothing is clicked ("The window changed");
+  - in Slack, and in Chrome on a page with a Send button (Gmail's
+    compose), a grid "click" on the button's text (the label inside it)
+    asks "Should I click Send in Slack?" first; "no" sends nothing;
+  - in a Safari page and in a Mail message's body, a grid "click" on a
+    link follows it at once (web content counts as part of the window);
+    one on a page's Send or Delete button asks first;
+  - in Finder, delete a file from a USB drive (the "can't undo" sheet) and
+    in Photos the "delete this photo?" alert: "press return" asks first;
+  - "right click" on a message, "press down arrow 3 times", "press
+    return": asks first;
+  - move the window by hand, then "click": "The window moved", nothing
+    clicked;
+  - switching apps by hand hides the grid;
+  - a notification banner or another app's floating window over the point
+    gets no click ("That didn't work in this app.");
+  - the grid's own window never takes the click (it is hidden first; check
+    that nothing lands on it).
+- [ ] The floating caption, with Notes in front:
+  - voice mode's caption shows at the bottom centre of Notes's screen (on
+    the second display when Notes is there), with what was heard;
+  - it goes when the browser comes back to the front;
+  - it takes no clicks and no focus;
+  - VoiceOver reads it once, not once per bar;
+  - with the grid zoomed into the bottom row, check what the caption
+    covers.
+- [ ] In Spanish, the same: "pulsa comando S", "copia eso", "muestra la
+  cuadrícula", "5", "haz clic"; "toca intro" in a Messages field asks
+  "¿Pulso Intro en …?" first.
 
 ## 8. Leak kit and traffic capture
 

@@ -22,6 +22,8 @@
 #include "chrome/browser/molt_ai/memory/memory_service.h"
 #include "chrome/browser/molt_ai/memory/memory_service_factory.h"
 #include "chrome/browser/molt_ai/memory/memory_types.h"
+#include "chrome/browser/molt_ai/security/activation_guard.h"
+#include "chrome/browser/molt_ai/security/activation_policy.h"
 #include "chrome/browser/molt_ai/security/agent_safety.h"
 #include "chrome/browser/molt_ai/tor/molt_net_profile_id.h"
 #include "chrome/browser/molt_ai/tor/molt_net_window.h"
@@ -29,6 +31,7 @@
 #include "chrome/browser/molt_ai/voice/browser_ui_map.h"
 #include "chrome/browser/molt_ai/voice/page_map_text.h"
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 #include "chrome/browser/molt_ai/voice/voice_ai_answers.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_logic.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_ui.h"
@@ -369,6 +372,10 @@ VoiceBrowserActions::Result VoiceBrowserActions::Run(const VoiceStep& step,
       SearchMemory(step, run);
       result.outcome = Outcome::kPending;
       return result;
+    case BrowserAction::kEditCommand:
+      return EditCommand(step);
+    case BrowserAction::kPressPageKey:
+      return PressPageKey(step);
   }
   return result;
 }
@@ -886,6 +893,136 @@ void VoiceBrowserActions::PressInMenuShownAgain(int run,
   pending_run_ = 0;
   SayButtonGone();
   delegate_->BrowserActionFailed(run, StepFailure::kCancelled);
+}
+
+// ---- Keys and editing, on the page -----------------------------------------
+
+namespace {
+
+std::optional<VoicePageController::PageKey> PageKeyFor(KeyName key) {
+  using PageKey = VoicePageController::PageKey;
+  switch (key) {
+    case KeyName::kEscape:
+      return PageKey::kEscape;
+    case KeyName::kTab:
+      return PageKey::kTab;
+    case KeyName::kSpace:
+      return PageKey::kSpace;
+    case KeyName::kDelete:
+      return PageKey::kBackspace;
+    case KeyName::kForwardDelete:
+      return PageKey::kDelete;
+    case KeyName::kUp:
+      return PageKey::kUp;
+    case KeyName::kDown:
+      return PageKey::kDown;
+    case KeyName::kLeft:
+      return PageKey::kLeft;
+    case KeyName::kRight:
+      return PageKey::kRight;
+    case KeyName::kHome:
+      return PageKey::kHome;
+    case KeyName::kEnd:
+      return PageKey::kEnd;
+    case KeyName::kPageUp:
+      return PageKey::kPageUp;
+    case KeyName::kPageDown:
+      return PageKey::kPageDown;
+    case KeyName::kNone:
+    case KeyName::kLetter:
+    case KeyName::kDigit:
+    case KeyName::kReturn:
+    case KeyName::kFunction:
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+VoiceBrowserActions::Result VoiceBrowserActions::EditCommand(
+    const VoiceStep& step) {
+  Result result;
+  result.outcome = Outcome::kFailed;
+  result.failure = StepFailure::kNotAllowed;
+  if (step.index < 0 || step.index > static_cast<int>(kLastPageEditCommand)) {
+    return result;
+  }
+  content::WebContents* contents = delegate_->BrowserActionContents();
+  if (!contents) {
+    result.failure = StepFailure::kNoTab;
+    return result;
+  }
+  // The edit menu's commands act on the focused frame: only http(s)
+  // documents, as every agent acts on (agent_safety.h).
+  content::RenderFrameHost* frame = contents->GetFocusedFrame();
+  if (!frame) {
+    frame = contents->GetPrimaryMainFrame();
+  }
+  if (!frame ||
+      !agent_safety::IsAllowedNavigationURL(frame->GetLastCommittedURL()) ||
+      !agent_safety::IsAllowedNavigationURL(
+          contents->GetPrimaryMainFrame()->GetLastCommittedURL())) {
+    return result;
+  }
+  switch (static_cast<PageEditCommand>(step.index)) {
+    case PageEditCommand::kSelectAll:
+      contents->SelectAll();
+      break;
+    case PageEditCommand::kCopy:
+    case PageEditCommand::kCut:
+      // The tab's activation guard refuses a page's clipboard writes while
+      // voice mode acts, unless the user asked for a copy: this write is
+      // the one asked for.
+      ActivationGuard::NoteAction(contents, activation::Intent::kCopy);
+      if (static_cast<PageEditCommand>(step.index) == PageEditCommand::kCopy) {
+        contents->Copy();
+      } else {
+        contents->Cut();
+      }
+      break;
+    case PageEditCommand::kPaste:
+      contents->Paste();
+      break;
+  }
+  return Result();
+}
+
+VoiceBrowserActions::Result VoiceBrowserActions::PressPageKey(
+    const VoiceStep& step) {
+  Result result;
+  result.outcome = Outcome::kFailed;
+  result.failure = StepFailure::kNotAllowed;
+  // The planner's rule again (PageKeyAllowed()), on the step as it came.
+  if (step.index < 0 || step.index > static_cast<int>(kLastKeyName)) {
+    return result;
+  }
+  KeyPress press;
+  press.chord.key = static_cast<KeyName>(step.index);
+  press.chord.shift = step.flag;
+  press.count = step.count;
+  const std::optional<VoicePageController::PageKey> key =
+      PageKeyFor(press.chord.key);
+  if (!PageKeyAllowed(press) || !key) {
+    return result;
+  }
+  VoicePageController* page = delegate_->BrowserActionPage();
+  if (!page) {
+    result.failure = StepFailure::kNotActive;
+    return result;
+  }
+  switch (page->PressKey(*key, press.chord.shift, press.count)) {
+    case VoicePageController::ActionResult::kDone:
+      return Result();
+    case VoicePageController::ActionResult::kNotActive:
+      result.failure = StepFailure::kNotActive;
+      return result;
+    case VoicePageController::ActionResult::kStale:
+      result.failure = StepFailure::kStale;
+      return result;
+    default:
+      return result;
+  }
 }
 
 // ---- Tabs, pages and settings ---------------------------------------------

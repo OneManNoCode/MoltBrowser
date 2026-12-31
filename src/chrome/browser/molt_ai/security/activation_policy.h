@@ -97,7 +97,7 @@ enum class Intent : uint8_t {
   kNone,
   kFullScreen,    // "full screen": the page's own full screen button
   kPlayMedia,     // a video chosen to play (a link to it)
-  kCopy,          // a copy (no voice or agent command copies yet)
+  kCopy,          // a copy or a cut: voice mode's "copy" and "cut"
   kOpenInNewTab,  // a link opened in a new tab (no command does yet)
   // "play" of a video or audio element already on the page: it plays where
   // it is (its player may go full screen, as for kPlayMedia), and leads to

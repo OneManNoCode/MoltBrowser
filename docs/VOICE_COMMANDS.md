@@ -843,6 +843,7 @@ said.
 
 **Take the numbers away.** For example: "hide numbers".
 
+- `(hide | close | remove | turn off) [the] [mouse] grid`
 - `(hide [the] (numbers | labels) | (numbers | labels) off | (remove | clear) [the] (numbers | labels) | turn off [the] (numbers | labels) | no numbers)`
 
 ## Typing
@@ -885,7 +886,7 @@ said.
 **Send what you typed.** For example: "submit".
 
 - `(submit | send | enter | go | search | done | send it | submit it | send the message)` (while you are typing in a field)
-- `(press | hit) (enter | return)`
+- `(press | hit) [the] (enter | return) [key]`
 - `submit [the] form`
 
 ## Talking to the browser
@@ -1049,21 +1050,6 @@ said.
 - `(search the web | search online | search the internet | look it up) and (tell me | find out) {text}`
 - `(look up | search for | search | google) {text} and (tell me | read me) [the answer | what it says | what you find]`
 
-## Other apps
-
-**Bring another app to the front, or come back to the browser, with Control other apps on (Mac).** For example: "switch to the Notes app".
-
-- `(switch to | switch back to | go to | go back to | back to | return to | bring up | show me) [the] (browser | web browser | molt browser | moltbrowser)`
-- `(switch to | switch back to | go to | go back to | change to | jump to | bring up | show me) [the] {text} (app | application)`
-- `(switch to | go to | change to | jump to) [the] (app | application) {text}`
-
-**Open an app, with Control other apps on (Mac).** For example: "open the Calculator app".
-
-- `(open | launch | start | run) [the] {text} (app | application)`
-- `(open | launch | start | run) [the] (app | application) {text}`
-
-## The browser itself
-
 **Take the tabs out of their groups.** For example: "ungroup my tabs".
 
 - `ungroup [all] [my | the | these] tabs`
@@ -1191,6 +1177,58 @@ said.
 **Close the browser's menu.** For example: "close the menu".
 
 - `(close | exit | leave | hide | dismiss) [the] [app | main | browser] menu`
+
+## Other apps
+
+**Bring another app to the front, or come back to the browser, with Control other apps on (Mac).** For example: "switch to the Notes app".
+
+- `(switch to | switch back to | go to | go back to | back to | return to | bring up | show me) [the] (browser | web browser | molt browser | moltbrowser)`
+- `(switch to | switch back to | go to | go back to | change to | jump to | bring up | show me) [the] {text} (app | application)`
+- `(switch to | go to | change to | jump to) [the] (app | application) {text}`
+
+**Open an app, with Control other apps on (Mac).** For example: "open the Calculator app".
+
+- `(open | launch | start | run) [the] {text} (app | application)`
+- `(open | launch | start | run) [the] (app | application) {text}`
+
+**Show the mouse grid over the app in front, for what has no name (a spot in a photo, on a map): say a number to zoom into that square, go back to zoom out, hide the grid to stop.** For example: "show the grid".
+
+- `(show | turn on | bring up) [me] [the | a] [mouse] grid`
+- `[the] mouse grid`
+
+**With the grid shown: click, or double click, in the middle of the square.** For example: "click".
+
+- `(double click | doubleclick) [on] [here | there | it | that | this]` (right after the browser read a list, or with numbers shown)
+- `click [on] [here | there | it | that | this]` (right after the browser read a list, or with numbers shown)
+
+**With the grid shown: right click in the middle of the square.** For example: "right click".
+
+- `right click [on] [here | there | it | that | this]` (right after the browser read a list, or with numbers shown)
+
+## Keys and editing
+
+**Press keys: a key, with command, control, option or shift, and how many times. In other apps (Control other apps on, Mac) the keys that are safe there; on a web page Escape, Tab, Enter, the arrows, Page Up and Page Down, Home, End, Space and Delete. Say Delete, Home and End as keys (press the delete key): alone, they press the button or link so named, as option with a number or a letter does (press option 2; press alt 2 is the key).** For example: "press escape".
+
+- `(press | hit | push | tap) [the] {text} (key | keys)`
+- `(press | use) [the] [keyboard] (shortcut | key combination) {text}`
+- `(keyboard shortcut | shortcut | key combination) {text}`
+- `(press | hit | push | tap) {text}`
+
+**Select all: the text you're typing in, or the page or app in front.** For example: "select all".
+
+- `select (all | everything) [the text | of the text | text | of (it | this | that)]`
+
+**Copy what is selected.** For example: "copy that".
+
+- `copy [that | this | it | the selection | selection | the text | the selected text | what is selected | whats selected]`
+
+**Cut what is selected.** For example: "cut that".
+
+- `cut [that | this | it | the selection | selection | the text | the selected text | what is selected | whats selected | all | everything | it all | all of it | all of that | the whole thing | this line | that line | the line | this word | that word | the word | those words | these words]`
+
+**Paste what you copied.** For example: "paste".
+
+- `paste [that | this | it | here | the text] [here | in here | there]`
 
 ## Routines
 

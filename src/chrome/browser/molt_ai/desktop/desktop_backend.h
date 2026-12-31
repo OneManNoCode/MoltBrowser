@@ -4,7 +4,8 @@
 // The operating system's side of desktop control
 // (docs/design/DESKTOP_CONTROL.md §4): which app is in front, its window as
 // the accessibility interface describes it, and the few things done in it
-// (press, type, scroll, bring an app to the front, open one). macOS reads
+// (press, type, press keys, click at a point, scroll, bring an app to the
+// front, open one). macOS reads
 // and acts through AXUIElement (desktop_backend_mac.mm); the other
 // platforms have none yet. Tests use a fake.
 //
@@ -12,8 +13,8 @@
 // A backend does its blocking work (calls into another app's process)
 // elsewhere, and keeps the elements of its last reading only: an action
 // names a snapshot and an element of it, and is refused for any other
-// snapshot. Nothing here takes a path, a script or a key code from what was
-// said.
+// snapshot. Nothing here takes a path, a script or a raw key code from what
+// was said: keys are voice::KeyChord, checked by RuleForKeys() first.
 
 #ifndef CHROME_BROWSER_MOLT_AI_DESKTOP_DESKTOP_BACKEND_H_
 #define CHROME_BROWSER_MOLT_AI_DESKTOP_DESKTOP_BACKEND_H_
@@ -26,7 +27,9 @@
 
 #include "base/functional/callback.h"
 #include "build/build_config.h"
+#include "chrome/browser/molt_ai/desktop/desktop_grid.h"
 #include "chrome/browser/molt_ai/desktop/desktop_tree.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 
 namespace molt_ai {
 namespace desktop {
@@ -41,9 +44,6 @@ constexpr bool DesktopControlSupported() {
 }
 
 enum class ScrollDirection : uint8_t { kDown, kUp, kToTop, kToBottom };
-
-// The keys a voice command presses: "new line", "submit"/"press enter".
-enum class DesktopKey : uint8_t { kReturn, kTab, kEscape };
 
 // What an action came to.
 enum class ActionResult : uint8_t {
@@ -73,6 +73,8 @@ class DesktopBackend {
   using ActionCallback = base::OnceCallback<void(ActionResult result)>;
   using AppsCallback =
       base::OnceCallback<void(std::vector<DesktopAppEntry> apps)>;
+  using ElementCallback =
+      base::OnceCallback<void(std::optional<DesktopElement> element)>;
 
   // This platform's backend, or null where there is none.
   static std::unique_ptr<DesktopBackend> Create();
@@ -112,9 +114,41 @@ class DesktopBackend {
   virtual void TypeText(uint64_t snapshot_id,
                         const std::string& text,
                         ActionCallback callback) = 0;
-  virtual void PressKey(uint64_t snapshot_id,
-                        DesktopKey key,
-                        ActionCallback callback) = 0;
+  // Presses |press| (chord, count times) in the app read in |snapshot_id|,
+  // after checking it is still in front with the window read focused
+  // (kStale otherwise); RuleForKeys() allowed it. A chord that types a
+  // character (KeyChord::types_character()), or command C, X or V (paste,
+  // cut, copy), is refused with kSecure as TypeText() is.
+  virtual void PressKeys(uint64_t snapshot_id,
+                         const voice::KeyPress& press,
+                         ActionCallback callback) = 0;
+  // What a click at |point| (screen points) in the app read in
+  // |snapshot_id| would press, as an element of a reading (role, name,
+  // value unless secure, bounds, enabled, secure, can_press; id and parent
+  // -1, depth 0): PressedElement() of the element the app hits there and
+  // its first kMaxPressSteps parents, so the button around a label or an
+  // icon, named by its label when it has no name of its own. What another
+  // process draws inside the window (WebKit's web content in Safari or
+  // Mail) counts when its parents lead to the window read.
+  //
+  // UnknownElement() when it can't be told: the snapshot isn't the last,
+  // |point| is outside its window, the app didn't answer in time (a
+  // reading's budget for the whole), or what is there can't be tied to
+  // the window read (another window of the app or another app's over it,
+  // or content another process draws whose parents don't lead there). A
+  // click there asks first. nullopt only when the app answered that
+  // nothing is there.
+  virtual void ElementAt(uint64_t snapshot_id,
+                         const DesktopPoint& point,
+                         ElementCallback callback) = 0;
+  // Clicks at |point| (left button once or twice, or the right button),
+  // after checking the app read in |snapshot_id| is still in front,
+  // |point| is inside that snapshot's window, and what is on top there is
+  // that window (or a sheet in it), not another window of the app.
+  virtual void ClickAt(uint64_t snapshot_id,
+                       const DesktopPoint& point,
+                       ClickKind kind,
+                       ActionCallback callback) = 0;
   // Scrolls scroll area |element| (-1: the window under its centre).
   virtual void Scroll(uint64_t snapshot_id,
                       int element,
@@ -149,6 +183,12 @@ class DesktopNumbersUi {
   // replacing any shown.
   virtual void Show(const DesktopRect& window_bounds,
                     const std::vector<DesktopBadge>& badges) = 0;
+  // Shows the mouse grid: |cells| (square n at index n - 1), drawn with
+  // their lines and numbers over |area|, replacing any numbers or grid
+  // shown.
+  virtual void ShowGrid(const DesktopRect& area,
+                        const std::vector<DesktopRect>& cells) = 0;
+  // Hides the numbers or the grid.
   virtual void Hide() = 0;
   virtual bool shown() const = 0;
 

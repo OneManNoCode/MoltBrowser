@@ -127,10 +127,20 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 10>
         {"reply", "all"},
     }};
 // Phrases in a window that say what it does can't be undone (folded).
-constexpr std::array<std::string_view, 6> kUndoablePhrases = {
-    "cant be undone",   "cannot be undone", "can t be undone",
-    "no se puede deshacer", "permanently",  "irreversible",
-};
+// Finder's "You can't undo this action." too; Spanish "No podrás deshacer
+// esta acción".
+constexpr auto kUndoablePhrases = std::to_array<std::string_view>({
+    "cant be undone",
+    "cannot be undone",
+    "can t be undone",
+    "cant undo",
+    "can t undo",
+    "cannot undo",
+    "no se puede deshacer",
+    "no podras deshacer",
+    "permanently",
+    "irreversible",
+});
 
 std::vector<std::string> Words(std::string_view folded) {
   std::vector<std::string> words;
@@ -615,6 +625,22 @@ DesktopRoute RouteDesktopCommand(const voice::VoiceCommand& command) {
     case K::kSwitchTab:
     case K::kOpenApp:
     case K::kSwitchApp:
+    // Keys, the edit commands and the mouse grid (Phase 2). "Undo" is
+    // command Z in the app, not the browser's undo; "go back" widens the
+    // grid while it shows (desktop_voice.cc takes it first) and is the
+    // page's otherwise.
+    case K::kPressKeys:
+    case K::kSelectAll:
+    case K::kCopy:
+    case K::kCut:
+    case K::kPaste:
+    case K::kUndo:
+    case K::kDeleteLastWord:
+    case K::kClearField:
+    case K::kSubmit:
+    case K::kShowGrid:
+    case K::kClickHere:
+    case K::kRightClickHere:
       return DesktopRoute::kDesktop;
     case K::kOpenSite:
       // A name may be an app ("open Notes"); an address is a site.

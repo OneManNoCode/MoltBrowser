@@ -1619,6 +1619,7 @@ constexpr SpokenAnswer kAnswers[] = {
     {"That's a password or code field. I don't type there; use the "
      "keyboard.",
      "Es un campo de contraseña o código. Ahí no escribo; usa el teclado."},
+    {"The focus moved. Say it again.", "El foco se movió. Dilo otra vez."},
     {"The numbers changed. Say the number again.",
      "Los números cambiaron. Di el número otra vez."},
     {"The window changed. Say it again.", "La ventana cambió. Dilo otra vez."},
@@ -1633,8 +1634,77 @@ constexpr SpokenAnswer kAnswers[] = {
      "Para cambiar de app y abrir apps por voz, activa Controlar otras "
      "apps en los ajustes de voz. Funciona en un Mac."},
     {"You're in the browser.", "Estás en el navegador."},
+    // Keys, editing and the mouse grid on a web page
+    // (voice_browser_logic.cc).
+    {"Selected all.", "Todo seleccionado."},
+    {"Copied.", "Copiado."},
+    {"Cut.", "Cortado."},
+    {"Pasted.", "Pegado."},
+    {"On a web page I press Enter only once.",
+     "En una página web pulso Intro solo una vez."},
+    {"To type on a web page, say type, then the words.",
+     "Para escribir en una página web, di escribe y luego las palabras."},
+    {"{0} works in other apps, with Control other apps on (Mac). On a web "
+     "page I press Escape, Tab, the arrows, Page Up and Page Down, Home, "
+     "End, Space and Delete.",
+     "{0} funciona en otras apps, con Controlar otras apps activado (Mac). "
+     "En una página web pulso Escape, Tabulador, las flechas, Página arriba "
+     "y Página abajo, Inicio, Fin, Espacio y Borrar."},
+    {"The mouse grid is for other apps, with Control other apps on (Mac). On "
+     "a web page, say show numbers.",
+     "La cuadrícula del ratón es para otras apps, con Controlar otras apps "
+     "activado (Mac). En una página web, di muestra los números."},
+    {"Clicking on a spot is for the mouse grid in other apps, with Control "
+     "other apps on (Mac). On a web page, say show numbers, then the number "
+     "to click.",
+     "Hacer clic en un punto es para la cuadrícula del ratón en otras apps, "
+     "con Controlar otras apps activado (Mac). En una página web, di muestra "
+     "los números y luego el número donde hacer clic."},
     {"In {0}. Say type, then the words.",
      "En {0}. Di escribe, y luego las palabras."},
+    // Desktop control: keys, the edit commands and the mouse grid in the
+    // app in front (desktop_voice.h).
+    {"I don't know that key.", "No conozco esa tecla."},
+    {"I don't press {0}: it's the system's own shortcut.",
+     "No pulso {0}: es un atajo del propio sistema."},
+    {"In {0} I only press the arrows, Page Up and Page Down, Home and End.",
+     "En {0} solo pulso las flechas, Página arriba y Página abajo, Inicio y "
+     "Fin."},
+    {"That works in a text field. Click one first.",
+     "Eso funciona en un campo de texto. Haz clic en uno primero."},
+    {"Undone.", "Deshecho."},
+    {"Should I clear all the text in {0}? Say yes or no.",
+     "¿Borro todo el texto en {0}? Di sí o no."},
+    {"Deleted the last word.", "He borrado la última palabra."},
+    {"I can't show the grid over this window.",
+     "No puedo mostrar la cuadrícula sobre esta ventana."},
+    {"Say a number to zoom in, or say click.",
+     "Di un número para acercarte, o di clic."},
+    {"Say a number, or say click.", "Di un número, o di clic."},
+    {"Say click, double click or right click.",
+     "Di clic, doble clic o clic derecho."},
+    {"It can't get smaller. Say click, double click or right click.",
+     "No se puede hacer más pequeña. Di clic, doble clic o clic derecho."},
+    {"Say a number from 1 to 9.", "Di un número del 1 al 9."},
+    {"I hid the grid.", "He ocultado la cuadrícula."},
+    {"Say show the grid, then a number, then click.",
+     "Di muestra la cuadrícula, luego un número, y luego clic."},
+    {"The window moved, so I hid the grid. Say show the grid again.",
+     "La ventana se movió, así que oculté la cuadrícula. Di muestra la "
+     "cuadrícula otra vez."},
+    {"I can't click there.", "No puedo hacer clic ahí."},
+    {"Should I click {0} in {1}? Say yes or no.",
+     "¿Hago clic en {0} en {1}? Di sí o no."},
+    {"Should I double click {0} in {1}? Say yes or no.",
+     "¿Hago doble clic en {0} en {1}? Di sí o no."},
+    {"Should I click there in {0}? Say yes or no.",
+     "¿Hago clic ahí en {0}? Di sí o no."},
+    {"Should I double click there in {0}? Say yes or no.",
+     "¿Hago doble clic ahí en {0}? Di sí o no."},
+    {"Okay, I didn't click.", "De acuerdo, no hice clic."},
+    {"Clicked.", "He hecho clic."},
+    {"Double clicked.", "He hecho doble clic."},
+    {"Right clicked.", "He hecho clic derecho."},
 };
 
 }  // namespace

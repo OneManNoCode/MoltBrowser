@@ -3,16 +3,20 @@
 //
 // Desktop control's macOS backend (docs/design/DESKTOP_CONTROL.md §4.2,
 // §4.4): the front app's window read through the accessibility interface
-// (AXUIElement), pressed with AXPress, typed in with keyboard events posted
-// to that app alone, scrolled with a wheel event posted to it.
+// (AXUIElement), pressed with AXPress, typed in and its keys pressed with
+// keyboard events posted to that app alone, scrolled with a wheel event
+// posted to it, and clicked at a point (the mouse grid) with mouse events
+// in the system's own mouse stream once the window on top there is
+// checked to be the app's.
 //
-// The UI thread asks NSWorkspace which app is in front and does the app
-// switching (AppKit). Everything that calls into another app's process
-// runs on |core_|'s own sequence (MayBlock): each call waits at most
-// kMessagingTimeoutSeconds, a whole reading at most kReadBudget. The core
-// keeps the elements of its last reading only; an action names that
-// reading's id and an element of it, and the app it was read from must
-// still be in front.
+// The UI thread asks NSWorkspace which app is in front, does the app
+// switching (AppKit) and reads the keyboard layout. Everything that calls
+// into another app's process runs on |core_|'s own sequence (MayBlock):
+// each call waits at most kMessagingTimeoutSeconds, a whole reading (or
+// finding what a click at a point presses) at most kReadBudget. The core
+// keeps the elements of its last reading only;
+// an action names that reading's id and an element of it, and the app it
+// was read from must still be in front.
 //
 // What the other app answers is untrusted: every string is cut to
 // kMaxElementTextBytes, a secure text field's value is never read, and the
@@ -24,6 +28,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
@@ -47,6 +52,7 @@
 #include "base/threading/sequence_bound.h"
 #include "base/time/time.h"
 #include "chrome/browser/molt_ai/desktop/desktop_backend.h"
+#include "chrome/browser/molt_ai/desktop/desktop_grid.h"
 #include "chrome/browser/molt_ai/desktop/desktop_tree.h"
 
 namespace molt_ai {
@@ -59,17 +65,40 @@ using base::apple::ScopedCFTypeRef;
 
 // Each call into another app waits at most this (AX messaging timeout).
 constexpr float kMessagingTimeoutSeconds = 0.25f;
-// A whole reading of a window, at most.
+// A whole reading of a window, or of what is at a point (ElementAt()), at
+// most.
 constexpr base::TimeDelta kReadBudget = base::Seconds(2);
 // The installed apps listed, at most.
 constexpr size_t kMaxInstalledApps = 1000;
 // Keyboard events carry this many UTF-16 units each.
 constexpr size_t kTypedChunk = 16;
+// How far up from an element its window is looked for: an element nested
+// deeper than this (a reading stops at kMaxDesktopDepth) is taken as
+// outside the window read.
+constexpr int kMaxParentSteps = 256;
+// How far a window on top may reach past the window read (a rounding of its
+// bounds) and still count as inside it.
+constexpr double kBoundsSlack = 1;
 
-// macOS virtual key codes (HIToolbox/Events.h).
-constexpr CGKeyCode kKeyReturn = 36;
-constexpr CGKeyCode kKeyTab = 48;
-constexpr CGKeyCode kKeyEscape = 53;
+// The keys by their place on a US keyboard (HIToolbox/Events.h): a to z,
+// 0 to 9, F1 to F12.
+constexpr std::array<CGKeyCode, 26> kLetterKeys = {
+    kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_F,
+    kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_I, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L,
+    kVK_ANSI_M, kVK_ANSI_N, kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q, kVK_ANSI_R,
+    kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U, kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X,
+    kVK_ANSI_Y, kVK_ANSI_Z,
+};
+constexpr std::array<CGKeyCode, 10> kDigitKeys = {
+    kVK_ANSI_0, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
+    kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9,
+};
+constexpr std::array<CGKeyCode, 12> kFunctionKeys = {
+    kVK_F1, kVK_F2, kVK_F3, kVK_F4,  kVK_F5,  kVK_F6,
+    kVK_F7, kVK_F8, kVK_F9, kVK_F10, kVK_F11, kVK_F12,
+};
+// The main block's character keys end here; the keypad's come after.
+constexpr CGKeyCode kLastMainBlockKey = kVK_ANSI_Grave;
 
 std::string Cut(std::string text) {
   if (text.size() > kMaxElementTextBytes) {
@@ -248,6 +277,261 @@ CFArrayRef AttributeNames() {
                          &kCFTypeArrayCallBacks);
   }();
   return names;
+}
+
+// |point| is inside |rect| (not on its right or bottom edge).
+bool Inside(const DesktopRect& rect, const DesktopPoint& point) {
+  return !rect.empty() && std::isfinite(point.x) && std::isfinite(point.y) &&
+         point.x >= rect.x && point.x < rect.right() && point.y >= rect.y &&
+         point.y < rect.bottom();
+}
+
+// A key press as posted: the key, the modifier flags each of its events
+// carries, and how many times.
+struct PostedKeys {
+  CGKeyCode code = 0;
+  CGEventFlags flags = 0;
+  int count = 1;
+  // It types a character (KeyChord::types_character()), or it is command
+  // C, X or V: refused where the focus is secure (nothing typed, pasted
+  // into a password field, or copied out of it), whatever the reading
+  // found focused (it may have stopped before the focused field).
+  bool touches_text = false;
+};
+
+// The key that types |character| (a lowercase letter or a digit) in the
+// keyboard layout in use, read as the layout reads it with command held
+// when |command| (a layout can move the letters for shortcuts, as "Dvorak
+// - QWERTY Command" does). The US place alone isn't enough: on a French
+// keyboard the US A key types Q, so "command A" (select all) sent by place
+// would quit the app. |us|, the US place, when no key of the main block
+// types it, as in a non-Latin layout, whose shortcuts the system reads by
+// the US places. UI thread: the text input source functions want the main
+// thread.
+CGKeyCode KeyTyping(char character, bool command, CGKeyCode us) {
+  ScopedCFTypeRef<TISInputSourceRef> source(
+      TISCopyCurrentKeyboardLayoutInputSource());
+  if (!source) {
+    return us;
+  }
+  CFDataRef data = static_cast<CFDataRef>(TISGetInputSourceProperty(
+      source.get(), kTISPropertyUnicodeKeyLayoutData));
+  if (!data || CFDataGetLength(data) <= 0) {
+    return us;
+  }
+  const UCKeyboardLayout* layout =
+      reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(data));
+  const UInt32 modifiers =
+      command ? static_cast<UInt32>((cmdKey >> 8) & 0xFF) : 0u;
+  const UInt32 keyboard = LMGetKbdType();
+  const OptionBits options = kUCKeyTranslateNoDeadKeysMask;
+  auto types = [&](CGKeyCode code) {
+    UInt32 dead_keys = 0;
+    std::array<UniChar, 4> typed = {};
+    UniCharCount length = 0;
+    return UCKeyTranslate(layout, code, kUCKeyActionDown, modifiers, keyboard,
+                          options, &dead_keys, typed.size(), &length,
+                          typed.data()) == noErr &&
+           length == 1 && typed[0] == static_cast<UniChar>(character);
+  };
+  if (types(us)) {
+    return us;
+  }
+  for (CGKeyCode code = 0; code <= kLastMainBlockKey; ++code) {
+    if (types(code)) {
+      return code;
+    }
+  }
+  return us;
+}
+
+// |press| as key events; nullopt for a chord no key makes or a count out
+// of range. Each event carries the flags a real one does: the arrows the
+// numeric pad's and the function key's, the other navigation keys and F1
+// to F12 the function key's. UI thread (KeyTyping()).
+std::optional<PostedKeys> KeysFor(const voice::KeyPress& press) {
+  if (press.count < 1 || press.count > voice::kMaxKeyRepeat) {
+    return std::nullopt;
+  }
+  const voice::KeyChord& chord = press.chord;
+  constexpr CGEventFlags kFunctionFlag = kCGEventFlagMaskSecondaryFn;
+  constexpr CGEventFlags kArrowFlags =
+      kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn;
+  // -1: no key.
+  int code = -1;
+  CGEventFlags flags = 0;
+  switch (chord.key) {
+    case voice::KeyName::kNone:
+      break;
+    case voice::KeyName::kLetter:
+      if (chord.character >= 'a' && chord.character <= 'z') {
+        code = KeyTyping(
+            chord.character, chord.command,
+            kLetterKeys[static_cast<size_t>(chord.character - 'a')]);
+      }
+      break;
+    case voice::KeyName::kDigit:
+      if (chord.character >= '0' && chord.character <= '9') {
+        code = KeyTyping(
+            chord.character, chord.command,
+            kDigitKeys[static_cast<size_t>(chord.character - '0')]);
+      }
+      break;
+    case voice::KeyName::kReturn:
+      code = kVK_Return;
+      break;
+    case voice::KeyName::kTab:
+      code = kVK_Tab;
+      break;
+    case voice::KeyName::kSpace:
+      code = kVK_Space;
+      break;
+    case voice::KeyName::kEscape:
+      code = kVK_Escape;
+      break;
+    case voice::KeyName::kDelete:
+      code = kVK_Delete;
+      break;
+    case voice::KeyName::kForwardDelete:
+      code = kVK_ForwardDelete;
+      flags = kFunctionFlag;
+      break;
+    case voice::KeyName::kUp:
+      code = kVK_UpArrow;
+      flags = kArrowFlags;
+      break;
+    case voice::KeyName::kDown:
+      code = kVK_DownArrow;
+      flags = kArrowFlags;
+      break;
+    case voice::KeyName::kLeft:
+      code = kVK_LeftArrow;
+      flags = kArrowFlags;
+      break;
+    case voice::KeyName::kRight:
+      code = kVK_RightArrow;
+      flags = kArrowFlags;
+      break;
+    case voice::KeyName::kHome:
+      code = kVK_Home;
+      flags = kFunctionFlag;
+      break;
+    case voice::KeyName::kEnd:
+      code = kVK_End;
+      flags = kFunctionFlag;
+      break;
+    case voice::KeyName::kPageUp:
+      code = kVK_PageUp;
+      flags = kFunctionFlag;
+      break;
+    case voice::KeyName::kPageDown:
+      code = kVK_PageDown;
+      flags = kFunctionFlag;
+      break;
+    case voice::KeyName::kFunction:
+      if (chord.function >= 1 && chord.function <= 12) {
+        code = kFunctionKeys[static_cast<size_t>(chord.function - 1)];
+        flags = kFunctionFlag;
+      }
+      break;
+  }
+  if (code < 0) {
+    return std::nullopt;
+  }
+  if (chord.command) {
+    flags |= kCGEventFlagMaskCommand;
+  }
+  if (chord.control) {
+    flags |= kCGEventFlagMaskControl;
+  }
+  if (chord.option) {
+    flags |= kCGEventFlagMaskAlternate;
+  }
+  if (chord.shift) {
+    flags |= kCGEventFlagMaskShift;
+  }
+  PostedKeys keys;
+  keys.code = static_cast<CGKeyCode>(code);
+  keys.flags = flags;
+  keys.count = press.count;
+  keys.touches_text =
+      chord.types_character() ||
+      (chord.command && !chord.control &&
+       chord.key == voice::KeyName::kLetter &&
+       (chord.character == 'c' || chord.character == 'x' ||
+        chord.character == 'v'));
+  return keys;
+}
+
+// A CFNumber's value, or |otherwise|.
+int64_t IntegerOf(CFTypeRef value, int64_t otherwise) {
+  int64_t n = 0;
+  CFNumberRef number = CFCast<CFNumberRef>(value);
+  return number && CFNumberGetValue(number, kCFNumberSInt64Type, &n)
+             ? n
+             : otherwise;
+}
+
+double DoubleOf(CFTypeRef value, double otherwise) {
+  double n = 0;
+  CFNumberRef number = CFCast<CFNumberRef>(value);
+  return number && CFNumberGetValue(number, kCFNumberDoubleType, &n)
+             ? n
+             : otherwise;
+}
+
+// Whether the window on top at |point| is |pid|'s and lies within
+// |window| (the window read: it, or a sheet attached inside it): the
+// windows on screen from front to back, past this browser's own
+// click-through ones (|pass_through|: the numbers and the grid) and fully
+// transparent ones, which a click goes through. Another window above it
+// (an alert, a notification, another app's floating panel or another
+// window of the same app, this browser's own), or none at all: false.
+bool OnTopAt(pid_t pid,
+             CGPoint point,
+             const DesktopRect& window,
+             const std::vector<CGWindowID>& pass_through) {
+  ScopedCFTypeRef<CFArrayRef> windows(CGWindowListCopyWindowInfo(
+      kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+      kCGNullWindowID));
+  if (!windows) {
+    return false;
+  }
+  const CFIndex count = CFArrayGetCount(windows.get());
+  for (CFIndex i = 0; i < count; ++i) {
+    CFDictionaryRef info =
+        CFCast<CFDictionaryRef>(CFArrayGetValueAtIndex(windows.get(), i));
+    if (!info) {
+      continue;
+    }
+    CFDictionaryRef bounds_value =
+        CFCast<CFDictionaryRef>(CFDictionaryGetValue(info, kCGWindowBounds));
+    CGRect bounds = CGRectZero;
+    if (!bounds_value ||
+        !CGRectMakeWithDictionaryRepresentation(bounds_value, &bounds) ||
+        !CGRectContainsPoint(bounds, point)) {
+      continue;
+    }
+    const int64_t number =
+        IntegerOf(CFDictionaryGetValue(info, kCGWindowNumber), -1);
+    if (std::any_of(pass_through.begin(), pass_through.end(),
+                    [number](CGWindowID id) {
+                      return static_cast<int64_t>(id) == number;
+                    })) {
+      continue;
+    }
+    if (DoubleOf(CFDictionaryGetValue(info, kCGWindowAlpha), 1) <= 0) {
+      continue;
+    }
+    if (IntegerOf(CFDictionaryGetValue(info, kCGWindowOwnerPID), -1) != pid) {
+      return false;
+    }
+    return bounds.origin.x >= window.x - kBoundsSlack &&
+           bounds.origin.y >= window.y - kBoundsSlack &&
+           CGRectGetMaxX(bounds) <= window.right() + kBoundsSlack &&
+           CGRectGetMaxY(bounds) <= window.bottom() + kBoundsSlack;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -435,26 +719,148 @@ class Core {
     return ActionResult::kDone;
   }
 
-  ActionResult Key(uint64_t snapshot_id, DesktopKey key, pid_t front) {
-    if (snapshot_id != snapshot_id_ || pid_ == 0) {
+  ActionResult Keys(uint64_t snapshot_id, PostedKeys keys, pid_t front) {
+    if (snapshot_id != snapshot_id_ || pid_ == 0 || elements_.empty()) {
       return ActionResult::kStale;
     }
     if (front != pid_) {
       return ActionResult::kAppChanged;
     }
-    if (FocusIsSecure()) {
+    // Keys go to the app's focused window: the one read, not another of
+    // its windows that came forward since (a "yes" to command W closes
+    // the window it was asked about, or none).
+    if (!FocusedWindowIsRead()) {
+      return ActionResult::kStale;
+    }
+    if (keys.touches_text && FocusIsSecure()) {
       return ActionResult::kSecure;
     }
-    const CGKeyCode code = key == DesktopKey::kReturn ? kKeyReturn
-                           : key == DesktopKey::kTab  ? kKeyTab
-                                                      : kKeyEscape;
-    for (bool down : {true, false}) {
-      ScopedCFTypeRef<CGEventRef> event(
-          CGEventCreateKeyboardEvent(nullptr, code, down));
-      if (!event) {
+    for (int i = 0; i < keys.count; ++i) {
+      // Both made before either is posted: a key is never left down.
+      ScopedCFTypeRef<CGEventRef> down(
+          CGEventCreateKeyboardEvent(nullptr, keys.code, true));
+      ScopedCFTypeRef<CGEventRef> up(
+          CGEventCreateKeyboardEvent(nullptr, keys.code, false));
+      if (!down || !up) {
         return ActionResult::kFailed;
       }
-      CGEventPostToPid(pid_, event.get());
+      CGEventSetFlags(down.get(), keys.flags);
+      CGEventSetFlags(up.get(), keys.flags);
+      CGEventPostToPid(pid_, down.get());
+      CGEventPostToPid(pid_, up.get());
+    }
+    return ActionResult::kDone;
+  }
+
+  // What a click at |point| presses (PressedElement()), read as a
+  // reading's elements are; not kept. UnknownElement() when that can't be
+  // told, so the click asks first; nullopt only when the app answers that
+  // nothing is there.
+  std::optional<DesktopElement> ElementAt(uint64_t snapshot_id,
+                                          DesktopPoint point) {
+    if (snapshot_id != snapshot_id_ || pid_ == 0 || bounds_.empty() ||
+        !Inside(bounds_[0], point)) {
+      return UnknownElement();
+    }
+    // All of it within a reading's budget: what a slow app has there is
+    // unknown.
+    const base::TimeTicks deadline = base::TimeTicks::Now() + kReadBudget;
+    ScopedCFTypeRef<AXUIElementRef> application(
+        AXUIElementCreateApplication(pid_));
+    if (!application) {
+      return UnknownElement();
+    }
+    AXUIElementSetMessagingTimeout(application.get(), kMessagingTimeoutSeconds);
+    // Asked of the app, not of the whole system: only its windows are hit.
+    ScopedCFTypeRef<AXUIElementRef> hit;
+    const AXError error = AXUIElementCopyElementAtPosition(
+        application.get(), static_cast<float>(point.x),
+        static_cast<float>(point.y), hit.InitializeInto());
+    if (error == kAXErrorNoValue) {
+      // The app answered: no element there.
+      return std::nullopt;
+    }
+    if (error != kAXErrorSuccess || !hit) {
+      return UnknownElement();
+    }
+    // Only the window read (a sheet in it included): another of the app's
+    // windows over the point is not what was read or shown. The element
+    // may be another process's: WebKit draws a WKWebView's content in its
+    // own (Safari's pages, Mail's messages), and the app hosting it gives
+    // it parents that lead into the window. An element whose parents don't
+    // lead there by the deadline is unknown.
+    if (!InWindowRead(hit.get(), deadline)) {
+      return UnknownElement();
+    }
+    return PressedAt(hit.get(), deadline).value_or(UnknownElement());
+  }
+
+  ActionResult Click(uint64_t snapshot_id,
+                     DesktopPoint point,
+                     ClickKind kind,
+                     std::vector<CGWindowID> pass_through,
+                     pid_t front) {
+    if (snapshot_id != snapshot_id_ || pid_ == 0 || bounds_.empty()) {
+      return ActionResult::kStale;
+    }
+    if (front != pid_) {
+      return ActionResult::kAppChanged;
+    }
+    if (!Inside(bounds_[0], point)) {
+      return ActionResult::kFailed;
+    }
+    const CGPoint where = CGPointMake(point.x, point.y);
+    const bool right = kind == ClickKind::kRightClick;
+    const CGMouseButton button =
+        right ? kCGMouseButtonRight : kCGMouseButtonLeft;
+    const int clicks = kind == ClickKind::kDoubleClick ? 2 : 1;
+    // Every event is made before any is posted, so a click is never left
+    // half done (a button pressed and not released).
+    ScopedCFTypeRef<CGEventRef> move(CGEventCreateMouseEvent(
+        nullptr, kCGEventMouseMoved, where, kCGMouseButtonLeft));
+    if (!move) {
+      return ActionResult::kFailed;
+    }
+    // A plain click, whatever modifier keys are held.
+    CGEventSetFlags(move.get(), 0);
+    std::vector<ScopedCFTypeRef<CGEventRef>> presses;
+    for (int click = 1; click <= clicks; ++click) {
+      for (bool down : {true, false}) {
+        const CGEventType type =
+            right ? (down ? kCGEventRightMouseDown : kCGEventRightMouseUp)
+                  : (down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp);
+        ScopedCFTypeRef<CGEventRef> event(
+            CGEventCreateMouseEvent(nullptr, type, where, button));
+        if (!event) {
+          return ActionResult::kFailed;
+        }
+        // 1, then 2 for the second click of a double click.
+        CGEventSetIntegerValueField(event.get(), kCGMouseEventClickState,
+                                    click);
+        CGEventSetFlags(event.get(), 0);
+        presses.push_back(std::move(event));
+      }
+    }
+    // What the app has at the point is in the window read: not another
+    // of its windows, an alert or a panel over it. An app that doesn't
+    // answer is left to the check below.
+    if (!HitInWindowRead(point)) {
+      return ActionResult::kFailed;
+    }
+    // The clicks go into the system's own mouse stream (kCGHIDEventTap),
+    // not to the app alone as keys do (CGEventPostToPid): the window
+    // server is what routes a click to the window under it and brings
+    // that window forward, and a mouse event posted straight to a process
+    // names no window, so many apps drop it. That stream delivers to
+    // whatever window is on top at the point, so the pointer goes there
+    // first and the window on top is checked right before the button goes
+    // down: the window read (or a sheet inside it), or nothing is clicked.
+    CGEventPost(kCGHIDEventTap, move.get());
+    if (!OnTopAt(pid_, where, bounds_[0], pass_through)) {
+      return ActionResult::kFailed;
+    }
+    for (const ScopedCFTypeRef<CGEventRef>& event : presses) {
+      CGEventPost(kCGHIDEventTap, event.get());
     }
     return ActionResult::kDone;
   }
@@ -517,6 +923,115 @@ class Core {
     return elements_[static_cast<size_t>(element)].get();
   }
 
+  // |element| is the window read or inside it: its parents lead to it
+  // within kMaxParentSteps, by |deadline|.
+  bool InWindowRead(AXUIElementRef element, base::TimeTicks deadline) const {
+    if (elements_.empty() || !element) {
+      return false;
+    }
+    AXUIElementRef window = elements_[0].get();
+    ScopedCFTypeRef<AXUIElementRef> at(element, base::scoped_policy::RETAIN);
+    for (int step = 0; step < kMaxParentSteps && at; ++step) {
+      if (CFEqual(at.get(), window)) {
+        return true;
+      }
+      if (base::TimeTicks::Now() > deadline) {
+        return false;
+      }
+      AXUIElementSetMessagingTimeout(at.get(), kMessagingTimeoutSeconds);
+      ScopedCFTypeRef<CFTypeRef> parent =
+          Attribute(at.get(), kAXParentAttribute);
+      if (!parent || CFGetTypeID(parent.get()) != AXUIElementGetTypeID()) {
+        return false;
+      }
+      at = ScopedCFTypeRef<AXUIElementRef>(
+          static_cast<AXUIElementRef>(const_cast<void*>(parent.get())),
+          base::scoped_policy::RETAIN);
+    }
+    return false;
+  }
+
+  // What the app has at |point| is inside the window read; true too when
+  // the app doesn't say (OnTopAt() still checks the window on top).
+  bool HitInWindowRead(DesktopPoint point) const {
+    ScopedCFTypeRef<AXUIElementRef> application(
+        AXUIElementCreateApplication(pid_));
+    if (!application) {
+      return false;
+    }
+    AXUIElementSetMessagingTimeout(application.get(), kMessagingTimeoutSeconds);
+    ScopedCFTypeRef<AXUIElementRef> hit;
+    if (AXUIElementCopyElementAtPosition(
+            application.get(), static_cast<float>(point.x),
+            static_cast<float>(point.y),
+            hit.InitializeInto()) != kAXErrorSuccess ||
+        !hit) {
+      return true;
+    }
+    // Not bounded by time, as before: ElementAt() walked the same way
+    // within its budget just before.
+    return InWindowRead(hit.get(), base::TimeTicks::Max());
+  }
+
+  // |hit| and its parents up to kMaxPressSteps above it, read until a
+  // control (IsControl()), the window read or a sheet or dialog in it, for
+  // PressedElement() to choose from. nullopt when the app didn't answer,
+  // or not by |deadline|.
+  std::optional<DesktopElement> PressedAt(AXUIElementRef hit,
+                                          base::TimeTicks deadline) {
+    if (elements_.empty() || !hit) {
+      return std::nullopt;
+    }
+    AXUIElementRef window = elements_[0].get();
+    std::vector<DesktopElement> chain;
+    ScopedCFTypeRef<AXUIElementRef> at(hit, base::scoped_policy::RETAIN);
+    for (int step = 0;; ++step) {
+      if (base::TimeTicks::Now() > deadline) {
+        return std::nullopt;
+      }
+      std::optional<DesktopElement> element = TryReadElement(at.get());
+      if (!element) {
+        return std::nullopt;
+      }
+      const bool last = step >= kMaxPressSteps || IsControl(element->role) ||
+                        element->role == ElementRole::kWindow ||
+                        element->role == ElementRole::kSheet ||
+                        element->role == ElementRole::kDialog ||
+                        CFEqual(at.get(), window);
+      chain.push_back(std::move(*element));
+      if (last) {
+        break;
+      }
+      ScopedCFTypeRef<CFTypeRef> parent =
+          Attribute(at.get(), kAXParentAttribute);
+      if (!parent || CFGetTypeID(parent.get()) != AXUIElementGetTypeID()) {
+        // InWindowRead() found the way up: the app stopped answering.
+        return std::nullopt;
+      }
+      at = ScopedCFTypeRef<AXUIElementRef>(
+          static_cast<AXUIElementRef>(const_cast<void*>(parent.get())),
+          base::scoped_policy::RETAIN);
+    }
+    return PressedElement(chain);
+  }
+
+  // The app's focused window (else its main one, as Read() takes it) is
+  // still the window read.
+  bool FocusedWindowIsRead() const {
+    ScopedCFTypeRef<AXUIElementRef> application(
+        AXUIElementCreateApplication(pid_));
+    if (!application || elements_.empty()) {
+      return false;
+    }
+    AXUIElementSetMessagingTimeout(application.get(), kMessagingTimeoutSeconds);
+    ScopedCFTypeRef<CFTypeRef> window =
+        Attribute(application.get(), kAXFocusedWindowAttribute);
+    if (!window) {
+      window = Attribute(application.get(), kAXMainWindowAttribute);
+    }
+    return window && CFEqual(window.get(), elements_[0].get());
+  }
+
   // The app's focused element is a secure text field, or the system's
   // secure input is on (a password is being typed somewhere).
   bool FocusIsSecure() const {
@@ -541,14 +1056,23 @@ class Core {
     return StringOf(subrole.get()) == "AXSecureTextField";
   }
 
+  // An element left unread (an empty one) when the app doesn't answer.
   DesktopElement ReadElement(AXUIElementRef element) {
+    return TryReadElement(element).value_or(DesktopElement());
+  }
+
+  // nullopt when the app doesn't answer.
+  std::optional<DesktopElement> TryReadElement(AXUIElementRef element) {
+    // The timeout is each element's own: one set on the app's element
+    // doesn't carry to the elements it gives.
+    AXUIElementSetMessagingTimeout(element, kMessagingTimeoutSeconds);
     DesktopElement out;
     ScopedCFTypeRef<CFArrayRef> values;
     if (AXUIElementCopyMultipleAttributeValues(element, AttributeNames(), 0,
                                                values.InitializeInto()) !=
             kAXErrorSuccess ||
         !values || CFArrayGetCount(values.get()) != kAttributeCount) {
-      return out;
+      return std::nullopt;
     }
     auto at = [&](int index) -> CFTypeRef {
       CFTypeRef value = CFArrayGetValueAtIndex(values.get(), index);
@@ -714,11 +1238,35 @@ class DesktopBackendMac : public DesktopBackend {
         .Then(std::move(callback));
   }
 
-  void PressKey(uint64_t snapshot_id,
-                DesktopKey key,
-                ActionCallback callback) override {
-    core_.AsyncCall(&Core::Key)
-        .WithArgs(snapshot_id, key, FrontPid())
+  void PressKeys(uint64_t snapshot_id,
+                 const voice::KeyPress& press,
+                 ActionCallback callback) override {
+    // The key is found here: the keyboard layout is read on the main
+    // thread.
+    std::optional<PostedKeys> keys = KeysFor(press);
+    if (!keys) {
+      std::move(callback).Run(ActionResult::kFailed);
+      return;
+    }
+    core_.AsyncCall(&Core::Keys)
+        .WithArgs(snapshot_id, *keys, FrontPid())
+        .Then(std::move(callback));
+  }
+
+  void ElementAt(uint64_t snapshot_id,
+                 const DesktopPoint& point,
+                 ElementCallback callback) override {
+    core_.AsyncCall(&Core::ElementAt)
+        .WithArgs(snapshot_id, point)
+        .Then(std::move(callback));
+  }
+
+  void ClickAt(uint64_t snapshot_id,
+               const DesktopPoint& point,
+               ClickKind kind,
+               ActionCallback callback) override {
+    core_.AsyncCall(&Core::Click)
+        .WithArgs(snapshot_id, point, kind, ClickThroughWindows(), FrontPid())
         .Then(std::move(callback));
   }
 
@@ -822,6 +1370,20 @@ class DesktopBackendMac : public DesktopBackend {
     NSRunningApplication* front =
         NSWorkspace.sharedWorkspace.frontmostApplication;
     return front ? front.processIdentifier : 0;
+  }
+
+  // This browser's own windows a click goes through (the numbers and the
+  // grid take no clicks), passed over when checking which window is on
+  // top at a point.
+  static std::vector<CGWindowID> ClickThroughWindows() {
+    std::vector<CGWindowID> windows;
+    for (NSWindow* window in NSApp.windows) {
+      if (window.visible && window.ignoresMouseEvents &&
+          window.windowNumber > 0) {
+        windows.push_back(static_cast<CGWindowID>(window.windowNumber));
+      }
+    }
+    return windows;
   }
 
   void OnInstalled(

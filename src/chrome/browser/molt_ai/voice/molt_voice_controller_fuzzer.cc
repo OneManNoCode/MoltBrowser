@@ -40,10 +40,13 @@
 // is https, a known site's or a spoken address's, with no space or control
 // byte; every node a step names is on the map; tabs, counts and repeats
 // are in range; MoltNet only ever hears that voice mode is off; a held
-// confirmation holds only page actions, words or the planner's "yes" (to a
-// numbered question); offered choices stay within kMaxCloseChoices; what
-// "repeat" keeps stays within its cap; a prompt read again first (an answer
-// said while the page was read) is answered only by what allows or accepts.
+// confirmation holds only page actions, words, the planner's "yes" (to a
+// numbered question), what the browser asks about (always listening on,
+// closing the window, its own buttons) or a page key the planner asks
+// about (Delete, Forward Delete, Space); offered choices stay within
+// kMaxCloseChoices; what "repeat" keeps stays within its cap; a prompt
+// read again first (an answer said while the page was read) is answered
+// only by what allows or accepts.
 
 #include <algorithm>
 #include <cstddef>
@@ -62,6 +65,7 @@
 #include "chrome/browser/molt_ai/voice/page_map_text.h"
 #include "chrome/browser/molt_ai/voice/spoken_answers.h"
 #include "chrome/browser/molt_ai/voice/spoken_choice.h"
+#include "chrome/browser/molt_ai/voice/spoken_keys.h"
 #include "chrome/browser/molt_ai/voice/voice_candidates.h"
 #include "chrome/browser/molt_ai/voice/voice_controller_logic.h"
 #include "chrome/browser/molt_ai/voice/voice_prompts.h"
@@ -73,6 +77,7 @@ using molt_ai::voice::ConversationState;
 using molt_ai::voice::CountCodePoints;
 using molt_ai::voice::CredentialKind;
 using molt_ai::voice::ItemKind;
+using molt_ai::voice::KeyName;
 using molt_ai::voice::PageHeading;
 using molt_ai::voice::PageItem;
 using molt_ai::voice::PageList;
@@ -482,7 +487,9 @@ void CheckTurn(const VoiceTurn& turn,
         held.kind == VoiceStepKind::kSetCurrentItem ||
         (held.kind == VoiceStepKind::kSetVoiceMode && !held.flag) ||
         // What the rest of the browser asks first: always listening on,
-        // closing the window, a press of the browser's "Exit".
+        // closing the window, a press of the browser's "Exit"; and a page
+        // key the planner asks about first: Delete or Forward Delete
+        // outside a text field, Space on a risky button.
         (held.kind == VoiceStepKind::kBrowserAction &&
          ((held.browser_action ==
                molt_ai::voice::BrowserAction::kSetAlwaysListening &&
@@ -491,7 +498,12 @@ void CheckTurn(const VoiceTurn& turn,
           held.browser_action ==
               molt_ai::voice::BrowserAction::kPressBrowserUi ||
           held.browser_action ==
-              molt_ai::voice::BrowserAction::kListBrowserUi)) ||
+              molt_ai::voice::BrowserAction::kListBrowserUi ||
+          (held.browser_action ==
+               molt_ai::voice::BrowserAction::kPressPageKey &&
+           (held.index == static_cast<int>(KeyName::kDelete) ||
+            held.index == static_cast<int>(KeyName::kForwardDelete) ||
+            held.index == static_cast<int>(KeyName::kSpace))))) ||
         ((held.kind == VoiceStepKind::kPlannerAnswer ||
           held.kind == VoiceStepKind::kPageRequestAnswer) &&
          held.flag && held.index > 0));

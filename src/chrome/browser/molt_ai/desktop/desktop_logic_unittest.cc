@@ -232,10 +232,21 @@ TEST(DesktopLogicTest, Confirmation) {
     e.name = name;
     EXPECT_TRUE(NeedsConfirmation(e, b.window())) << name;
   }
-  // A dialog that says it can't be undone: any press in it.
-  b.Add(ElementRole::kStaticText, "This action can't be undone.",
-        {0, 20, 9, 9});
-  EXPECT_TRUE(NeedsConfirmation(keep_copy, b.window()));
+  // A dialog that says it can't be undone: any press in it. Finder's
+  // wording ("You can’t undo this action.") and its Spanish too.
+  for (const char* text :
+       {"This action can't be undone.",
+        "This item will be deleted immediately. You can’t undo this "
+        "action.",
+        "You cannot undo this.",
+        "Este ítem se eliminará inmediatamente. No podrás deshacer esta "
+        "acción."}) {
+    WindowBuilder dialog;
+    dialog.Add(ElementRole::kStaticText, text, {0, 20, 9, 9});
+    EXPECT_TRUE(NeedsConfirmation(keep_copy, dialog.window())) << text;
+  }
+  b.Add(ElementRole::kStaticText, "You can undo this later.", {0, 20, 9, 9});
+  EXPECT_FALSE(NeedsConfirmation(keep_copy, b.window()));
 }
 
 TEST(DesktopLogicTest, WindowTextLeavesOutSecrets) {

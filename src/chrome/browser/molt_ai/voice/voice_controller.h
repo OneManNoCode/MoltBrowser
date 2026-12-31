@@ -427,6 +427,9 @@ class VoiceController : public VoicePlanner::Delegate,
 
   // The caption round NotifyCaption() sends.
   void NotifyCaptionOnce();
+  // Hides the caption floating over other apps
+  // (desktop/desktop_caption_ui.h) if this controller showed it last.
+  void HideDesktopCaption();
 
   // The utterance's planning: the map, the grammar, the turn.
   void PlanAndRunUtterance(const std::string& text);

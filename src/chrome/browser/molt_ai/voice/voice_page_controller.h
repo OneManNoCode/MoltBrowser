@@ -297,6 +297,31 @@ class VoicePageController
   enum class PageScrollAction { kDown, kUp, kLeft, kRight, kTop, kBottom };
   ActionResult ScrollPage(PageScrollAction action);
 
+  // A key the user asked for ("press escape", "press tab twice"), pressed
+  // |count| times (1..kMaxPageKeyRepeat) in the tab's focused frame, else
+  // its top-level document, as the keyboard sends it (the events Submit()'s
+  // Enter is sent with; each key-down the browser's own to the activation
+  // guard). Shift only with Tab. Never a letter, a digit, Enter or a
+  // shortcut: those aren't keys here. kNotAllowed outside an http(s)
+  // document.
+  enum class PageKey {
+    kEscape,
+    kTab,
+    kSpace,
+    kBackspace,
+    kDelete,
+    kUp,
+    kDown,
+    kLeft,
+    kRight,
+    kHome,
+    kEnd,
+    kPageUp,
+    kPageDown,
+  };
+  static constexpr int kMaxPageKeyRepeat = 20;
+  ActionResult PressKey(PageKey key, bool shift, int count);
+
   const Stats& stats() const { return stats_; }
 
   // Runs |callback| after each batch of updates that changed a tree: its

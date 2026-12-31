@@ -130,7 +130,8 @@ enum class DesktopRoute : uint8_t {
   // The browser comes to the front, then the command runs there: opening a
   // site, a search, a web answer, the user's mail.
   kBrowserInFront,
-  // The app in front: choosing, numbers, typing, scrolling, reading,
+  // The app in front: choosing, numbers, typing, keys and the edit
+  // commands (undo included), the mouse grid, scrolling, reading,
   // switching and opening apps.
   kDesktop,
   // A command about a web page or a tab ("go back", "close this tab",
