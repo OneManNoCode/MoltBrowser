@@ -305,6 +305,18 @@ FUZZERS = {
         max_len=2048,
         smoke_runs=60000,
     ),
+    # --- The browser: another app's window (desktop control) --------------
+    "molt_desktop_tree_fuzzer": dict(
+        dir=f"{MOLT_AI}/desktop",
+        sources=VOICE_INTENT_SOURCES + [
+            f"{VOICE}/page_map.cc", f"{VOICE}/page_map_text.cc",
+            f"{MOLT_AI}/agents/hidden_chars.cc",
+            f"{MOLT_AI}/desktop/desktop_tree.cc",
+            f"{MOLT_AI}/desktop/desktop_logic.cc"],
+        tier="std",
+        max_len=16384,
+        smoke_runs=20000,
+    ),
     "molt_spoken_choice_fuzzer": dict(
         dir=VOICE,
         sources=VOICE_INTENT_SOURCES,

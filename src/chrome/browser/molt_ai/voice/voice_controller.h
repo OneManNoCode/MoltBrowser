@@ -116,6 +116,7 @@
 #include "base/observer_list_types.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "chrome/browser/molt_ai/desktop/desktop_voice.h"
 #include "chrome/browser/molt_ai/security/page_request_asker.h"
 #include "chrome/browser/molt_ai/voice/page_map.h"
 #include "chrome/browser/molt_ai/voice/voice_browser_actions.h"
@@ -152,7 +153,8 @@ enum class VoiceActivity {
 class VoiceController : public VoicePlanner::Delegate,
                         public activation::PageRequestAsker,
                         public VoiceBrowserPrompts::Delegate,
-                        public VoiceBrowserActions::Delegate {
+                        public VoiceBrowserActions::Delegate,
+                        public desktop::DesktopVoice::Delegate {
  public:
   DECLARE_USER_DATA(VoiceController);
 
@@ -308,6 +310,15 @@ class VoiceController : public VoicePlanner::Delegate,
   // (voice_gesture_channel.h): whether the microphone has an echo
   // canceller, and the setting to say the word aloud anyway.
   void SetWordChannelSettings(bool echo_cancelled, bool say_aloud_anyway);
+
+  // "Control other apps" (voice_session_settings.h): with another app in
+  // front, commands act there (desktop/desktop_voice.h). Off by default;
+  // only a click in settings turns it on.
+  void SetDesktopControl(bool on);
+  desktop::DesktopVoice* desktop_for_testing() { return desktop_.get(); }
+  // Tests: desktop control with |backend| instead of the platform's.
+  void SetDesktopBackendForTesting(
+      std::unique_ptr<desktop::DesktopBackend> backend);
 
   // The numbers overlay shows numbers without "show numbers" being said
   // (on by default in voice mode, §5.3): lists are then read, and numbers
@@ -524,6 +535,13 @@ class VoiceController : public VoicePlanner::Delegate,
   // voice_browser_actions.h):
   void BrowserActionSays(const std::string& text) override;
   void BrowserActionReads(const std::string& text) override;
+
+  // desktop::DesktopVoice::Delegate:
+  void DesktopSay(const std::string& text) override;
+  void DesktopRead(const std::string& text) override;
+  void DesktopShowBrowser() override;
+  void DesktopRunInBrowser(const VoiceCommand& command) override;
+  Language DesktopLanguage() const override;
   void BrowserActionDone(int run) override;
   void BrowserActionFailed(int run, StepFailure failure) override;
   void BrowserItemsReady(int run,
@@ -645,6 +663,8 @@ class VoiceController : public VoicePlanner::Delegate,
   // browser's own buttons, the page's media element
   // (voice_browser_actions.h).
   std::unique_ptr<VoiceBrowserActions> browser_actions_;
+  // Desktop control, made when it is first turned on.
+  std::unique_ptr<desktop::DesktopVoice> desktop_;
   base::RepeatingClosure idle_for_testing_;
   base::WeakPtrFactory<VoiceController> run_weak_factory_{this};
   base::WeakPtrFactory<VoiceController> weak_factory_{this};

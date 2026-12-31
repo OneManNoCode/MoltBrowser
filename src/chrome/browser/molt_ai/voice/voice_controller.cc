@@ -714,7 +714,8 @@ bool VoiceController::busy() const {
   return deferred_.has_value() || !pending_.empty() || wait_ || submitting_ ||
          (planner_running_ && planner_question_ == 0) ||
          (page_questions_ && page_questions_->running()) ||
-         (browser_actions_ && browser_actions_->busy());
+         (browser_actions_ && browser_actions_->busy()) ||
+         (desktop_ && desktop_->busy());
 }
 
 VoiceActivity VoiceController::activity() const {
@@ -1228,7 +1229,19 @@ void VoiceController::PlanAndRunUtterance(const std::string& text) {
   }
   const VoiceEnvironment env = Environment();
   // As PlanUtterance() does, with the numbers on screen checked between.
-  const ParseContext context = ContextFor(state_, map, env);
+  ParseContext context = ContextFor(state_, map, env);
+  // Desktop control: its "Should I press Send?" waits for a yes, and its
+  // numbers over the app in front take a bare number.
+  if (desktop_) {
+    desktop_->HideStaleNumbers();
+  }
+  const bool other_app = desktop_ && desktop_->OtherAppInFront();
+  if (desktop_ && desktop_->expecting_yes_no()) {
+    context.expecting_yes_no = true;
+  }
+  if (other_app && desktop_->numbers_shown()) {
+    context.expecting_choice = true;
+  }
   VoiceCommand command = ParseVoiceCommand(utterance, context);
   if (test_log_) {
     test_log_->OnHeard(utterance, command.kind, heard_evidence_, state_);
@@ -1240,6 +1253,19 @@ void VoiceController::PlanAndRunUtterance(const std::string& text) {
     return;
   }
   command = std::move(*learned);
+  // With another app in front, the command acts there (or brings the
+  // browser back); switching and opening apps work from anywhere.
+  if (desktop_ && desktop_->enabled() &&
+      (other_app || desktop_->expecting_yes_no() ||
+       command.kind == VoiceCommandKind::kSwitchApp ||
+       command.kind == VoiceCommandKind::kOpenApp)) {
+    heard_ = command.heard;
+    if (desktop_->Handle(command) ==
+        desktop::DesktopVoice::Outcome::kHandled) {
+      NotifyCaption();
+      return;
+    }
+  }
   // The guard's question, asked during a planner run, is answered without
   // ending the run; so is the browser's prompt (voice_browser_prompts.h).
   if (!AnswersPlannerQuestion(command, map, env) &&
@@ -1702,6 +1728,63 @@ void VoiceController::BrowserActionSays(const std::string& text) {
   SetStatus(text);
   // "Repeat" says it again.
   state_.last_spoken = {text};
+}
+
+// ---- Desktop control ----------------------------------------------------------
+
+void VoiceController::SetDesktopControl(bool on) {
+  if (!on && !desktop_) {
+    return;
+  }
+  if (!desktop_) {
+    std::unique_ptr<desktop::DesktopBackend> backend =
+        desktop::DesktopBackend::Create();
+    if (!backend) {
+      return;
+    }
+    desktop_ = std::make_unique<desktop::DesktopVoice>(this, std::move(backend));
+  }
+  desktop_->SetEnabled(on);
+}
+
+void VoiceController::SetDesktopBackendForTesting(
+    std::unique_ptr<desktop::DesktopBackend> backend) {
+  desktop_ = std::make_unique<desktop::DesktopVoice>(this, std::move(backend));
+  desktop_->SetEnabled(true);
+}
+
+void VoiceController::DesktopSay(const std::string& text) {
+  BrowserActionSays(text);
+}
+
+void VoiceController::DesktopRead(const std::string& text) {
+  // Another app's text: read as page text, never a command.
+  BrowserActionReads(text);
+}
+
+void VoiceController::DesktopShowBrowser() {
+  if (browser_) {
+    if (ui::BaseWindow* window = browser_->GetWindow()) {
+      window->Activate();
+    }
+  }
+}
+
+void VoiceController::DesktopRunInBrowser(const VoiceCommand& command) {
+  if (!browser_ || !VoiceModeEnabled()) {
+    return;
+  }
+  DesktopShowBrowser();
+  const PageMap map = CurrentMap();
+  const VoiceEnvironment env = Environment();
+  VoiceTurn turn = PlanCommand(command, map, env, state_);
+  heard_ = turn.heard;
+  status_ = turn.status;
+  RunTurn(std::move(turn));
+}
+
+Language VoiceController::DesktopLanguage() const {
+  return language_;
 }
 
 void VoiceController::BrowserActionReads(const std::string& text) {

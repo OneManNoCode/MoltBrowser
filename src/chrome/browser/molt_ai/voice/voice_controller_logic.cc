@@ -950,6 +950,8 @@ class Planner : public TurnPlanner {
       case K::kCheckCalendar:
       case K::kOpenCalendar:
       case K::kWebAnswer:
+      case K::kSwitchApp:
+      case K::kOpenApp:
         PlanBrowserCommand(command, *this);
         break;
     }

@@ -120,6 +120,9 @@ source_set("molt_ai") {
     "//chrome/browser/molt_ai/voice",
     "//chrome/browser/molt_ai/voice:recorded_wav",
 
+    # Whether voice mode can control other apps on this platform.
+    "//chrome/browser/molt_ai/desktop:backend",
+
     # The agent panel's "Type a voice command" field (#molt-voice-mode).
     "//chrome/browser/molt_ai/voice:features",
     "//chrome/browser/molt_ai/voice:voice_controller",

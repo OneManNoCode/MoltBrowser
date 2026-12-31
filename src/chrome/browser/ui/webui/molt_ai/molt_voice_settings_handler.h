@@ -16,6 +16,7 @@
 //   voiceSettingsSetEnabled(cb, bool)
 //   voiceSettingsSetAlwaysListening(cb, bool)
 //   voiceSettingsSetSayWordAloud(cb, bool)
+//   voiceSettingsSetControlOtherApps(cb, bool)
 //   voiceSettingsSetLanguage(cb, "" | "en" | "es")  (no click needed: it
 //     changes no permission; anything else is refused)
 // each resolving with {available, enabled, alwaysListening, sayWordAloud,
@@ -41,7 +42,12 @@ class BrowserWindowInterface;
 class MoltVoiceSettingsHandler : public content::WebUIMessageHandler {
  public:
   // Which setting a message changes.
-  enum class Setting { kEnabled, kAlwaysListening, kSayWordAloud };
+  enum class Setting {
+    kEnabled,
+    kAlwaysListening,
+    kSayWordAloud,
+    kControlOtherApps,
+  };
 
   MoltVoiceSettingsHandler();
   MoltVoiceSettingsHandler(const MoltVoiceSettingsHandler&) = delete;
@@ -57,6 +63,7 @@ class MoltVoiceSettingsHandler : public content::WebUIMessageHandler {
   void HandleSetEnabled(const base::ListValue& args);
   void HandleSetAlwaysListening(const base::ListValue& args);
   void HandleSetSayWordAloud(const base::ListValue& args);
+  void HandleSetControlOtherApps(const base::ListValue& args);
   void HandleSetLanguage(const base::ListValue& args);
 
   // Reads the settings (file I/O, on a worker), then resolves.

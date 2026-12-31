@@ -1049,6 +1049,21 @@ said.
 - `(search the web | search online | search the internet | look it up) and (tell me | find out) {text}`
 - `(look up | search for | search | google) {text} and (tell me | read me) [the answer | what it says | what you find]`
 
+## Other apps
+
+**Bring another app to the front, or come back to the browser, with Control other apps on (Mac).** For example: "switch to the Notes app".
+
+- `(switch to | switch back to | go to | go back to | back to | return to | bring up | show me) [the] (browser | web browser | molt browser | moltbrowser)`
+- `(switch to | switch back to | go to | go back to | change to | jump to | bring up | show me) [the] {text} (app | application)`
+- `(switch to | go to | change to | jump to) [the] (app | application) {text}`
+
+**Open an app, with Control other apps on (Mac).** For example: "open the Calculator app".
+
+- `(open | launch | start | run) [the] {text} (app | application)`
+- `(open | launch | start | run) [the] (app | application) {text}`
+
+## The browser itself
+
 **Take the tabs out of their groups.** For example: "ungroup my tabs".
 
 - `ungroup [all] [my | the | these] tabs`

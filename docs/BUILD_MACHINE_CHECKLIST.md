@@ -4552,6 +4552,34 @@ files (helpers-limits):
   can't delete, rename or make a directory, and a stream it writes is
   counted.
 
+### 7.6 Desktop control (macOS)
+
+docs/design/DESKTOP_CONTROL.md, Phase 1. Voice mode on, molt://ai-settings,
+"Control other apps by voice (Mac)" turned on with a click.
+
+- [ ] The permission: turning it on shows macOS's Accessibility dialog
+  once. Before it is allowed, "click New Note" in Notes says to allow
+  MoltBrowser in System Settings. After: it works without restarting.
+- [ ] Notes: "click New Note" makes a note; "type milk and eggs" types
+  into it; "new line"; "read this" reads the note; "scroll down".
+- [ ] Numbers: in Finder and in Calculator, "show numbers" draws badges on
+  the buttons, over the app, clicks still go to the app; "click 5" (or
+  "5") presses that button; switching to another app by hand and saying
+  anything hides them.
+- [ ] Confirmation: in Mail, "click Send" asks "Should I press Send in
+  Mail?"; "no" sends nothing; "click Send", "yes" sends. Finder's "Empty
+  Trash" asks too.
+- [ ] Refusals: in Keychain Access, Passwords, 1Password and System
+  Settings nothing is read or pressed ("I don't act in ..."); in Terminal
+  "type ls" types nothing ("I only read Terminal"); a password field
+  (Safari's login form, a sign-in sheet) takes no typing, also while
+  another app's password prompt has secure input on.
+- [ ] Apps: "switch to the Notes app", "open the Calculator app" (not
+  running: opens), "go back to the browser"; "open YouTube" from Notes
+  opens the site in the browser.
+- [ ] With the setting off, nothing goes to other apps: the same words act
+  in the browser's page.
+
 ## 8. Leak kit and traffic capture
 
 ### 8.1 The MoltNet leak kit (Linux)

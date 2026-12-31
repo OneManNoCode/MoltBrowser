@@ -253,6 +253,13 @@ enum class VoiceCommandKind : uint8_t {
   // asked |text|, its top results read by the on-device model, and the
   // answer said with its sources.
   kWebAnswer,
+  // Desktop control (docs/design/DESKTOP_CONTROL.md): another app brought
+  // to the front, |text| its name ("switch to the Notes app"; empty: the
+  // browser, "go back to the browser"), or opened ("open the Calculator
+  // app"). The browser checks the name against the running and installed
+  // apps; nothing here is a path.
+  kSwitchApp,
+  kOpenApp,
 };
 
 // kCompareTabs: the window's web tabs compared at most, and the least that
@@ -262,7 +269,7 @@ inline constexpr size_t kMinComparedTabs = 2;
 
 // The last kind, and the number of kinds, for tables and tests.
 inline constexpr VoiceCommandKind kLastVoiceCommandKind =
-    VoiceCommandKind::kWebAnswer;
+    VoiceCommandKind::kOpenApp;
 inline constexpr size_t kVoiceCommandKindCount =
     static_cast<size_t>(kLastVoiceCommandKind) + 1;
 

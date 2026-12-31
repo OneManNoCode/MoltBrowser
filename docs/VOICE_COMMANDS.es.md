@@ -705,6 +705,19 @@ primera que encaja con todo lo que dijiste.
 - `(pregunta a | preguntale a) (internet | la web | la red) {text}`
 - `(busca | buscame) {text} y (dime | cuentame | leeme) [la respuesta | lo que encuentres | que dice]`
 
+## Otras apps
+
+**Trae otra app al frente, o vuelve al navegador, con Controlar otras apps activado (Mac).** Por ejemplo: "cambia a la app Notas".
+
+- `(vuelve al | volver al | regresa al | ve al | ir al | cambia al | pasa al) navegador [web]`
+- `(cambia a | cambiar a | ve a | ir a | pasa a | vuelve a) [la] (app | aplicacion) [de] {text}`
+
+**Abre una app, con Controlar otras apps activado (Mac).** Por ejemplo: "abre la aplicación Calculadora".
+
+- `(abre | abrir | abreme | inicia | iniciar | lanza | ejecuta) [la] (app | aplicacion) [de] {text}`
+
+## El navegador
+
 **Saca las pestañas de sus grupos.** Por ejemplo: "desagrupa mis pestañas".
 
 - `(desagrupa | desagrupar | desagrupame) [todas] [mis | las | estas] pestanas`

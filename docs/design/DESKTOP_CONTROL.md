@@ -1,0 +1,335 @@
+# Desktop control: the whole computer by voice, and by looking
+
+Status: design, Phase 1 in progress (December 2026).
+Builds on [TOUCHLESS_BROWSING.md](TOUCHLESS_BROWSING.md) (the voice loop),
+[AGENT_ACTIONS.md](AGENT_ACTIONS.md) (the agent) and
+[SANDBOXED_INFERENCE.md](SANDBOXED_INFERENCE.md) (the on-device model).
+
+## 1. Why
+
+Voice mode runs the browser without hands. But people's work also lives in
+Mail, Notes, Finder, Slack, Excel and the system's own settings. In
+December 2026 OpenAI shipped Skydive: an agent in the ChatGPT desktop app
+that watches a live video of the whole screen and works any app.
+
+- It streams the screen to OpenAI's servers.
+- It needs a paid plan ($100 or $200 a month, with weekly hour limits).
+- It is driven mainly by typing, with voice on the side.
+
+MoltBrowser's answer keeps what makes it different. Nothing it sees or
+hears leaves the device, it costs nothing to use, and it is voice-first:
+every action can be done by voice alone. Looking at the screen is an
+optional, faster way to point.
+
+The browser stays the strongest place to act. Desktop control extends the
+same voice loop, the same words and the same safety rules to the app in
+front.
+
+## 2. What "done" looks like
+
+- With another app in front, the words that work on a web page work there
+  too: "click Send", "show numbers", "click 7", "type I'll be late",
+  "scroll down", "read this", "what's on my screen".
+- New words for apps: "switch to Notes", "open the Calculator app", "go back
+  to the browser".
+- Pointing without a mouse:
+  - by name ("click Reply");
+  - by number ("show numbers", then "click 12");
+  - by grid ("mouse grid", "5", "2", "click"), for things that have no
+    name, such as a spot on a map or a drawing canvas;
+  - by looking ("look and say", §5).
+- Tasks across apps, planned by the agent: "copy the total from this page
+  into my budget spreadsheet", "attach the newest PDF in Downloads to a
+  reply to Ana". Each risky step needs a "yes".
+- macOS first, then Windows. Linux later (AT-SPI).
+
+### Can voice do every action?
+
+Nearly every one, without a camera:
+
+- **Things with a name** (buttons, menu items, fields, checkboxes, tabs,
+  list rows) come from the accessibility tree every app exposes for screen
+  readers. They are pressed by name or number.
+- **Things with no name** (a point in a photo, a canvas, a map, a game) are
+  reached with the grid. The screen is split into nine numbered squares,
+  then the chosen square into nine, and so on, until the point is exact.
+  Then "click", "double-click", "right-click" or "drag from here … to here".
+- **Keys:** "press command S", "press escape", "press down arrow 3 times".
+- **Text:** dictation with "type …", "new line", "delete the last word",
+  "select all", "copy", "paste".
+
+What voice can't do well is continuous motion: painting, fine dragging,
+games. That is where looking (or the user's own hands) helps.
+
+## 3. Principles
+
+1. **One voice, one set of words.** The same commands act on whatever is in
+   front. The user never switches modes.
+2. **Accessibility tree first, pixels last.** The tree gives names, roles
+   and exact positions, cheaply and locally. It is also how the agent
+   already reads web pages. Screenshots go to the on-device vision model
+   only for what the tree doesn't describe (Phase 3).
+3. **Off by default, turned on with a click.** It needs the operating
+   system's Accessibility permission (and, for looking, the camera). Voice
+   can never turn it on.
+4. **Never leaves the device.** No frames, audio, screen text or actions
+   are sent anywhere.
+5. **Every app's text is untrusted.** A button name, a window title, a
+   document or an email can carry instructions. It is data, never a
+   command (§6).
+6. **Ask before acting where a mistake costs.** Send, delete, pay, buy,
+   quit or anything that can't be undone gets a spoken "yes".
+
+## 4. How it works
+
+### 4.1 Routing by the app in front
+
+The voice loop runs in the browser and keeps listening while another app is
+in front. When a command is heard, the voice controller asks the desktop
+backend which app is frontmost:
+
+- **MoltBrowser in front:** as today.
+- **Another app in front, desktop control on:** commands that make sense
+  for an app go to the desktop controller (`molt_ai/desktop/`): choosing
+  (kChoose), numbers, dictation, scrolling, reading. Browser-only commands
+  ("new tab", "go back") say that they work in the browser and offer
+  "switch to the browser".
+- **Desktop control off:** the browser says once how to turn it on, in
+  settings.
+
+### 4.2 Reading an app
+
+The backend reads the frontmost app's focused window as a tree of
+elements:
+
+- role and subrole, name (title, description or label), value, whether it
+  is enabled, focused or a secure (password) field;
+- its frame in screen coordinates;
+- the actions it supports (press, show menu, increment, decrement…).
+
+**Bounds:** at most 4,000 elements and 40 levels deep, within a time
+budget. Each call to another app has a 0.25 s timeout, so a frozen app
+can't freeze the browser. All of this runs off the UI thread.
+
+**Platforms:**
+
+- **macOS:** the Accessibility API (`AXUIElement`), which needs the
+  Accessibility permission (System Settings → Privacy & Security →
+  Accessibility).
+- **Windows:** UI Automation (Phase 4).
+
+### 4.3 Matching what was said
+
+The element name heard in "click Reply to all" is matched the way the
+page's names are: normalised words, exact over prefix over contained, with
+the phonetic key for near-misses. Two close matches are read back as a
+numbered choice, as on pages.
+
+### 4.4 Acting
+
+- **Press:** the element's own press action. Only if it has none, a mouse
+  click at its centre.
+- **Typing:** into the focused element. First its value is set (fast, and
+  exact for text fields), else the text is typed as keyboard events. Never
+  into a secure field.
+- **Scrolling:** wheel events over the window.
+- **Apps:** switching activates a running app. Opening one launches it from
+  the system's Applications folders, by its name as the system shows it.
+
+### 4.5 Numbers and the grid on screen
+
+A transparent overlay window sits above every app. It takes no clicks,
+can't be focused and is invisible to assistive technology. It draws the
+same yellow badges as on web pages, placed by `voice_overlay_layout.h`.
+The grid is drawn the same way.
+
+## 5. Looking: "look and say", and blinks
+
+### 5.1 How precise a laptop camera is
+
+The built-in camera can track the head well and the eyes roughly:
+
+- **Eyes (iris):** a few degrees of error. At laptop distance that is the
+  size of a large button or a toolbar, not a word or a small icon. It
+  drifts as the head moves and the light changes, and needs a short
+  calibration (look at five dots).
+- **Head:** steadier, but slower to aim. macOS's own Head Pointer
+  (Accessibility → Pointer Control) uses it.
+
+So the eyes alone can't move a cursor precisely. Dedicated eye trackers do
+better (Windows' Eye Control needs one); a webcam doesn't.
+
+### 5.2 Look and say
+
+Looking and talking together are precise, because each covers the other's
+weakness:
+
+1. The cursor (or a soft highlight) follows the user's gaze, smoothed.
+2. The user says what to do: "click", "open this", "type here", "select
+   this", "what is this?".
+3. The browser picks the actionable element nearest the gaze point from the
+   accessibility tree: the target snaps, like a magnet. When two are about
+   equally near, they get numbers ("one or two?").
+
+"Move the cursor here" and "click here" work the same way, at the gaze
+point. "A bit left", "up", "more" nudge it.
+
+### 5.3 Blinks
+
+A double blink (two full blinks of both eyes within 0.7 s) can be "click"
+while the gaze rests on a target. It is off by default even when looking is
+on, for three reasons:
+
+- Natural blinks come in pairs about once a minute, so false clicks happen.
+- Blinking moves the gaze estimate.
+- It is tiring as the only way to click.
+
+**Safeguards:**
+
+- The double blink acts only after the gaze has rested on the same target
+  for 0.4 s.
+- The target is highlighted before it acts.
+- A double blink never confirms a risky action: those always need a spoken
+  "yes".
+
+A long blink (eyes closed for 1 s) can pause looking.
+
+### 5.4 How it is built (Phase 3)
+
+- **Camera:** opened by the browser process through Chromium's video
+  capture service. Frames stay in memory and are dropped once read; none
+  are stored, recorded or sent.
+- **Reading the face:**
+  - macOS: the system's Vision framework (face landmarks, pupils, eye
+    openness). It runs on device and needs no model download.
+  - Windows and Linux: an open-source face landmark model in the sandboxed
+    inference service. MediaPipe's face landmarker (Apache 2.0), via
+    Chromium's TFLite.
+- **Gaze:** a small per-user calibration maps eye and head position to the
+  screen, smoothed with a filter that is steady when still and fast when
+  moving.
+- **The camera light shows** while looking is on. Looking turns off with
+  "stop looking" and whenever the screen locks.
+
+## 6. Safety
+
+An agent that can press anything on the computer is a much bigger target
+than one confined to web pages. It keeps the browser's rules and adds
+more.
+
+- **Apps it never acts in:**
+  - the system's security and login prompts (`SecurityAgent`,
+    `coreautha`, `loginwindow`, the screen saver);
+  - Keychain Access and the Passwords app;
+  - password managers (1Password, Bitwarden, LastPass, Dashlane, KeePassXC
+    and others by bundle id);
+  - System Settings' Privacy & Security, its users and its passwords;
+  - Terminal, iTerm and other shells. A typed command is code: Phase 1
+    reads them but never types or presses there.
+  
+  Reading such a window is also refused, apart from its title.
+- **Fields it never types in:** secure text fields (`AXSecureTextField`),
+  and fields named like passwords, codes, card numbers or PINs. These use
+  the same checks as the agent's credential-field detection.
+- **Confirmation:**
+  - Pressing something whose name means sending, deleting, paying, buying,
+    transferring, publishing, quitting, emptying the trash or erasing
+    (English and Spanish words) needs a spoken "yes" first.
+  - The same applies to any press in a dialog that says it can't be undone.
+- **Untrusted text:**
+  - What the browser reads from an app goes to the on-device model inside
+    the untrusted fence, apart from the user's request.
+  - A name read from an app is spoken as page text, never as the browser's
+    own words.
+- **Never on its own.** Phase 1 acts only on a command the user just said.
+  The agent's tasks across apps (Phase 2) show each step, keep to the apps
+  the task named, and stop at any app above.
+- **The browser itself:** desktop control never presses MoltBrowser's own
+  windows through the desktop path. Its own dialogs keep the voice gesture
+  (TOUCHLESS_BROWSING.md §7.3).
+- **Permission scope:** the OS permission belongs to MoltBrowser.
+  - Phase 1 calls the Accessibility API from the browser process, behind
+    the setting, and only in response to the user's voice.
+  - A separate helper holding the permission, so that a compromised
+    renderer or browser bug can't reach it, is considered for Phase 2 (§9).
+  - The renderer never gets it.
+
+## 7. Privacy
+
+- Screen text, element trees, camera frames and audio stay in memory on
+  the device. Nothing is logged beyond what the voice test log already
+  keeps when the user turns it on (never other apps' text).
+- Not in MoltNet windows. Desktop control is off while a MoltNet window is
+  in front.
+
+## 8. Phases
+
+- **Phase 1 (macOS, this round): voice in the app in front.**
+  - The setting.
+  - The Accessibility permission flow.
+  - Reading the frontmost window.
+  - "click <name>", "show numbers" and "click <number>".
+  - "type …", "scroll", "read this" and "what's on my screen" (in Phase 1
+    the app, the window and what it holds; the on-device model's summary
+    of the window's text, fenced, follows).
+  - "switch to <app>", "open the <app> app", "go back to the browser".
+  - The safety rules of §6.
+
+  Built (`chrome/browser/molt_ai/desktop/`): the rules in
+  `desktop_logic.*` and `desktop_tree.*` (std-only, unit tested and
+  fuzzed by `molt_desktop_tree_fuzzer`), the backend interface and its
+  macOS implementation (`desktop_backend*.{h,cc,mm}`), the commands in
+  `desktop_voice.*` (routed from `VoiceController::PlanAndRunUtterance`),
+  the numbers window (`ui/views/molt_ai/desktop/`), the setting
+  ("Control other apps by voice", `voice_control_other_apps`, changed only
+  by a click), and the grammar (`kSwitchApp`, `kOpenApp`; the rest reuses
+  the page commands' words).
+- **Phase 2: tasks across apps.**
+  - The agent plans across the browser and apps (copy from a page into a
+    spreadsheet; attach a file).
+  - Keys ("press command S").
+  - The mouse grid.
+  - Clipboard commands.
+  - A floating caption bar over every app.
+- **Phase 3: looking.**
+  - Calibration, look and say, magnet targets, nudges.
+  - Optional double blink.
+  - The vision model for what the tree doesn't name.
+- **Phase 4: Windows.** UI Automation, Windows' Voice Access as a
+  reference, and the same overlay.
+
+## 9. Decisions for the owner
+
+1. **Name:** this makes MoltBrowser a voice-controlled assistant for the
+   whole computer, with the browser at its centre (the "touchless" name
+   question).
+2. **A separate helper process for desktop control** (Phase 2): stronger
+   isolation, at the cost of the user granting the permission to a second
+   app in System Settings.
+3. **Whether blinks may click at all** (§5.3), even off by default.
+
+## 10. Testing
+
+- **Unit tests (std-only):** reading and filtering trees, matching names,
+  numbering, the safety rules, and the confirmation words in both
+  languages.
+- **A fake desktop backend** for browser tests: a scripted app tree, so the
+  voice loop's routing, confirmations and readbacks run in
+  `browser_tests` on every build.
+- **The Mac backend:** compiled and launch-checked by the Mac release test.
+  Its real behaviour (TextEdit, Notes, Finder, Calculator) is checked by
+  hand on the build machine (docs/BUILD_MACHINE_CHECKLIST.md).
+- **Fuzzing:** a fuzzer over hostile element trees (names, values, depths,
+  bounds), as for pages.
+
+## 11. Risks
+
+- **Apps with poor accessibility trees** (some Electron and game UIs). The
+  grid, and later the vision model, cover them.
+- **AX calls are slow on huge windows** (a spreadsheet with thousands of
+  cells). Bounded by the element cap, the timeouts and visible-area
+  filtering.
+- **The permission prompt is scary.** The settings page explains exactly
+  what is read and done, before the system's prompt.
+- **Mistaken presses.** Confirmation for risky names, undo where the app
+  supports it, and numbers when unsure.

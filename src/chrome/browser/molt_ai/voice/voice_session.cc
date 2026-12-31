@@ -965,6 +965,7 @@ void VoiceSession::UpdateWordChannel() {
     controller_->SetWordChannelSettings(
         microphone_on_ && echo_ != EchoCancellation::kNone,
         settings_.say_word_aloud);
+    controller_->SetDesktopControl(settings_.control_other_apps);
   }
 }
 

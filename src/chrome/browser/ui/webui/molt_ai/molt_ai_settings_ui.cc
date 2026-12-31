@@ -2795,6 +2795,14 @@ h2[tabindex="-1"]:focus{outline:none !important}
       <div class="desc">To allow a site to use your camera, or to keep a file the browser warned about, you say a word it gives you, such as &ldquo;harbor&rdquo;. Normally the browser says that word aloud only when nothing else can hear it: its own voice is playing and no page is using a microphone. Otherwise it shows the word large at the bottom of the window and says &ldquo;say the word on your screen&rdquo;, and while your screen is shared it gives no word at all. Turn this on if you can&rsquo;t see the word: the browser will always say it. The cost: a page using the microphone, or a program listening to your computer, could hear the word and answer for you.</div>
     </div>
     <div class="field">
+      <label class="toggle">
+        <input type="checkbox" id="voiceControlOtherApps" data-on-change="voiceSetControlOtherApps">
+        <span class="track"></span>
+        <span class="label">Control other apps by voice (Mac)</span>
+      </label>
+      <div class="desc">When another app is in front, what you say acts there: &ldquo;click Reply&rdquo;, &ldquo;show numbers&rdquo;, &ldquo;type hello&rdquo;, &ldquo;read this&rdquo;, &ldquo;switch to the Notes app&rdquo;, &ldquo;go back to the browser&rdquo;. The browser reads the app&rsquo;s window through macOS accessibility, which you allow once in System Settings. Nothing leaves this computer. It never acts in password managers, the keychain, System Settings or the system&rsquo;s password prompts, never types in password fields, only reads terminals, and asks you to say &ldquo;yes&rdquo; before it sends, deletes, pays or buys anything.</div>
+    </div>
+    <div class="field">
       <label class="lbl" for="voiceLanguage">Language</label>
       <select id="voiceLanguage" data-on-change="voiceSetLanguage">
         <option value="">The browser&rsquo;s language</option>

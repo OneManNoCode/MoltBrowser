@@ -10,6 +10,7 @@
 #include "chrome/browser/molt_ai/voice/voice_first_run.h"
 #include "chrome/browser/molt_ai/voice/voice_window_listening.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/views/molt_ai/desktop/desktop_numbers_views.h"
 #include "chrome/browser/ui/views/molt_ai/voice/voice_browser_ui_views.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -36,6 +37,8 @@ VoiceToolbarButton::VoiceToolbarButton(BrowserWindowInterface* browser)
   SetHorizontalAlignment(gfx::ALIGN_CENTER);
   // The browser's own buttons and menus, by voice (voice_browser_ui.h).
   VoiceBrowserUiViews::EnsureInstalled();
+  // The numbers over other apps (desktop control).
+  desktop::DesktopNumbersViews::EnsureInstalled();
   InstallWindowListening();
   session_ = VoiceSession::GetOrCreateForBrowser(browser);
   if (session_) {
