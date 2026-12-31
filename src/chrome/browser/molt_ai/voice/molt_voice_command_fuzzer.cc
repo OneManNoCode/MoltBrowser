@@ -170,7 +170,9 @@ bool CarriesText(K kind) {
          // Saved preferences: what to remember, what to forget.
          kind == K::kRememberPreference || kind == K::kForgetPreference ||
          // The question asked of the web.
-         kind == K::kWebAnswer;
+         kind == K::kWebAnswer ||
+         // The app opened.
+         kind == K::kOpenApp;
 }
 
 // Kinds whose text is said or not ("check my email", "check my email for
@@ -180,7 +182,9 @@ bool MayCarryText(K kind) {
   return CarriesText(kind) || kind == K::kTranslatePage ||
          kind == K::kFindInMemory || kind == K::kRewriteField ||
          kind == K::kCompareTabs || kind == K::kBackgroundTask ||
-         kind == K::kCheckMail || kind == K::kCheckCalendar;
+         kind == K::kCheckMail || kind == K::kCheckCalendar ||
+         // The app switched to; none for "go back to the browser".
+         kind == K::kSwitchApp;
 }
 
 // The text is there when the kind needs it, and only when it may.

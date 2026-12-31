@@ -13,6 +13,7 @@
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/molt_ai/common/molt_settings_file.h"
 #include "chrome/browser/molt_ai/common/molt_user_click.h"
+#include "chrome/browser/molt_ai/desktop/desktop_backend.h"
 #include "chrome/browser/molt_ai/tor/molt_net_profile_id.h"
 #include "chrome/browser/molt_ai/voice/voice_controller.h"
 #include "chrome/browser/molt_ai/voice/voice_controller_features.h"
@@ -54,6 +55,9 @@ std::pair<VoiceModeSettings, bool> ReadChangeWrite(
     case MoltVoiceSettingsHandler::Setting::kSayWordAloud:
       settings.say_word_aloud = value;
       break;
+    case MoltVoiceSettingsHandler::Setting::kControlOtherApps:
+      settings.control_other_apps = value;
+      break;
   }
   const bool ok = molt_ai::voice::WriteVoiceModeSettings(settings);
   return {settings, ok};
@@ -80,6 +84,10 @@ void MoltVoiceSettingsHandler::RegisterMessages() {
   web_ui()->RegisterMessageCallback(
       "voiceSettingsSetSayWordAloud",
       base::BindRepeating(&MoltVoiceSettingsHandler::HandleSetSayWordAloud,
+                          base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "voiceSettingsSetControlOtherApps",
+      base::BindRepeating(&MoltVoiceSettingsHandler::HandleSetControlOtherApps,
                           base::Unretained(this)));
   web_ui()->RegisterMessageCallback(
       "voiceSettingsSetLanguage",
@@ -137,6 +145,9 @@ void MoltVoiceSettingsHandler::OnLanguageRead(std::string callback_id,
   state.Set("enabled", settings.start_with_browser);
   state.Set("alwaysListening", settings.always_listening);
   state.Set("sayWordAloud", settings.say_word_aloud);
+  state.Set("controlOtherApps", settings.control_other_apps);
+  state.Set("canControlOtherApps",
+            molt_ai::desktop::DesktopControlSupported());
   state.Set("listening", session && session->listening());
   state.Set("moltnet",
             molt_ai::tor::IsMoltNetProfile(Profile::FromWebUI(web_ui())));
@@ -172,6 +183,11 @@ void MoltVoiceSettingsHandler::HandleSetAlwaysListening(
 void MoltVoiceSettingsHandler::HandleSetSayWordAloud(
     const base::ListValue& args) {
   HandleSet(args, Setting::kSayWordAloud);
+}
+
+void MoltVoiceSettingsHandler::HandleSetControlOtherApps(
+    const base::ListValue& args) {
+  HandleSet(args, Setting::kControlOtherApps);
 }
 
 void MoltVoiceSettingsHandler::HandleSet(const base::ListValue& args,
@@ -308,6 +324,10 @@ const char kVoiceSettingsJs[] = R"JS(
         s.alwaysListening === true;
     document.getElementById('voiceSayWordAloud').checked =
         s.sayWordAloud === true;
+    var otherApps = document.getElementById('voiceControlOtherApps');
+    otherApps.checked = s.controlOtherApps === true;
+    otherApps.disabled =
+        s.canControlOtherApps !== true && s.controlOtherApps !== true;
     var said = '';
     if (s.error) {
       said = String(s.error);
@@ -351,6 +371,9 @@ const char kVoiceSettingsJs[] = R"JS(
     },
     voiceSetSayWordAloud: function() {
       call('voiceSettingsSetSayWordAloud', !!this.checked);
+    },
+    voiceSetControlOtherApps: function() {
+      call('voiceSettingsSetControlOtherApps', !!this.checked);
     },
     voiceSetLanguage: function() {
       var value = String(this.value);

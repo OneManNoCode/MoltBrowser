@@ -487,6 +487,7 @@ source_set("voice_browser_actions_browser_tests") {
     "//base",
     "//base/test:test_support",
     "//chrome/browser/bookmarks",
+    "//chrome/browser/molt_ai/desktop:test_support",
 
     # A task in the background, with the web agent's scripted model.
     "//chrome/browser/molt_ai:molt_ai_agents",
@@ -913,6 +914,10 @@ source_set("voice_controller") {
   public_deps = [
     ":voice_dialog_manager",
     ":voice_learning_store",
+
+    # Desktop control: commands in the app in front (voice_controller.h
+    # holds a desktop::DesktopVoice).
+    "//chrome/browser/molt_ai/desktop",
     ":voice_loop",
     ":voice_planner",
     ":voice_prompts",

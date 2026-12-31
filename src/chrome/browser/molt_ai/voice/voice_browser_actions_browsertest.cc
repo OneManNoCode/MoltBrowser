@@ -44,6 +44,8 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/scoped_run_loop_timeout.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
+#include "chrome/browser/molt_ai/desktop/desktop_tree.h"
+#include "chrome/browser/molt_ai/desktop/fake_desktop_backend.h"
 #include "chrome/browser/molt_ai/agents/agent_features.h"
 #include "chrome/browser/molt_ai/agents/web_agent.h"
 #include "chrome/browser/molt_ai/runtime/browser_ai_runtime.h"
@@ -965,6 +967,62 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, APlayerInAFrame) {
   EXPECT_TRUE(base::test::RunUntil([&]() {
     return content::EvalJs(frame, "window.events.fullscreen").ExtractBool();
   }));
+}
+
+// Desktop control (desktop/desktop_voice.h), with a fake app in front: the
+// same words act in its window, a risky press waits for "yes", its text is
+// read, and with the setting off nothing goes to the app.
+IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, ControlsTheAppInFront) {
+  Open(Url("/molt_voice/article.html"));
+  auto backend = std::make_unique<desktop::FakeDesktopBackend>();
+  desktop::FakeDesktopBackend* fake = backend.get();
+  desktop::DesktopWindow window;
+  window.app.name = "Mail";
+  window.app.bundle_id = "com.apple.mail";
+  window.app.pid = 4242;
+  window.title = "Inbox";
+  window.bounds = {0, 0, 1000, 800};
+  auto add = [&](desktop::ElementRole role, std::string name,
+                 desktop::DesktopRect bounds) {
+    desktop::DesktopElement element;
+    element.id = static_cast<int>(window.elements.size());
+    element.parent = element.id == 0 ? -1 : 0;
+    element.depth = element.id == 0 ? 0 : 1;
+    element.role = role;
+    element.name = std::move(name);
+    element.bounds = bounds;
+    element.can_press = role == desktop::ElementRole::kButton;
+    window.elements.push_back(std::move(element));
+  };
+  add(desktop::ElementRole::kWindow, "", {0, 0, 1000, 800});
+  add(desktop::ElementRole::kButton, "Reply", {10, 10, 60, 24});
+  add(desktop::ElementRole::kButton, "Send", {80, 10, 60, 24});
+  add(desktop::ElementRole::kStaticText, "Lunch on Friday?", {10, 60, 300, 20});
+  fake->window = window;
+  voice()->SetDesktopBackendForTesting(std::move(backend));
+  tts_.TakeSpoken();
+
+  Say("click Reply");
+  EXPECT_EQ(fake->log, std::vector<std::string>{"press 1"});
+  EXPECT_EQ(tts_.TakeSpoken(), "Pressed Reply.");
+  // The page behind is untouched.
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(),
+            Url("/molt_voice/article.html"));
+
+  Say("click Send");
+  EXPECT_EQ(tts_.TakeSpoken(), "Should I press Send in Mail? Say yes or no.");
+  EXPECT_EQ(fake->log.size(), 1u);
+  Say("yes");
+  EXPECT_EQ(fake->log.back(), "press 2");
+
+  Say("read this page");
+  EXPECT_NE(tts_.TakeSpoken().find("Lunch on Friday?"), std::string::npos);
+
+  // Off: nothing goes to the app.
+  voice()->SetDesktopControl(false);
+  fake->log.clear();
+  Say("click Reply");
+  EXPECT_TRUE(fake->log.empty());
 }
 
 }  // namespace

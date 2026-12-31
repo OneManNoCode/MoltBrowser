@@ -1301,6 +1301,18 @@ void PlanBrowserCommand(const VoiceCommand& command, TurnPlanner& p) {
     case K::kWebAnswer:
       WebAnswer(command, p);
       return;
+    case K::kSwitchApp:
+    case K::kOpenApp:
+      // Desktop control (desktop/desktop_voice.h) takes these when it is on;
+      // here it is off, or this computer doesn't have it.
+      if (command.kind == K::kSwitchApp && command.text.empty()) {
+        p.Say("You're in the browser.");
+        return;
+      }
+      p.Say(
+          "To switch and open apps by voice, turn on Control other apps in "
+          "voice settings. It works on a Mac.");
+      return;
     case K::kReopenTab:
       p.Add(BrowserStep(BrowserAction::kReopenTab));
       p.Status("Reopening the closed tab");

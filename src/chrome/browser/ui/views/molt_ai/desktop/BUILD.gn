@@ -1,0 +1,23 @@
+# Copyright 2026 GenEye AI Labs Inc.
+# Licensed under GPLv3. See LICENSE file.
+
+# Desktop control's numbers over another app's window
+# (docs/design/DESKTOP_CONTROL.md §4.5), installed by the Voice button.
+source_set("numbers") {
+  sources = [
+    "desktop_numbers_views.cc",
+    "desktop_numbers_views.h",
+  ]
+  public_deps = [ "//chrome/browser/molt_ai/desktop:backend" ]
+  deps = [
+    "//base",
+    "//cc/paint",
+    "//chrome/browser/ui/views/molt_ai/voice:layout",
+    "//chrome/browser/ui/views/molt_ai/voice:views",
+    "//ui/base",
+    "//ui/base/metadata",
+    "//ui/gfx",
+    "//ui/gfx/geometry",
+    "//ui/views",
+  ]
+}

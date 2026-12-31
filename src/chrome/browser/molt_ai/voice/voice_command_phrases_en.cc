@@ -555,6 +555,20 @@ constexpr CommandPattern kPatterns[] = {
     {K::kSkipForward, "(skip|jump) [by] {seconds?}"},
     {K::kSkipForward, "forward {seconds}"},
 
+    // --- Other apps (desktop control) ---------------------------------------
+    // Before "go back" and "switch to {tab}": "go back to the browser",
+    // "switch to the Notes app".
+    {K::kSwitchApp,
+     "(switch to|switch back to|go to|go back to|back to|return to|bring "
+     "up|show me) [the] (browser|web browser|molt browser|moltbrowser)"},
+    {K::kSwitchApp,
+     "(switch to|switch back to|go to|go back to|change to|jump to|bring "
+     "up|show me) [the] {text} (app|application)"},
+    {K::kSwitchApp,
+     "(switch to|go to|change to|jump to) [the] (app|application) {text}"},
+    {K::kOpenApp, "(open|launch|start|run) [the] {text} (app|application)"},
+    {K::kOpenApp, "(open|launch|start|run) [the] (app|application) {text}"},
+
     // --- Going places -------------------------------------------------------
     {K::kHome,
      "(go home|take me home|home|home page|homepage|go to [the] home page|"
@@ -1170,6 +1184,13 @@ constexpr CommandInfo kInfos[] = {
      "Ask the web: the top results of your search engine are read by the "
      "on-device AI, and the answer is said with its sources.",
      "find out when the Louvre opens"},
+    {K::kSwitchApp, "Other apps",
+     "Bring another app to the front, or come back to the browser, with "
+     "Control other apps on (Mac).",
+     "switch to the Notes app"},
+    {K::kOpenApp, "Other apps",
+     "Open an app, with Control other apps on (Mac).",
+     "open the Calculator app"},
     {K::kUngroupTabs, "The browser itself",
      "Take the tabs out of their groups.", "ungroup my tabs"},
     {K::kRemoveBookmark, "The browser itself", "Remove this page's bookmark.",

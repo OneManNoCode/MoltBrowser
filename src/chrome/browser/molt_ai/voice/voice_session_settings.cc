@@ -23,6 +23,8 @@ VoiceModeSettings ReadVoiceModeSettings() {
       values->FindBool(kVoiceAlwaysListeningSettingsKey).value_or(false);
   settings.say_word_aloud =
       values->FindBool(kVoiceSayWordAloudSettingsKey).value_or(false);
+  settings.control_other_apps =
+      values->FindBool(kVoiceControlOtherAppsSettingsKey).value_or(false);
   return settings;
 }
 
@@ -31,6 +33,7 @@ bool WriteVoiceModeSettings(const VoiceModeSettings& settings) {
   changes.Set(kVoiceModeSettingsKey, settings.start_with_browser);
   changes.Set(kVoiceAlwaysListeningSettingsKey, settings.always_listening);
   changes.Set(kVoiceSayWordAloudSettingsKey, settings.say_word_aloud);
+  changes.Set(kVoiceControlOtherAppsSettingsKey, settings.control_other_apps);
   return SetMoltSettings(changes);
 }
 

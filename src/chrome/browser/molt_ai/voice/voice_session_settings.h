@@ -15,6 +15,11 @@
 //                             channel"); default false: it is then said
 //                             only where nothing else can hear it, and
 //                             otherwise shown
+//   "voice_control_other_apps" voice commands act in the app in front when
+//                             it isn't the browser (DESKTOP_CONTROL.md):
+//                             reading its window through the system's
+//                             accessibility interface and pressing and
+//                             typing in it; default false. macOS only so far
 //
 // molt://ai-settings ("Voice mode", behind chrome://flags/#molt-voice-mode)
 // changes them; voice_session.h reads them.
@@ -29,11 +34,14 @@ inline constexpr char kVoiceModeSettingsKey[] = "voice_mode";
 inline constexpr char kVoiceAlwaysListeningSettingsKey[] =
     "voice_always_listening";
 inline constexpr char kVoiceSayWordAloudSettingsKey[] = "voice_say_word_aloud";
+inline constexpr char kVoiceControlOtherAppsSettingsKey[] =
+    "voice_control_other_apps";
 
 struct VoiceModeSettings {
   bool start_with_browser = false;
   bool always_listening = false;
   bool say_word_aloud = false;
+  bool control_other_apps = false;
 
   friend bool operator==(const VoiceModeSettings&,
                          const VoiceModeSettings&) = default;
@@ -44,7 +52,7 @@ struct VoiceModeSettings {
 // (common/molt_settings_file.h), which sees every change posted before.
 VoiceModeSettings ReadVoiceModeSettings();
 
-// Blocking (file I/O), on MoltSettingsFileTaskRunner() only. Sets the three
+// Blocking (file I/O), on MoltSettingsFileTaskRunner() only. Sets the four
 // keys and keeps every other one, atomically. False, and nothing written, if
 // settings.json exists but isn't a JSON object (it is left for the user to
 // fix), or if it can't be written.

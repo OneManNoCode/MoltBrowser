@@ -162,6 +162,8 @@ constexpr std::array<std::string_view, kVoiceCommandKindCount> kKindNames = {
     "forget_preferences",
     "list_preferences",
     "web_answer",
+    "switch_app",
+    "open_app",
 };
 
 // --- Patterns ---------------------------------------------------------------
@@ -1296,6 +1298,8 @@ bool ActsOnTheBrowser(VoiceCommandKind kind) {
     case K::kCheckCalendar:
     case K::kOpenCalendar:
     case K::kWebAnswer:
+    case K::kSwitchApp:
+    case K::kOpenApp:
       return true;
     default:
       return false;

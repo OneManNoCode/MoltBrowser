@@ -1575,6 +1575,66 @@ constexpr SpokenAnswer kAnswers[] = {
     {"The top results didn't answer {0}. They're open in this tab.",
      "Los primeros resultados no respondían {0}. Están abiertos en esta "
      "pestaña."},
+    // Desktop control: commands in the app in front (desktop_voice.h).
+    {"I can't find anything to press in it.",
+     "No encuentro nada que pulsar ahí."},
+    {"It has {0} things to press and {1} text fields. Say show numbers to "
+     "see them, or read this to hear its text.",
+     "Tiene {0} cosas que pulsar y {1} campos de texto. Di muestra los "
+     "números para verlos, o lee esto para oír su texto."},
+    {"You're in {0}, in the window {1}.", "Estás en {0}, en la ventana {1}."},
+    {"You're in {0}.", "Estás en {0}."},
+    {"Another app came to the front, so I stopped.",
+     "Otra app pasó al frente, así que paré."},
+    {"Back in the browser.", "De vuelta en el navegador."},
+    {"I can't find an app called {0}.", "No encuentro una app llamada {0}."},
+    {"I can't find any text in this window.",
+     "No encuentro texto en esta ventana."},
+    {"I can't find anything to press in {0}.",
+     "No encuentro nada que pulsar en {0}."},
+    {"I can't find that in {0}. Say show numbers to see what I can press.",
+     "No lo encuentro en {0}. Di muestra los números para ver lo que puedo "
+     "pulsar."},
+    {"I can't read this app's window. Some apps don't share it.",
+     "No puedo leer la ventana de esta app. Algunas apps no la comparten."},
+    {"I don't act in {0}: it holds passwords or system settings. Use the "
+     "keyboard there, or say go back to the browser.",
+     "No actúo en {0}: guarda contraseñas o ajustes del sistema. Usa el "
+     "teclado ahí, o di vuelve al navegador."},
+    {"I found more than one: {0}. Say show numbers, then the number.",
+     "Encontré más de uno: {0}. Di muestra los números, y luego el número."},
+    {"I only read {0}; I don't press or type there.",
+     "En {0} solo leo; ahí no pulso ni escribo."},
+    {"Okay, I didn't press it.", "De acuerdo, no lo pulsé."},
+    {"Say a number.", "Di un número."},
+    {"Say read, then a number.", "Di lee, y luego un número."},
+    {"Say switch to, then the app's name.",
+     "Di cambia a, y luego el nombre de la app."},
+    {"Say type, then the words.", "Di escribe, y luego las palabras."},
+    {"Should I press {0} in {1}? Say yes or no.",
+     "¿Pulso {0} en {1}? Di sí o no."},
+    {"That didn't work in this app.", "Eso no funcionó en esta app."},
+    {"That works in the browser. Say go back to the browser first.",
+     "Eso funciona en el navegador. Primero di vuelve al navegador."},
+    {"That's a password or code field. I don't type there; use the "
+     "keyboard.",
+     "Es un campo de contraseña o código. Ahí no escribo; usa el teclado."},
+    {"The numbers changed. Say the number again.",
+     "Los números cambiaron. Di el número otra vez."},
+    {"The window changed. Say it again.", "La ventana cambió. Dilo otra vez."},
+    {"There's no number {0} here. Say show numbers to see them.",
+     "Aquí no hay número {0}. Di muestra los números para verlos."},
+    {"To control other apps, allow MoltBrowser in System Settings, Privacy "
+     "and Security, Accessibility. Then say it again.",
+     "Para controlar otras apps, permite MoltBrowser en Ajustes del "
+     "Sistema, Privacidad y seguridad, Accesibilidad. Luego dilo otra vez."},
+    {"To switch and open apps by voice, turn on Control other apps in "
+     "voice settings. It works on a Mac.",
+     "Para cambiar de app y abrir apps por voz, activa Controlar otras "
+     "apps en los ajustes de voz. Funciona en un Mac."},
+    {"You're in the browser.", "Estás en el navegador."},
+    {"In {0}. Say type, then the words.",
+     "En {0}. Di escribe, y luego las palabras."},
 };
 
 }  // namespace

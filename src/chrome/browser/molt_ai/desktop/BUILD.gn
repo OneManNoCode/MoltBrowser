@@ -1,0 +1,98 @@
+# Copyright 2026 GenEye AI Labs Inc.
+# Licensed under GPLv3. See LICENSE file.
+
+# Desktop control: voice commands in the app in front
+# (docs/design/DESKTOP_CONTROL.md).
+
+import("//testing/libfuzzer/fuzzer_test.gni")
+
+# The rules: which apps, which fields, what needs a "yes", what gets a
+# number, which commands go to the app in front. Std-only, so
+# molt_ai_unittests and a standalone harness build the same code.
+source_set("desktop_logic") {
+  sources = [
+    "desktop_logic.cc",
+    "desktop_logic.h",
+    "desktop_tree.cc",
+    "desktop_tree.h",
+  ]
+  public_deps = [
+    "//chrome/browser/molt_ai/voice:spoken_choice",
+    "//chrome/browser/molt_ai/voice:voice_command",
+  ]
+  deps = [ "//chrome/browser/molt_ai/voice:page_map" ]
+}
+
+# The operating system's side (desktop_backend.h): macOS reads and acts
+# through the accessibility interface; the other platforms have none yet.
+source_set("backend") {
+  sources = [
+    "desktop_backend.cc",
+    "desktop_backend.h",
+  ]
+  public_deps = [
+    ":desktop_logic",
+    "//base",
+    "//build:buildflag_header_h",
+  ]
+  if (is_mac) {
+    sources += [ "desktop_backend_mac.mm" ]
+    frameworks = [
+      "AppKit.framework",
+      "ApplicationServices.framework",
+      "Carbon.framework",
+      "CoreFoundation.framework",
+      "CoreGraphics.framework",
+    ]
+  }
+}
+
+# The commands, for a window's voice controller (desktop_voice.h).
+source_set("desktop") {
+  sources = [
+    "desktop_voice.cc",
+    "desktop_voice.h",
+  ]
+  public_deps = [
+    ":backend",
+    ":desktop_logic",
+    "//base",
+  ]
+  deps = [ "//chrome/browser/molt_ai/voice:page_map" ]
+}
+
+source_set("test_support") {
+  testonly = true
+  sources = [
+    "fake_desktop_backend.cc",
+    "fake_desktop_backend.h",
+  ]
+  public_deps = [ ":backend" ]
+}
+
+# Picked up by //chrome/browser/molt_ai/test:molt_ai_unittests.
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "desktop_logic_unittest.cc",
+    "desktop_voice_unittest.cc",
+  ]
+  deps = [
+    ":desktop",
+    ":desktop_logic",
+    ":test_support",
+    "//testing/gtest",
+  ]
+}
+
+# Another app's window as a hostile app could describe it. See
+# docs/FUZZING.md.
+fuzzer_test("molt_desktop_tree_fuzzer") {
+  sources = [ "molt_desktop_tree_fuzzer.cc" ]
+  deps = [
+    ":desktop_logic",
+    "//base",
+  ]
+  seed_corpus = "corpus/molt_desktop_tree_fuzzer"
+  libfuzzer_options = [ "max_len=16384" ]
+}

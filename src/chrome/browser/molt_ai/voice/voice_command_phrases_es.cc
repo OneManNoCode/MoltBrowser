@@ -558,6 +558,19 @@ constexpr CommandPattern kPatterns[] = {
      "{seconds?}"},
     {K::kSkipForward, "(salta|saltar|saltate) {seconds?}"},
 
+    // --- Otras apps (control del escritorio) -------------------------------
+    // Antes de "vuelve" y "cambia a {tab}": "vuelve al navegador", "cambia
+    // a la app Notas".
+    {K::kSwitchApp,
+     "(vuelve al|volver al|regresa al|ve al|ir al|cambia al|pasa al) "
+     "navegador [web]"},
+    {K::kSwitchApp,
+     "(cambia a|cambiar a|ve a|ir a|pasa a|vuelve a) [la] (app|aplicacion) "
+     "[de] {text}"},
+    {K::kOpenApp,
+     "(abre|abrir|abreme|inicia|iniciar|lanza|ejecuta) [la] (app|aplicacion) "
+     "[de] {text}"},
+
     // --- Going places -------------------------------------------------------
     {K::kHome,
      "(ve a inicio|ir a inicio|inicio|pagina de inicio|pagina "
@@ -1197,6 +1210,13 @@ constexpr CommandInfo kInfos[] = {
      "Pregunta a la web: la IA del dispositivo lee los primeros resultados "
      "de tu buscador y dice la respuesta con sus fuentes.",
      "averigua a qué hora abre el Louvre"},
+    {K::kSwitchApp, "Otras apps",
+     "Trae otra app al frente, o vuelve al navegador, con Controlar otras "
+     "apps activado (Mac).",
+     "cambia a la app Notas"},
+    {K::kOpenApp, "Otras apps",
+     "Abre una app, con Controlar otras apps activado (Mac).",
+     "abre la aplicación Calculadora"},
     {K::kUngroupTabs, "El navegador", "Saca las pestañas de sus grupos.",
      "desagrupa mis pestañas"},
     {K::kRemoveBookmark, "El navegador", "Quita el marcador de esta página.",
