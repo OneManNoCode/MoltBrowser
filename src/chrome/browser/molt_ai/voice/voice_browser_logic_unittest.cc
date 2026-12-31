@@ -8,6 +8,7 @@
 
 #include "chrome/browser/molt_ai/voice/voice_browser_logic.h"
 
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -1987,11 +1988,13 @@ TEST(VoicePageKeysTest, NotInAPasswordField) {
               "reads passwords, card numbers or codes.")
         << said;
   }
-  // Moving on is fine.
-  const VoiceStep* step = BrowserStep(c.Say("press tab"));
+  // Moving on is fine. (Each turn is kept: its steps live in it.)
+  VoiceTurn turn = c.Say("press tab");
+  const VoiceStep* step = BrowserStep(turn);
   ASSERT_TRUE(step);
   EXPECT_EQ(step->browser_action, BA::kPressPageKey);
-  step = BrowserStep(c.Say("select all"));
+  turn = c.Say("select all");
+  step = BrowserStep(turn);
   ASSERT_TRUE(step);
   EXPECT_EQ(step->browser_action, BA::kEditCommand);
 }
@@ -2050,6 +2053,274 @@ TEST(VoicePageKeysTest, AThingNamedLikeAnEditWord) {
   EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kEditCommand);
 }
 
+// A page of |names|: buttons, but a link where the name begins with '/'
+// ("/All" is a link "All"), a check box with '+', a text field with '_'.
+PageTree PageOf(std::initializer_list<std::string_view> names) {
+  TreeBuilder b("Page");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Page", 0);
+  const uint32_t main = b.Add(root, PageRole::kMain, "", 0);
+  b.Heading(main, 1, "Page");
+  int links = 0;
+  for (std::string_view name : names) {
+    const std::string_view rest = name.substr(1);
+    switch (name.front()) {
+      case '/':
+        b.Link(main, rest, "https://page.example/" + std::to_string(++links));
+        break;
+      case '+':
+        b.Add(main, PageRole::kCheckBox, rest, kStateFocusable);
+        break;
+      case '_':
+        b.Add(main, PageRole::kTextField, rest, kField);
+        break;
+      default:
+        b.Button(main, name);
+        break;
+    }
+  }
+  return b.Take();
+}
+
+// More things named like an edit word or the grid: a mail list's "Select
+// all" check box, a search's "All" tab, the one "Copy" with the numbers
+// showing, a "Grid view" toggle. With a text field focused, the edit
+// words are the edit commands.
+TEST(VoicePageKeysTest, MoreThingsNamedLikeAnEditWord) {
+  Conversation mail(
+      BuildPageMap(PageOf({"+Select all", "Archive", "_Search mail"})), Env());
+  VoiceTurn turn = mail.Say("select all");
+  ASSERT_TRUE(FindStep(turn, SK::kPress));
+  EXPECT_EQ(FindStep(turn, SK::kPress)->text, "Select all");
+  EXPECT_EQ(Said(turn), "Pressed Select all.");
+  mail.Say("click search mail");
+  turn = mail.Say("select all");
+  EXPECT_FALSE(FindStep(turn, SK::kPress));
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kEditCommand);
+
+  Conversation search(BuildPageMap(PageOf({"/All", "/Images", "/News"})),
+                      Env());
+  turn = search.Say("select all");
+  ASSERT_TRUE(FindStep(turn, SK::kPress));
+  EXPECT_EQ(FindStep(turn, SK::kPress)->text, "All");
+  // Not what other words would name: "select all the text" is the page's.
+  turn = search.Say("select all the text");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kEditCommand);
+
+  Conversation mail_es(BuildPageMap(PageOf({"+Seleccionar todo", "Archivar"})),
+                       Env(Language::kSpanish));
+  turn = mail_es.Say("selecciona todo");
+  ASSERT_TRUE(FindStep(turn, SK::kPress));
+  EXPECT_EQ(FindStep(turn, SK::kPress)->text, "Seleccionar todo");
+  EXPECT_EQ(Said(turn), "He pulsado Seleccionar todo.");
+  Conversation search_es(BuildPageMap(PageOf({"/Todo", "/Imágenes"})),
+                         Env(Language::kSpanish));
+  turn = search_es.Say("selecciona todo");
+  ASSERT_TRUE(FindStep(turn, SK::kPress));
+  EXPECT_EQ(FindStep(turn, SK::kPress)->text, "Todo");
+
+  // The one "Copy", with the numbers showing too; in a field, the copy.
+  Conversation docs(
+      BuildPageMap(PageOf({"Copy", "/Next page", "_Search docs"})), Env());
+  docs.Say("show numbers");
+  ASSERT_TRUE(docs.state().numbers_shown);
+  turn = docs.Say("copy");
+  ASSERT_TRUE(FindStep(turn, SK::kPress));
+  EXPECT_EQ(Said(turn), "Pressed Copy.");
+  docs.Say("click search docs");
+  docs.Say("show numbers");
+  turn = docs.Say("copy");
+  EXPECT_FALSE(FindStep(turn, SK::kPress));
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->browser_action, BA::kEditCommand);
+
+  // A view toggle named with "grid", with the numbers showing too; two of
+  // them, or the mouse grid named, the grid's answer.
+  Conversation files(BuildPageMap(PageOf({"Grid view", "List view"})), Env());
+  for (std::string_view said :
+       {"show grid", "show the grid", "show me the grid"}) {
+    turn = files.Say(said);
+    ASSERT_TRUE(FindStep(turn, SK::kPress)) << said;
+    EXPECT_EQ(FindStep(turn, SK::kPress)->text, "Grid view") << said;
+    EXPECT_EQ(Said(turn), "Pressed Grid view.") << said;
+  }
+  files.Say("show numbers");
+  ASSERT_TRUE(FindStep(files.Say("show grid"), SK::kPress));
+  const std::string_view kGridAnswer =
+      "The mouse grid is for other apps, with Control other apps on (Mac). "
+      "On a web page, say show numbers.";
+  EXPECT_EQ(Said(files.Say("show the mouse grid")), kGridAnswer);
+  Conversation two(BuildPageMap(PageOf({"Grid view", "Grid settings"})), Env());
+  EXPECT_EQ(Said(two.Say("show grid")), kGridAnswer);
+  // A link is no view toggle: a headline about a power grid stays a link.
+  Conversation news(
+      BuildPageMap(PageOf({"/Power grid fails in Texas", "/Weather"})), Env());
+  EXPECT_EQ(Said(news.Say("show grid")), kGridAnswer);
+  Conversation files_es(
+      BuildPageMap(PageOf({"Vista de cuadrícula", "Vista de lista"})),
+      Env(Language::kSpanish));
+  turn = files_es.Say("muestra la cuadrícula");
+  ASSERT_TRUE(FindStep(turn, SK::kPress));
+  EXPECT_EQ(FindStep(turn, SK::kPress)->text, "Vista de cuadrícula");
+}
+
+// A quiz or a survey: buttons "Option 1" to "Option 3" (or "Opción").
+PageTree QuizPage(Language language) {
+  const bool es = language == Language::kSpanish;
+  TreeBuilder b("Quiz");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Quiz", 0);
+  const uint32_t main = b.Add(root, PageRole::kMain, "", 0);
+  b.Heading(main, 1, es ? "Pregunta 3" : "Question 3");
+  for (std::string_view option : {"Option 1", "Option 2", "Option 3",
+                                  "Opción 1", "Opción 2", "Opción 3"}) {
+    if (option.starts_with("Opci") == es) {
+      b.Button(main, option);
+    }
+  }
+  return b.Take();
+}
+
+// "Press option 2", "pulsa la opción 2": the quiz's "Option 2", as before
+// keys were commands; said "alt" or as a key, keys.
+TEST(VoicePageKeysTest, OptionAndANumberIsAThingOnThePage) {
+  Conversation c(BuildPageMap(QuizPage(Language::kEnglish)), Env());
+  for (std::string_view said : {"press option 2", "tap option 2",
+                                "press the option 2", "press option two"}) {
+    const VoiceTurn turn = c.Say(said);
+    EXPECT_FALSE(BrowserStep(turn)) << said;
+    ASSERT_TRUE(FindStep(turn, SK::kPress)) << said;
+    EXPECT_EQ(FindStep(turn, SK::kPress)->text, "Option 2") << said;
+    EXPECT_EQ(Said(turn), "Pressed Option 2.") << said;
+  }
+  for (std::string_view said : {"press alt 2", "press the option 2 key"}) {
+    const VoiceTurn turn = c.Say(said);
+    EXPECT_FALSE(FindStep(turn, SK::kPress)) << said;
+    EXPECT_EQ(Said(turn), "To type on a web page, say type, then the words.")
+        << said;
+  }
+  // "A" and "one", which the choice grammar drops, name nothing: the keys,
+  // as before, never the AI planner, nor words typed into a field.
+  Conversation field(BuildPageMap(PageOf({"_Message", "Option B"})), Env());
+  field.Say("click message");
+  for (Conversation* page : {&c, &field}) {
+    for (std::string_view said : {"press option a", "press option one"}) {
+      const VoiceTurn turn = page->Say(said);
+      EXPECT_FALSE(FindStep(turn, SK::kToPlanner)) << said;
+      EXPECT_FALSE(FindStep(turn, SK::kSetText)) << said;
+      EXPECT_FALSE(FindStep(turn, SK::kPress)) << said;
+      EXPECT_EQ(Said(turn), "To type on a web page, say type, then the words.")
+          << said;
+    }
+  }
+  const VoiceTurn option_b = field.Say("press option b");
+  ASSERT_TRUE(FindStep(option_b, SK::kPress));
+  EXPECT_EQ(FindStep(option_b, SK::kPress)->text, "Option B");
+
+  Conversation es(BuildPageMap(QuizPage(Language::kSpanish)),
+                  Env(Language::kSpanish));
+  const struct {
+    std::string_view said;
+    std::string_view name;
+  } kSpanish[] = {
+      {"pulsa la opción 2", "Opción 2"},
+      {"toca la opción 1", "Opción 1"},
+      {"presiona la opción 3", "Opción 3"},
+  };
+  for (const auto& test : kSpanish) {
+    const VoiceTurn turn = es.Say(test.said);
+    ASSERT_TRUE(FindStep(turn, SK::kPress)) << test.said;
+    EXPECT_EQ(FindStep(turn, SK::kPress)->text, test.name) << test.said;
+    EXPECT_EQ(Said(turn), "He pulsado " + std::string(test.name) + ".")
+        << test.said;
+  }
+}
+
+// A key's bare name said with the verb alone is the thing on the page
+// named so, when there is one (vote buttons "Up" and "Down", a link
+// "Arriba", an age gate's "Enter"); else, or said as a key, in a text
+// field or with a count, the key.
+TEST(VoicePageKeysTest, AKeysBareNameNamesAThing) {
+  TreeBuilder b("Post");
+  const uint32_t root =
+      b.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Post", 0);
+  const uint32_t main = b.Add(root, PageRole::kMain, "", 0);
+  b.Heading(main, 1, "Are you 18?");
+  b.Button(main, "Up");
+  b.Button(main, "Down");
+  b.Button(main, "Enter");
+  b.Add(main, PageRole::kTextField, "Reply", kField);
+  Conversation c(BuildPageMap(b.Take()), Env());
+  const struct {
+    std::string_view said;
+    std::string_view name;
+  } kCases[] = {
+      {"press up", "Up"},     {"tap down", "Down"},    {"press the up", "Up"},
+      {"tap enter", "Enter"}, {"push enter", "Enter"},
+  };
+  for (const auto& test : kCases) {
+    const VoiceTurn turn = c.Say(test.said);
+    EXPECT_FALSE(BrowserStep(turn)) << test.said;
+    ASSERT_TRUE(FindStep(turn, SK::kPress)) << test.said;
+    EXPECT_EQ(FindStep(turn, SK::kPress)->text, test.name) << test.said;
+  }
+  // Said as a key, with "arrow" or a count: the key.
+  for (std::string_view said :
+       {"press the up key", "press up arrow", "press up twice"}) {
+    const VoiceTurn turn = c.Say(said);
+    EXPECT_FALSE(FindStep(turn, SK::kPress)) << said;
+    ASSERT_TRUE(BrowserStep(turn)) << said;
+    EXPECT_EQ(BrowserStep(turn)->index, static_cast<int>(KeyName::kUp)) << said;
+  }
+  // With a modifier too (one for other apps).
+  EXPECT_FALSE(FindStep(c.Say("press shift up"), SK::kPress));
+  // With the numbers showing too.
+  c.Say("show numbers");
+  ASSERT_TRUE(c.state().numbers_shown);
+  ASSERT_TRUE(FindStep(c.Say("press down"), SK::kPress));
+  // In a text field the keys are meant.
+  c.Say("click reply");
+  VoiceTurn turn = c.Say("press up");
+  EXPECT_FALSE(FindStep(turn, SK::kPress));
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->index, static_cast<int>(KeyName::kUp));
+  turn = c.Say("tap enter");
+  EXPECT_FALSE(FindStep(turn, SK::kPress));
+  EXPECT_TRUE(FindStep(turn, SK::kSubmit) || turn.state.confirming);
+
+  // Nothing so named: the keys, as before.
+  Conversation video(BuildPageMap(VideoPage()), Env());
+  turn = video.Say("press up");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->index, static_cast<int>(KeyName::kUp));
+  EXPECT_EQ(Said(turn), "Pressed Up Arrow.");
+  turn = video.Say("tap enter");
+  EXPECT_FALSE(FindStep(turn, SK::kPress));
+  ASSERT_TRUE(turn.state.confirming);
+  EXPECT_EQ(turn.state.confirm_steps.front().kind, SK::kSubmit);
+
+  // "Pulsa arriba": the Arriba link.
+  TreeBuilder news("Noticias");
+  const uint32_t news_root =
+      news.Add(TreeBuilder::kRoot, PageRole::kRootWebArea, "Noticias", 0);
+  const uint32_t news_main = news.Add(news_root, PageRole::kMain, "", 0);
+  news.Heading(news_main, 1, "Noticias");
+  news.Link(news_main, "Arriba", "https://news.example/#top");
+  news.Link(news_main, "Contacto", "https://news.example/contacto");
+  Conversation es(BuildPageMap(news.Take()), Env(Language::kSpanish));
+  turn = es.Say("pulsa arriba");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_TRUE(FindStep(turn, SK::kPress) || FindStep(turn, SK::kNavigate));
+  turn = es.Say("pulsa abajo");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->index, static_cast<int>(KeyName::kDown));
+  turn = es.Say("pulsa flecha arriba");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(BrowserStep(turn)->index, static_cast<int>(KeyName::kUp));
+}
+
 TEST(VoicePageKeysTest, TheKeysAPageGets) {
   Conversation c(BuildPageMap(VideoPage()), Env());
   VoiceTurn turn = c.Say("press escape");
@@ -2076,9 +2347,9 @@ TEST(VoicePageKeysTest, TheKeysAPageGets) {
 
   for (std::string_view said :
        {"press tab twice", "press page down", "press the home key",
-        "press the end key", "press backspace twice",
-        "press the forward delete key", "press space", "press up"}) {
-    step = BrowserStep(c.Say(said));
+        "press the end key", "press space", "press up"}) {
+    turn = c.Say(said);
+    step = BrowserStep(turn);
     ASSERT_TRUE(step) << said;
     EXPECT_EQ(step->browser_action, BA::kPressPageKey) << said;
   }
@@ -2101,6 +2372,70 @@ TEST(VoicePageKeysTest, TheKeysAPageGets) {
   turn = c.Say("press return 3 times");
   EXPECT_FALSE(BrowserStep(turn));
   EXPECT_EQ(Said(turn), "On a web page I press Enter only once.");
+}
+
+// The deletes outside a text field delete what the page has selected (a
+// web mail's message, a drive's file): asked first, as desktop control
+// asks in an app. In a text field they delete text, at once.
+TEST(VoicePageKeysTest, DeletesOutsideATextFieldAskFirst) {
+  Conversation c(BuildPageMap(VideoPage()), Env());
+  ASSERT_EQ(c.map().focused_item, 0);
+  const struct {
+    std::string_view said;
+    std::string_view question;
+  } kCases[] = {
+      {"press the delete key", "Say yes to press Delete, or no to cancel."},
+      {"press backspace twice",
+       "Say yes to press Delete 2 times, or no to cancel."},
+      {"press delete twice",
+       "Say yes to press Delete 2 times, or no to cancel."},
+      {"press the forward delete key",
+       "Say yes to press Forward Delete, or no to cancel."},
+  };
+  for (const auto& test : kCases) {
+    const VoiceTurn turn = c.Say(test.said);
+    EXPECT_FALSE(BrowserStep(turn)) << test.said;
+    EXPECT_TRUE(turn.state.confirming) << test.said;
+    EXPECT_EQ(Said(turn), test.question) << test.said;
+    EXPECT_FALSE(BrowserStep(c.Say("no"))) << test.said;
+  }
+  c.Say("press the delete key");
+  VoiceTurn turn = c.Say("yes");
+  const VoiceStep* step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->browser_action, BA::kPressPageKey);
+  EXPECT_EQ(step->index, static_cast<int>(KeyName::kDelete));
+  EXPECT_EQ(step->count, 1);
+  EXPECT_EQ(Said(turn), "Pressed Delete.");
+
+  // On a focused button too.
+  Conversation button(BuildPageMap(SignInPage(false, /*button_focused=*/true)),
+                      Env());
+  turn = button.Say("press the delete key");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_TRUE(turn.state.confirming);
+
+  // In a text field, at once.
+  c.Say("click comment");
+  turn = c.Say("press backspace twice");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->index, static_cast<int>(KeyName::kDelete));
+  EXPECT_EQ(step->count, 2);
+  EXPECT_EQ(Said(turn), "Pressed Delete 2 times.");
+  turn = c.Say("press the forward delete key");
+  step = BrowserStep(turn);
+  ASSERT_TRUE(step);
+  EXPECT_EQ(step->index, static_cast<int>(KeyName::kForwardDelete));
+  EXPECT_FALSE(turn.state.confirming);
+
+  Conversation es(BuildPageMap(VideoPage()), Env(Language::kSpanish));
+  turn = es.Say("pulsa la tecla borrar");
+  EXPECT_FALSE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "Di sí para pulsar Borrar, o no para cancelar.");
+  turn = es.Say("sí");
+  ASSERT_TRUE(BrowserStep(turn));
+  EXPECT_EQ(Said(turn), "He pulsado Borrar.");
 }
 
 TEST(VoicePageKeysTest, ReturnIsSubmit) {

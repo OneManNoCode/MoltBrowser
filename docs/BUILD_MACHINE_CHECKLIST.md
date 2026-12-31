@@ -4594,6 +4594,20 @@ same setting on:
     sheet and the document;
   - "press command option escape" is refused, and Force Quit doesn't
     open;
+  - "press alt 2" and "press option a" type "™" and "å" (keys), and the
+    browser stays behind;
+  - in Finder, "click Action" (the toolbar's menu button) or a grid
+    "click" on it opens its menu; "press down arrow", then "press
+    return" asks "Should I press Return in Finder?" ("no" chooses
+    nothing); "press escape" closes the menu, and the next "press
+    return" doesn't ask. The same on a pop-up button (a grid "click" on
+    the font name in TextEdit's format bar);
+  - with Full Keyboard Access on (System Settings, Keyboard, Keyboard
+    navigation), Tab to Finder's Action button and "press space": its menu
+    opens without a question; "press down arrow" twice, then "press
+    return" asks "Should I press Return in Finder?"; "no" chooses
+    nothing. The same with a Safari page's list box reached with Tab and
+    opened with "press down arrow";
   - with an AZERTY keyboard added in System Settings and chosen, "select
     all" selects all and doesn't quit.
 - [ ] Editing, in Notes:
@@ -4609,7 +4623,14 @@ same setting on:
   - with a word selected in a note, "delete that" asks "Should I clear all
     the text in Notes?";
   - in Messages, after "type see you at 6", "send" asks "Should I press
-    Return in Messages?" and "no" sends nothing;
+    Return in Messages?" and "no" sends nothing; "tap return" and "press
+    enter twice" in the message field ask too;
+  - in Slack with a long channel open (the read stops before the message
+    field), typing in the message field and "tap return" asks "Should I
+    press Return in Slack?"; "yes" sends the message;
+  - in a Mail message body, "clear" asks "Should I clear all the text in
+    Mail?"; click the message list by hand, then "yes": "The focus
+    moved. Say it again.", and nothing is deleted;
   - in a list (no field focused), "take the next one" types nothing;
   - in a password field (Safari's login form), "paste" and "press the a
     key" are refused;
@@ -4625,6 +4646,12 @@ same setting on:
   - a grid click on Mail's Send button asks "Should I click Send in
     Mail?"; open another Mail window over that point before saying "yes":
     nothing is clicked ("The window changed");
+  - in Slack, and in Chrome on a page with a Send button (Gmail's
+    compose), a grid "click" on the button's text (the label inside it)
+    asks "Should I click Send in Slack?" first; "no" sends nothing;
+  - in a Safari page and in a Mail message's body, a grid "click" on a
+    link follows it at once (web content counts as part of the window);
+    one on a page's Send or Delete button asks first;
   - in Finder, delete a file from a USB drive (the "can't undo" sheet) and
     in Photos the "delete this photo?" alert: "press return" asks first;
   - "right click" on a message, "press down arrow 3 times", "press
@@ -4645,7 +4672,8 @@ same setting on:
   - with the grid zoomed into the bottom row, check what the caption
     covers.
 - [ ] In Spanish, the same: "pulsa comando S", "copia eso", "muestra la
-  cuadrícula", "5", "haz clic".
+  cuadrícula", "5", "haz clic"; "toca intro" in a Messages field asks
+  "¿Pulso Intro en …?" first.
 
 ## 8. Leak kit and traffic capture
 

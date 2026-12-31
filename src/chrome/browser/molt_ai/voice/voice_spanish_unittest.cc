@@ -653,6 +653,47 @@ TEST(SpanishGrammarTest, KeysEditingAndTheGrid) {
         "pulsa comando borrar", "pulsa la tecla inicio"}) {
     EXPECT_EQ(Kind(said), "press_keys") << said;
   }
+  // Opción sola, dicha "opción", con una letra o un número: la "Opción 2"
+  // de un test o una encuesta; dicha "alt", como tecla o con cuenta,
+  // teclas.
+  for (std::string_view said : {"pulsa la opción 2", "toca la opción 1",
+                                "presiona la opción 3", "pulsa opción dos"}) {
+    EXPECT_EQ(Kind(said), "choose") << said;
+    EXPECT_EQ(Kind(said, kField), "choose") << said;
+  }
+  for (std::string_view said :
+       {"pulsa alt 2", "pulsa la tecla opción 2", "pulsa la opción 2 dos veces",
+        "pulsa comando opción 2"}) {
+    EXPECT_EQ(Kind(said), "press_keys") << said;
+  }
+  // Con cualquier letra, algo o las teclas, nunca ninguna de las dos: "a",
+  // "o", "y" y "uno" son palabras que la gramática de elegir descarta ("la
+  // opción a": las teclas, como antes).
+  for (char letter = 'a'; letter <= 'z'; ++letter) {
+    for (const char* verb : {"pulsa la opción ", "toca la opción ",
+                             "pulsa opción ", "presiona la opción "}) {
+      const std::string said = std::string(verb) + letter;
+      for (Ctx ctx : {kNone, kField}) {
+        const std::string_view kind = Kind(said, ctx);
+        EXPECT_TRUE(kind == "choose" || kind == "press_keys") << said;
+      }
+    }
+  }
+  for (std::string_view said :
+       {"pulsa la opción a", "pulsa la opción o", "pulsa la opción y",
+        "pulsa la opción uno", "toca la opción a"}) {
+    EXPECT_EQ(Kind(said), "press_keys") << said;
+  }
+  for (std::string_view said : {"pulsa la opción b", "pulsa la opción e",
+                                "pulsa la opción u", "pulsa la opción dos"}) {
+    EXPECT_EQ(Kind(said), "choose") << said;
+  }
+  // Con el verbo y las teclas solas, el verbo del clic: el nombre solo de
+  // una tecla puede ser el de algo de la página (lo decide el planificador).
+  EXPECT_EQ(Parse("pulsa arriba").verb, ChoiceVerb::kClick);
+  EXPECT_EQ(Parse("toca intro").verb, ChoiceVerb::kClick);
+  EXPECT_EQ(Parse("pulsa la tecla arriba").verb, ChoiceVerb::kDefault);
+  EXPECT_EQ(Parse("atajo escape").verb, ChoiceVerb::kDefault);
   EXPECT_EQ(Kind("pulsa intro"), "submit");
   EXPECT_EQ(Kind("pulsa la tecla intro"), "submit");
   c = Parse("teclea comando s");

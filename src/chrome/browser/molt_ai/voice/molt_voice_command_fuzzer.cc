@@ -42,6 +42,7 @@ namespace {
 using molt_ai::voice::ChoiceRef;
 using molt_ai::voice::ChoiceVerb;
 using molt_ai::voice::IsValidUtf8;
+using molt_ai::voice::KeyNameAlone;
 using molt_ai::voice::KeyPress;
 using molt_ai::voice::kMaxChoiceRefWords;
 using molt_ai::voice::kMaxCommandTextBytes;
@@ -52,6 +53,7 @@ using molt_ai::voice::kMaxSpokenSeconds;
 using molt_ai::voice::kMaxUtteranceBytes;
 using molt_ai::voice::kMinSpokenRate;
 using molt_ai::voice::Language;
+using molt_ai::voice::LooksLikeKeys;
 using molt_ai::voice::ParseContext;
 using molt_ai::voice::ParseKeyPress;
 using molt_ai::voice::ParseVoiceCommand;
@@ -283,12 +285,23 @@ void CheckUtterance(uint8_t flags,
       CHECK(command.verb == ChoiceVerb::kClick);
     }
   }
-  // Keys only as ParseKeyPress() reads them.
+  // Keys only as ParseKeyPress() reads them; said with the verb alone (the
+  // click's verb), only what looks like keys.
   if (command.kind == K::kPressKeys) {
     const std::optional<KeyPress> keys = ParseKeyPress(command.text, language);
     CHECK(keys.has_value());
     CHECK_GE(keys->count, 1);
     CHECK_LE(keys->count, kMaxKeyRepeat);
+    CHECK(command.verb == ChoiceVerb::kDefault ||
+          command.verb == ChoiceVerb::kClick);
+    if (command.verb == ChoiceVerb::kClick) {
+      CHECK(LooksLikeKeys(command.text, language));
+    }
+    // A key's bare name is one key, once, with no modifier.
+    if (KeyNameAlone(command.text, language)) {
+      CHECK_EQ(keys->count, 1);
+      CHECK(!keys->chord.has_modifier());
+    }
   }
 
   // Values within range.

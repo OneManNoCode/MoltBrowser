@@ -849,7 +849,7 @@ primera que encaja con todo lo que dijiste.
 
 ## Teclas y edición
 
-**Pulsa teclas: una tecla, con comando, control, opción o mayúsculas, y cuántas veces. En otras apps (Controlar otras apps activado, Mac) las que son seguras allí; en una página web Escape, Tab, Intro, las flechas, Inicio, Fin, las de avanzar y retroceder página, Espacio y Borrar. Borrar, Suprimir, Inicio y Fin se dicen como tecla (pulsa la tecla borrar): solos, pulsan el botón o enlace así llamado.** Por ejemplo: "pulsa escape".
+**Pulsa teclas: una tecla, con comando, control, opción o mayúsculas, y cuántas veces. En otras apps (Controlar otras apps activado, Mac) las que son seguras allí; en una página web Escape, Tab, Intro, las flechas, Inicio, Fin, las de avanzar y retroceder página, Espacio y Borrar. Borrar, Suprimir, Inicio y Fin se dicen como tecla (pulsa la tecla borrar): solos, pulsan el botón o enlace así llamado, como opción con un número o una letra (pulsa la opción 2; pulsa alt 2 es la tecla).** Por ejemplo: "pulsa escape".
 
 - `(pulsa | pulsar | pulse | presiona | presionar | presione | aprieta | apretar | apriete | oprime | oprimir | oprima | toca | tocar | toque) [la | las] (tecla | teclas) {text}`
 - `(pulsa | pulsar | pulse | presiona | presionar | presione | usa | usar | use) [el] atajo [de teclado] {text}`

@@ -122,12 +122,22 @@ class DesktopBackend {
   virtual void PressKeys(uint64_t snapshot_id,
                          const voice::KeyPress& press,
                          ActionCallback callback) = 0;
-  // The element at |point| (screen points) in the app read in
-  // |snapshot_id|, as an element of a reading (role, name, value unless
-  // secure, bounds, enabled, secure, can_press; id and parent -1, depth
-  // 0). nullopt when there is none, it belongs to another app or to
-  // another window of the app (not inside the window read), |point| is
-  // outside the snapshot's window, or the app didn't answer in time.
+  // What a click at |point| (screen points) in the app read in
+  // |snapshot_id| would press, as an element of a reading (role, name,
+  // value unless secure, bounds, enabled, secure, can_press; id and parent
+  // -1, depth 0): PressedElement() of the element the app hits there and
+  // its first kMaxPressSteps parents, so the button around a label or an
+  // icon, named by its label when it has no name of its own. What another
+  // process draws inside the window (WebKit's web content in Safari or
+  // Mail) counts when its parents lead to the window read.
+  //
+  // UnknownElement() when it can't be told: the snapshot isn't the last,
+  // |point| is outside its window, the app didn't answer in time (a
+  // reading's budget for the whole), or what is there can't be tied to
+  // the window read (another window of the app or another app's over it,
+  // or content another process draws whose parents don't lead there). A
+  // click there asks first. nullopt only when the app answered that
+  // nothing is there.
   virtual void ElementAt(uint64_t snapshot_id,
                          const DesktopPoint& point,
                          ElementCallback callback) = 0;

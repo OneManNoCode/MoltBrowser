@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 
+#include "chrome/browser/molt_ai/voice/spoken_choice.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -395,24 +396,98 @@ TEST(SpokenKeysTest, LooksLikeKeys) {
         "forward delete key"}) {
     EXPECT_TRUE(LooksLikeKeys(words, kEn)) << words;
   }
+  // Only keys are named so: keys said alone too.
+  for (std::string_view words :
+       {"backspace", "back space", "forward delete", "fn delete"}) {
+    EXPECT_TRUE(LooksLikeKeys(words, kEn)) << words;
+  }
   // A lone letter or digit is something on screen to press (kChoose); so
   // are the keys named as buttons and links often are.
   for (std::string_view words :
        {"a", "s", "5", "five", "the a", "ok", "send", "x button", "f13",
-        "command", "21", "delete", "backspace", "forward delete", "home",
-        "end", "the home"}) {
+        "command", "21", "delete", "home", "end", "the home"}) {
     EXPECT_FALSE(LooksLikeKeys(words, kEn)) << words;
   }
   for (std::string_view words :
        {"comando s", "escape", "flecha abajo tres veces", "la tecla a",
         "letra a", "intro", "a dos veces", "la tecla borrar",
-        "tecla inicio", "borrar dos veces"}) {
+        "tecla inicio", "borrar dos veces", "retroceso", "supr"}) {
     EXPECT_TRUE(LooksLikeKeys(words, kEs)) << words;
   }
   for (std::string_view words : {"a", "la a", "cinco", "aceptar", "enviar",
-                                 "borrar", "suprimir", "retroceso", "inicio",
-                                 "fin"}) {
+                                 "borrar", "suprimir", "inicio", "fin"}) {
     EXPECT_FALSE(LooksLikeKeys(words, kEs)) << words;
+  }
+}
+
+// Option alone said "option" with a letter or a digit is a quiz's or a
+// survey's "Option 2" ("press option 2"); said otherwise, it is keys.
+TEST(SpokenKeysTest, OptionAndADigitNameAThing) {
+  for (std::string_view words : {"option 2", "option two", "the option 2",
+                                 "option b", "option 1", "option zero"}) {
+    ASSERT_TRUE(ParseKeyPress(words, kEn)) << words;
+    EXPECT_FALSE(LooksLikeKeys(words, kEn)) << words;
+  }
+  for (std::string_view words :
+       {"alt 2", "opt 2", "the option 2 key", "option 2 twice",
+        "option 2 3 times", "option plus 2", "option shift 2",
+        "command option 2", "shift option a", "option escape", "option up",
+        "option left 3 times", "option delete", "alt a"}) {
+    EXPECT_TRUE(LooksLikeKeys(words, kEn)) << words;
+  }
+  for (std::string_view words : {"la opcion 2", "opcion 2", "la opcion dos",
+                                 "la opcion b", "la opcion e", "option 1"}) {
+    ASSERT_TRUE(ParseKeyPress(words, kEs)) << words;
+    EXPECT_FALSE(LooksLikeKeys(words, kEs)) << words;
+  }
+  for (std::string_view words :
+       {"alt 2", "la tecla opcion 2", "opcion 2 dos veces", "opcion mas 2",
+        "comando opcion 2", "opcion escape", "opcion flecha arriba"}) {
+    EXPECT_TRUE(LooksLikeKeys(words, kEs)) << words;
+  }
+  // A letter or a number word the choice grammar drops (an article, a
+  // conjunction, "one" as in "the one with"): no thing is named, so keys,
+  // never neither.
+  for (std::string_view words : {"option a", "the option a", "option one"}) {
+    ASSERT_TRUE(ParseKeyPress(words, kEn)) << words;
+    EXPECT_FALSE(ParseChoiceRef(words, kEn, /*bare_numbers=*/false)) << words;
+    EXPECT_TRUE(LooksLikeKeys(words, kEn)) << words;
+  }
+  for (std::string_view words : {"la opcion a", "la opcion o", "la opcion y",
+                                 "opcion a", "la opcion uno"}) {
+    ASSERT_TRUE(ParseKeyPress(words, kEs)) << words;
+    EXPECT_FALSE(ParseChoiceRef(words, kEs, /*bare_numbers=*/false)) << words;
+    EXPECT_TRUE(LooksLikeKeys(words, kEs)) << words;
+  }
+  // It is still option 2 when read as keys.
+  EXPECT_EQ(ParseKeyPress("option 2", kEn), Press(Option(Digit('2'))));
+  EXPECT_EQ(ParseKeyPress("la opcion a", kEs), Press(Option(Letter('a'))));
+}
+
+// A key's bare name may be a thing's ("Up", "Arriba", "Enter"); said as a
+// key, with "arrow", a modifier or a count it is not.
+TEST(SpokenKeysTest, KeyNameAlone) {
+  for (std::string_view words :
+       {"up", "down", "left", "right", "space", "tab", "escape", "enter",
+        "return", "page up", "page down", "the up", "home", "delete", "f5"}) {
+    EXPECT_TRUE(KeyNameAlone(words, kEn)) << words;
+  }
+  for (std::string_view words :
+       {"up arrow", "arrow up", "the down arrow", "the up key", "space bar",
+        "spacebar", "up twice", "down 3 times", "shift tab", "command s",
+        "option 2", "letter a", "the a key", "ok", "", "up up"}) {
+    EXPECT_FALSE(KeyNameAlone(words, kEn)) << words;
+  }
+  for (std::string_view words :
+       {"arriba", "abajo", "izquierda", "derecha", "espacio", "intro",
+        "tabulador", "pagina abajo", "inicio"}) {
+    EXPECT_TRUE(KeyNameAlone(words, kEs)) << words;
+  }
+  for (std::string_view words :
+       {"flecha arriba", "flecha hacia abajo", "la tecla arriba",
+        "arriba dos veces", "barra espaciadora", "mayusculas tabulador",
+        "aceptar"}) {
+    EXPECT_FALSE(KeyNameAlone(words, kEs)) << words;
   }
 }
 

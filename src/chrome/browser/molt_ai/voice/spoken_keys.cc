@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "chrome/browser/molt_ai/voice/spoken_choice.h"
 #include "chrome/browser/molt_ai/voice/spoken_numbers.h"
 #include "chrome/browser/molt_ai/voice/spoken_phrases.h"
 #include "chrome/browser/molt_ai/voice/spoken_text.h"
@@ -47,6 +48,9 @@ struct ModifierWord {
 struct KeyPhrase {
   std::string_view phrase;
   KeyName key;
+  // The phrase says it is a key ("up arrow", "space bar", "flecha
+  // arriba"): no thing on screen is named so.
+  bool said_as_key = false;
 };
 
 // A count said in words of its own: "twice", "una vez".
@@ -77,6 +81,9 @@ struct KeyVocabulary {
   // After a number: "3 times", "tres veces".
   Words times_words;
   std::span<const CountPhrase> counts;
+  // The modifier words things on screen are named with too: "option" (a
+  // quiz's "Option 2"), "opcion" ("Opción 2").
+  Words modifier_names;
 };
 
 // --- English ----------------------------------------------------------------
@@ -93,28 +100,30 @@ constexpr KeyPhrase kEnglishKeys[] = {
     {"return", KeyName::kReturn},
     {"tab", KeyName::kTab},
     {"space", KeyName::kSpace},
-    {"spacebar", KeyName::kSpace},
-    {"space bar", KeyName::kSpace},
+    {"spacebar", KeyName::kSpace, true},
+    {"space bar", KeyName::kSpace, true},
     {"escape", KeyName::kEscape},
     {"esc", KeyName::kEscape},
     {"delete", KeyName::kDelete},
-    {"backspace", KeyName::kDelete},
-    {"back space", KeyName::kDelete},
-    {"forward delete", KeyName::kForwardDelete},
+    // Only keys are named so (no button says "Backspace"): keys when said
+    // alone, where "delete" is the Delete button.
+    {"backspace", KeyName::kDelete, true},
+    {"back space", KeyName::kDelete, true},
+    {"forward delete", KeyName::kForwardDelete, true},
     // What a Mac keyboard without the key says for it.
-    {"fn delete", KeyName::kForwardDelete},
+    {"fn delete", KeyName::kForwardDelete, true},
     {"up", KeyName::kUp},
-    {"up arrow", KeyName::kUp},
-    {"arrow up", KeyName::kUp},
+    {"up arrow", KeyName::kUp, true},
+    {"arrow up", KeyName::kUp, true},
     {"down", KeyName::kDown},
-    {"down arrow", KeyName::kDown},
-    {"arrow down", KeyName::kDown},
+    {"down arrow", KeyName::kDown, true},
+    {"arrow down", KeyName::kDown, true},
     {"left", KeyName::kLeft},
-    {"left arrow", KeyName::kLeft},
-    {"arrow left", KeyName::kLeft},
+    {"left arrow", KeyName::kLeft, true},
+    {"arrow left", KeyName::kLeft, true},
     {"right", KeyName::kRight},
-    {"right arrow", KeyName::kRight},
-    {"arrow right", KeyName::kRight},
+    {"right arrow", KeyName::kRight, true},
+    {"arrow right", KeyName::kRight, true},
     {"home", KeyName::kHome},
     {"end", KeyName::kEnd},
     {"page up", KeyName::kPageUp},
@@ -138,6 +147,8 @@ constexpr CountPhrase kEnglishCounts[] = {
     {"twice", 2},
     {"thrice", 3},
 };
+constexpr auto kEnglishModifierNames =
+    std::to_array<std::string_view>({"option"});
 
 constexpr KeyVocabulary kEnglish = {
     kEnglishModifiers,     kEnglishKeys,
@@ -145,6 +156,7 @@ constexpr KeyVocabulary kEnglish = {
     kEnglishKeyAfter,      kEnglishLetterWords,
     kEnglishFunctionWords, kEnglishJoiners,
     kEnglishTimes,         kEnglishCounts,
+    kEnglishModifierNames,
 };
 
 // --- Spanish ----------------------------------------------------------------
@@ -167,27 +179,29 @@ constexpr KeyPhrase kSpanishKeys[] = {
     {"tabulador", KeyName::kTab},
     {"tab", KeyName::kTab},
     {"espacio", KeyName::kSpace},
-    {"barra espaciadora", KeyName::kSpace},
+    {"barra espaciadora", KeyName::kSpace, true},
     {"escape", KeyName::kEscape},
     {"esc", KeyName::kEscape},
     {"borrar", KeyName::kDelete},
-    {"retroceso", KeyName::kDelete},
+    // Only the key is named so: a key said alone, where "borrar" and
+    // "suprimir" are buttons too.
+    {"retroceso", KeyName::kDelete, true},
     {"suprimir", KeyName::kForwardDelete},
-    {"supr", KeyName::kForwardDelete},
+    {"supr", KeyName::kForwardDelete, true},
     {"arriba", KeyName::kUp},
-    {"flecha arriba", KeyName::kUp},
-    {"flecha hacia arriba", KeyName::kUp},
+    {"flecha arriba", KeyName::kUp, true},
+    {"flecha hacia arriba", KeyName::kUp, true},
     {"abajo", KeyName::kDown},
-    {"flecha abajo", KeyName::kDown},
-    {"flecha hacia abajo", KeyName::kDown},
+    {"flecha abajo", KeyName::kDown, true},
+    {"flecha hacia abajo", KeyName::kDown, true},
     {"izquierda", KeyName::kLeft},
-    {"flecha izquierda", KeyName::kLeft},
-    {"flecha a la izquierda", KeyName::kLeft},
-    {"flecha hacia la izquierda", KeyName::kLeft},
+    {"flecha izquierda", KeyName::kLeft, true},
+    {"flecha a la izquierda", KeyName::kLeft, true},
+    {"flecha hacia la izquierda", KeyName::kLeft, true},
     {"derecha", KeyName::kRight},
-    {"flecha derecha", KeyName::kRight},
-    {"flecha a la derecha", KeyName::kRight},
-    {"flecha hacia la derecha", KeyName::kRight},
+    {"flecha derecha", KeyName::kRight, true},
+    {"flecha a la derecha", KeyName::kRight, true},
+    {"flecha hacia la derecha", KeyName::kRight, true},
     {"inicio", KeyName::kHome},
     {"fin", KeyName::kEnd},
     {"pagina arriba", KeyName::kPageUp},
@@ -213,12 +227,15 @@ constexpr auto kSpanishTimes =
 constexpr CountPhrase kSpanishCounts[] = {
     {"una vez", 1},
 };
+// An English page's "Option 2" too.
+constexpr auto kSpanishModifierNames =
+    std::to_array<std::string_view>({"opcion", "option"});
 
 constexpr KeyVocabulary kSpanish = {
-    kSpanishModifiers,     kSpanishKeys,     kSpanishArticles,
-    kSpanishKeyWords,      kSpanishKeyWords, kSpanishLetterWords,
-    kSpanishFunctionWords, kSpanishJoiners,  kSpanishTimes,
-    kSpanishCounts,
+    kSpanishModifiers,     kSpanishKeys,          kSpanishArticles,
+    kSpanishKeyWords,      kSpanishKeyWords,      kSpanishLetterWords,
+    kSpanishFunctionWords, kSpanishJoiners,       kSpanishTimes,
+    kSpanishCounts,        kSpanishModifierNames,
 };
 
 const KeyVocabulary& VocabularyFor(Language language) {
@@ -266,7 +283,7 @@ const ModifierWord* FindModifier(const KeyVocabulary& vocabulary,
 struct KeyReading {
   KeyChord chord;
   size_t words = 0;
-  // "letter a": said as a key.
+  // "letter a", "up arrow": said as a key.
   bool named_as_key = false;
 };
 
@@ -329,7 +346,7 @@ std::vector<KeyReading> KeysAt(std::string_view source,
 
   for (const KeyPhrase& phrase : vocabulary.keys) {
     if (const size_t length = PhraseLengthAt(phrase.phrase, words, at)) {
-      add(phrase.key, length);
+      add(phrase.key, length).named_as_key = phrase.said_as_key;
     }
   }
 
@@ -406,10 +423,13 @@ std::optional<Count> CountAt(const WordList& words,
 
 struct Reading {
   KeyPress press;
-  // Said as a key ("the a key", "letter a", "la tecla a").
+  // Said as a key ("the a key", "letter a", "up arrow", "la tecla a").
   bool named_as_key = false;
   // Said how many times ("a 3 times").
   bool said_count = false;
+  // Option said with a word things are named with too ("option 2", "la
+  // opción 2"; not "alt 2", "opt 2", "option plus 2").
+  bool option_said_as_name = false;
 };
 
 std::optional<Reading> ReadKeyPress(std::string_view source,
@@ -453,9 +473,14 @@ std::optional<Reading> ReadKeyPress(std::string_view source,
       return std::nullopt;
     }
     flag = true;
+    const bool as_name = modifier->modifier == Modifier::kOption &&
+                         IsAt(vocabulary.modifier_names, words, at);
     ++at;
+    // "Option plus 2" is a chord.
     if (IsAt(vocabulary.joiners, words, at)) {
       ++at;
+    } else if (as_name) {
+      reading.option_said_as_name = true;
     }
   }
 
@@ -570,7 +595,19 @@ bool LooksLikeKeys(std::string_view words, Language language) {
   }
   const KeyChord& chord = reading->press.chord;
   if (chord.has_modifier()) {
-    return true;
+    // "Press option 2", "pulsa la opción 2": a quiz's or a survey's
+    // "Option 2", as before keys were commands. Only when the choice
+    // grammar reads the words as a thing: it drops an article or a
+    // conjunction ("option a", "option one", "la opción o"), which would
+    // leave "press option a" neither keys nor a thing. "Press alt 2",
+    // "press the option 2 key", "press option 2 twice" are keys.
+    const bool option_alone =
+        chord.option && !chord.command && !chord.control && !chord.shift;
+    const bool names_a_thing =
+        option_alone && reading->option_said_as_name &&
+        (chord.key == KeyName::kLetter || chord.key == KeyName::kDigit) &&
+        ParseChoiceRef(words, language, /*bare_numbers=*/false).has_value();
+    return !names_a_thing;
   }
   switch (chord.key) {
     // A lone letter or digit is a thing on screen ("press a", "press 5").
@@ -579,7 +616,8 @@ bool LooksLikeKeys(std::string_view words, Language language) {
     // So are keys whose names are common buttons' and links' too: "press
     // delete" presses the Delete button (asking first, as a risky one),
     // "pulsa inicio" follows the Inicio link. Said as a key, with a
-    // modifier or a count they are keys.
+    // modifier or a count they are keys, as "backspace", "forward delete"
+    // and "retroceso" always are (KeyPhrase::said_as_key).
     case KeyName::kDelete:
     case KeyName::kForwardDelete:
     case KeyName::kHome:
@@ -588,6 +626,12 @@ bool LooksLikeKeys(std::string_view words, Language language) {
     default:
       return true;
   }
+}
+
+bool KeyNameAlone(std::string_view words, Language language) {
+  const std::optional<Reading> reading = ReadKeyPress(words, language);
+  return reading && !reading->named_as_key && !reading->said_count &&
+         !reading->press.chord.has_modifier();
 }
 
 std::string DescribeKeyPress(const KeyPress& press, Language language) {

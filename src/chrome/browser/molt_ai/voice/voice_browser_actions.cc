@@ -22,6 +22,8 @@
 #include "chrome/browser/molt_ai/memory/memory_service.h"
 #include "chrome/browser/molt_ai/memory/memory_service_factory.h"
 #include "chrome/browser/molt_ai/memory/memory_types.h"
+#include "chrome/browser/molt_ai/security/activation_guard.h"
+#include "chrome/browser/molt_ai/security/activation_policy.h"
 #include "chrome/browser/molt_ai/security/agent_safety.h"
 #include "chrome/browser/molt_ai/tor/molt_net_profile_id.h"
 #include "chrome/browser/molt_ai/tor/molt_net_window.h"
@@ -968,10 +970,16 @@ VoiceBrowserActions::Result VoiceBrowserActions::EditCommand(
       contents->SelectAll();
       break;
     case PageEditCommand::kCopy:
-      contents->Copy();
-      break;
     case PageEditCommand::kCut:
-      contents->Cut();
+      // The tab's activation guard refuses a page's clipboard writes while
+      // voice mode acts, unless the user asked for a copy: this write is
+      // the one asked for.
+      ActivationGuard::NoteAction(contents, activation::Intent::kCopy);
+      if (static_cast<PageEditCommand>(step.index) == PageEditCommand::kCopy) {
+        contents->Copy();
+      } else {
+        contents->Cut();
+      }
       break;
     case PageEditCommand::kPaste:
       contents->Paste();

@@ -204,7 +204,7 @@ void FakeDesktopBackend::ElementAt(uint64_t snapshot_id,
                                    const DesktopPoint& point,
                                    ElementCallback callback) {
   if (snapshot_id != last_snapshot_ || !InWindow(point)) {
-    std::move(callback).Run(std::nullopt);
+    std::move(callback).Run(UnknownElement());
     return;
   }
   log.push_back("element at " + PointWords(point));

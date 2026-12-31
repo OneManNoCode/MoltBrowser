@@ -135,16 +135,26 @@ class DesktopVoice {
     enum class Kind : uint8_t { kPress, kKeys, kClick };
     Kind kind = Kind::kPress;
     uint64_t snapshot_id = 0;
-    // kPress.
+    // The app whose window it was asked in.
+    int pid = 0;
+    // kPress: the element, and its role (a menu or pop-up button opens a
+    // menu the window read doesn't show).
     int element = -1;
-    // kKeys: pressed in order, one "yes" for all of them.
+    ElementRole role = ElementRole::kOther;
+    // kKeys: pressed in order, one "yes" for all of them. After the "yes",
+    // pressed only if a new reading finds the window of app |pid| with
+    // |window_bounds| in front and, when |check_focus| (what a key does
+    // depends on what has the focus: a field, a button, a list), the
+    // element |focused| then (nullopt: none found, as the read may have
+    // stopped before it) still focused.
     std::vector<voice::KeyPress> keys;
+    bool check_focus = false;
+    std::optional<DesktopElement> focused;
     // kClick: at |point|, in the window of app |pid| with |window_bounds|,
     // over |under| (what ElementAt() found there when it was asked). After
     // the "yes", clicked only if a new reading still finds all of it.
     DesktopPoint point;
     ClickKind click = ClickKind::kClick;
-    int pid = 0;
     DesktopRect window_bounds;
     std::optional<DesktopElement> under;
     // Said once it is done (already in the user's language).
@@ -182,11 +192,13 @@ class DesktopVoice {
   void EditCommand(voice::VoiceCommandKind kind,
                    const DesktopWindow& window,
                    AppAccess access);
-  // Checks |keys| with RuleForKeys() and the focused field, then presses
-  // them in order, or asks first; |description| names them in the
-  // question, |done| is said once they are pressed. |edit| when they are
-  // an edit command's (said why not as such). |question|, when not empty,
-  // is asked first whatever the checks find.
+  // Checks |keys| with RuleForKeys(), the focused element and an open
+  // menu, then presses them in order, or asks first (return in a field,
+  // however it was said, asks as "submit" does, and so does return where
+  // the read stopped before it found the focus); |description| names them
+  // in the question, |done| is said once they are pressed. |edit| when
+  // they are an edit command's (said why not as such). |question|, when
+  // not empty, is asked first whatever the checks find.
   void PressKeysChecked(std::vector<voice::KeyPress> keys,
                         const std::string& description,
                         std::string done,
@@ -194,6 +206,11 @@ class DesktopVoice {
                         std::string question,
                         const DesktopWindow& window,
                         AppAccess access);
+  // After the "yes" to keys: the window read again, and the keys pressed
+  // in its snapshot only if what the question was about still holds.
+  void OnWindowForConfirmedKeys(Pending pending,
+                                const DesktopWindow& window,
+                                AppAccess access);
   // Presses |keys| from |index| on, one after another while each is done.
   void SendKeys(uint64_t snapshot_id,
                 std::vector<voice::KeyPress> keys,
@@ -225,14 +242,18 @@ class DesktopVoice {
                                   DesktopWindow window,
                                   AppAccess access,
                                   std::optional<DesktopElement> under);
-  // Clicks in the window of app |pid| read in |snapshot_id|.
+  // Clicks in the window of app |pid| read in |snapshot_id|, over |under|
+  // (what ElementAt() found at |point|).
   void Click(uint64_t snapshot_id,
              int pid,
              const DesktopPoint& point,
              ClickKind kind,
+             const std::optional<DesktopElement>& under,
              std::string done);
+  // |opens_menu|: a right click, or a click on a menu or pop-up button or
+  // on what the app couldn't say (UnknownElement()).
   void OnClicked(int pid,
-                 ClickKind kind,
+                 bool opens_menu,
                  std::string done,
                  ActionResult result);
   void ScrollWindow(ScrollDirection direction,
@@ -273,10 +294,15 @@ class DesktopVoice {
   std::optional<DesktopGrid> grid_;
   int grid_pid_ = 0;
   DesktopRect grid_window_;
-  // The app whose menu a right click may have opened, or 0: a menu isn't
-  // part of the window read, so return or space there, which choose its
-  // highlighted item unseen, wait for a "yes". Until something is pressed
-  // or clicked, a key closes it, or another app comes to the front.
+  // The app whose menu may be open, or 0: a right click opens one, and so
+  // does a menu or pop-up button pressed or clicked (or what the app
+  // couldn't say, clicked: it may be one), or focused and sent the space
+  // bar or an up or down arrow. A menu isn't part of the window read, so
+  // return or space there, which choose its highlighted item unseen, wait
+  // for a "yes". Until return, space or escape is sent (but for the space
+  // bar that opens a focused button's menu), another app comes to the
+  // front, or Cancel(); pressing or clicking something else may leave it
+  // open, so it stays.
   int menu_pid_ = 0;
   // The app in front's focus as last read (TextFieldFocusedInFront()).
   int focus_pid_ = 0;

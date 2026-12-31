@@ -964,10 +964,13 @@ constexpr CommandPattern kPatterns[] = {
     // Teclas: "pulsa escape", "pulsa comando S", "pulsa flecha abajo tres
     // veces"; solo cuando las palabras son teclas (KeyWords() en
     // voice_command.cc), así que "pulsa aceptar" y "pulsa enviar" siguen
-    // siendo clics.
+    // siendo clics. Dichas así, con el verbo del clic (VoiceCommand::verb):
+    // el nombre solo de una tecla es lo así nombrado en la página, si lo
+    // hay ("pulsa arriba": el enlace Arriba).
     {K::kPressKeys,
      "(pulsa|pulsar|pulse|presiona|presionar|presione|aprieta|apretar|"
-     "apriete|oprime|oprimir|oprima|toca|tocar|toque) {text}"},
+     "apriete|oprime|oprimir|oprima|toca|tocar|toque) {text}",
+     C::kAlways, V::kVerbClick},
     {K::kChoose,
      "(haz clic en|haz click en|hacer clic en|clic en|click en|pulsa|"
      "pulsar|pulse|presiona|presionar|toca|tocar|aprieta|marca|desmarca) "
@@ -1358,7 +1361,9 @@ constexpr CommandInfo kInfos[] = {
      "que son seguras allí; en una página web Escape, Tab, Intro, las "
      "flechas, Inicio, Fin, las de avanzar y retroceder página, Espacio y "
      "Borrar. Borrar, Suprimir, Inicio y Fin se dicen como tecla (pulsa la "
-     "tecla borrar): solos, pulsan el botón o enlace así llamado.",
+     "tecla borrar): solos, pulsan el botón o enlace así llamado, como "
+     "opción con un número o una letra (pulsa la opción 2; pulsa alt 2 es "
+     "la tecla).",
      "pulsa escape"},
     {K::kSelectAll, "Teclas y edición",
      "Selecciónalo todo: el texto que escribes, o la página o la app de "

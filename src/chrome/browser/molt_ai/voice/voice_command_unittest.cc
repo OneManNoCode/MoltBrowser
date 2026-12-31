@@ -945,13 +945,25 @@ TEST(VoiceCommandTest, KeysAndEditing) {
       {"hit delete", "choose", "verb=click;choice=desc:delete"},
       {"press home", "choose", "verb=click;choice=desc:home"},
       {"press end", "choose", "verb=click;choice=desc:end"},
-      {"press forward delete", "choose", "verb=click"},
-      {"press backspace", "choose", "verb=click;choice=desc:backspace"},
+      // Only keys are named "backspace" and "forward delete": keys alone.
+      {"press forward delete", "press_keys", "text=forward delete"},
+      {"press backspace", "press_keys", "text=backspace"},
       {"press the delete key", "press_keys", "text=the delete key"},
       {"hit delete 5 times", "press_keys", "text=delete 5 times"},
       {"press command delete", "press_keys", "text=command delete"},
       {"press the home key", "press_keys", "text=the home key"},
       {"press delete", "choose", "verb=click;choice=desc:delete", kField},
+      // Option alone, said "option", with a letter or a digit: a quiz's or
+      // a survey's "Option 2", as before; said "alt", as a key or with a
+      // count, keys.
+      {"press option 2", "choose", "verb=click;choice=desc:2"},
+      {"tap option 1", "choose", "verb=click;choice=desc:1"},
+      {"press the option 2", "choose", "verb=click;choice=desc:2"},
+      {"press option 2", "choose", "verb=click;choice=desc:2", kField},
+      {"press alt 2", "press_keys", "text=alt 2"},
+      {"press the option 2 key", "press_keys", "text=the option 2 key"},
+      {"press option 2 twice", "press_keys", "text=option 2 twice"},
+      {"press command option 2", "press_keys", "text=command option 2"},
       {"press play", "play"},
       {"press enter", "submit"},
       {"press the enter key", "submit"},
@@ -994,6 +1006,57 @@ TEST(VoiceCommandTest, KeysAndEditing) {
               VoiceCommandKind::kPressKeys)
         << said;
   }
+  // Said with the verb and the keys alone, the click's verb: a key's bare
+  // name may be a thing's on the page too (the planner's to say). Said as
+  // a key or a shortcut, none.
+  for (std::string_view said : {"press up", "tap enter", "hit escape",
+                                "press up arrow", "press command s"}) {
+    const VoiceCommand command = ParseVoiceCommand(said, ParseContext());
+    EXPECT_EQ(command.kind, VoiceCommandKind::kPressKeys) << said;
+    EXPECT_EQ(command.verb, ChoiceVerb::kClick) << said;
+  }
+  for (std::string_view said :
+       {"press the up key", "keyboard shortcut escape", "shortcut escape",
+        "press the shortcut command c"}) {
+    const VoiceCommand command = ParseVoiceCommand(said, ParseContext());
+    EXPECT_EQ(command.kind, VoiceCommandKind::kPressKeys) << said;
+    EXPECT_EQ(command.verb, ChoiceVerb::kDefault) << said;
+  }
+}
+
+// "Press option" with a letter or a number is a thing when the choice
+// grammar reads one, else the keys, as before; never neither (which would
+// hand the words to the page's planner, or type them into a field). "A"
+// and "one" are words the choice grammar drops ("a link", "the one with").
+TEST(VoiceCommandTest, OptionWithALetterIsAThingOrTheKeys) {
+  ParseContext field;
+  field.text_field_focused = true;
+  for (char letter = 'a'; letter <= 'z'; ++letter) {
+    for (const char* verb : {"press", "tap", "hit", "push"}) {
+      const std::string said = std::string(verb) + " option " + letter;
+      for (const ParseContext& context : {ParseContext(), field}) {
+        const VoiceCommandKind kind = ParseVoiceCommand(said, context).kind;
+        EXPECT_TRUE(kind == VoiceCommandKind::kChoose ||
+                    kind == VoiceCommandKind::kPressKeys)
+            << said;
+      }
+    }
+  }
+  for (std::string_view said :
+       {"press option one", "press option two", "press option zero",
+        "press the option a", "press option 1", "press option 9"}) {
+    const VoiceCommandKind kind = ParseVoiceCommand(said, ParseContext()).kind;
+    EXPECT_TRUE(kind == VoiceCommandKind::kChoose ||
+                kind == VoiceCommandKind::kPressKeys)
+        << said;
+  }
+  const VoiceCommand a = ParseVoiceCommand("press option a", ParseContext());
+  EXPECT_EQ(a.kind, VoiceCommandKind::kPressKeys);
+  EXPECT_EQ(a.text, "option a");
+  EXPECT_EQ(ParseVoiceCommand("press option one", ParseContext()).kind,
+            VoiceCommandKind::kPressKeys);
+  EXPECT_EQ(ParseVoiceCommand("press option b", ParseContext()).kind,
+            VoiceCommandKind::kChoose);
 }
 
 // The mouse grid (desktop/desktop_grid.h): shown, hidden, and its clicks

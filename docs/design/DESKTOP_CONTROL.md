@@ -236,12 +236,20 @@ more.
     transferring, publishing, quitting, emptying the trash or erasing
     (English and Spanish words) needs a spoken "yes" first.
   - The same applies to any press in a dialog that says it can't be undone.
-  - The same goes for a grid click on such a thing or in such a dialog, and
-    for Return or Space pressed there.
+  - The same goes for a grid click on such a thing or in such a dialog
+    (a label's text counts as its name), for a grid click on something
+    the app can't say in time, and for Return or Space pressed there.
   - Keys that quit, close, delete or send also need a "yes" (Phase 2):
-    Delete outside a text field, Return in a text field (it sends the
-    message or the form), and Return or Space while a right click's menu
-    may be open (its items aren't in the window read).
+    Delete outside a text field, Return in a text field however it is
+    said (it sends the message or the form; option Return, a line break,
+    doesn't ask), Return where the window read stopped before it found
+    the focus (it may be such a field), and Return or Space while a menu
+    may be open (after a right click, a menu or pop-up button pressed or
+    clicked, or one focused and opened with Space or an arrow; its items
+    aren't in the window read).
+  - After a "yes" the window is read again: another app in front, a moved
+    window, a moved focus (for keys) or something else under the point
+    (for a grid click) presses nothing.
 - **Keys never pressed:** the system's own (Force Quit, lock the screen,
   log out), in any app. In a shell, only keys that move.
 - **Untrusted text:**
@@ -307,8 +315,13 @@ more.
     said, so "comando ñ" is no command N. Delete, Forward Delete, Home and
     End alone are things on screen ("press delete" presses the Delete
     button, asking first), keys when said as keys, with a modifier or a
-    count ("press the delete key"). `desktop/desktop_keys.*` decides
-    what is pressed:
+    count ("press the delete key"). So is option alone, said "option" or
+    "opción", with a letter or a digit, when the choice grammar reads the
+    words as a thing: "press option 2" and "pulsa la opción 2" press a
+    quiz's Option 2, "press alt 2" and "press the option 2 key" are keys,
+    and so are "press option a", "press option one" and "pulsa la opción
+    o", whose last word the choice grammar drops (an article, a
+    conjunction, "one"). `desktop/desktop_keys.*` decides what is pressed:
     - never the system's own chords (Force Quit, lock the screen, log out);
     - in a read-only app only the arrows, Page Up/Down, Home and End;
     - nothing in a blocked app;
@@ -328,35 +341,74 @@ more.
       list of mail; clearing a multi-line field (a document, a message
       body) asks first;
     - the Delete key outside a text field asks first;
-    - "submit" (Return) in a text field asks first;
+    - Return in a text field asks first however it is said ("submit",
+      "tap enter", "press return twice", "pulsa intro"), apart from
+      option return ("new line"); so does Return where the read stopped
+      (too many elements, too deep, or out of time) before it found the
+      focus, which may be a chat's message field past a long list;
     - a misheard "type" types only into a text field;
     - nothing typed or pasted into a password or code field, nor copied
       out of one (the backend checks the focus again for command C, X, V);
     - Return or Space asks first in a window that says it can't be undone,
       with a risky button focused, with a risky button in a sheet or a
       dialog (Return presses its default button, which isn't read), or
-      after a right click (its menu may be open);
+      while a menu may be open: after a right click, after a menu or
+      pop-up button was pressed or clicked (by name or on the grid), or
+      after Space or an up or down arrow was sent to a focused one (Full
+      Keyboard Access, a web page's list box reached with Tab), until
+      Return, Space or Escape is sent or another app comes to the front;
+      Space said more than once on a focused menu or pop-up button asks
+      too (the second chooses in the menu the first opened);
+    - after a "yes" to keys the window is read again, and they go to that
+      reading: another app in front or a moved window presses nothing,
+      and nor does a moved focus when what the keys do depends on it
+      (Return, Space, a delete key, a character: "clear" asked about in a
+      message body, then the message list clicked by hand, deletes
+      nothing); a field that has become a password field is refused;
     - keys go only to the window read: another window of the app in front
       since makes them stale.
   - **The same edit commands and the safe keys on web pages**
     (`voice/voice_browser_actions.*`): the tab's own edit commands, and
     Escape, Tab, the arrows, Page Up/Down, Home, End, Space and Delete.
+    Delete and Forward Delete outside a text field ask first (they delete
+    what the page has selected, a web mail's message). A thing on the
+    page may be named like a key or an edit command:
+    - a key's bare name said with the verb alone ("press up", "tap
+      enter", "pulsa arriba") presses the one thing named just that, when
+      there is one and no text field has the focus; "the up key", "up
+      arrow" and "up twice" are keys;
+    - "select all", "copy" and "show grid" press a thing so named only
+      while no text field has the focus ("show grid" also a control named
+      with "grid" as a word of its own, such as "Grid view"; never a
+      headline link about a power grid).
   - **The mouse grid** (`desktop/desktop_grid.*`, std-only, unit tested
     and fuzzed by `molt_desktop_tree_fuzzer`), drawn by the numbers window:
     - "show the grid" splits the front window into nine numbered squares;
     - a number narrows to that square;
     - "go back" widens it, and from the whole window hides it;
     - "click", "double click" or "right click" acts at the centre.
-    Before a click, the element under the point is read (`ElementAt()`)
-    and `RuleForPoint()` applies the same rules as a press: refused
-    outside the window and in blocked or read-only apps; a "yes" first for
-    a risky element or anywhere in a window that can't be undone; a right
-    click never asks. After a "yes", the window is read again and the
-    element under the point found again: a moved window or anything else
-    there clicks nothing. Then `ClickAt()` clicks, but only if what the
-    app has at the point is in the window read and that window (or a
-    sheet in it) is on top there, not another window of the app. A window
-    that moved, or another app in front, hides the grid.
+    Before a click, `ElementAt()` reads what the click would press: the
+    element the app has at the point and up to six of its parents, so
+    the control around a label or an icon, named by its label when it has
+    no name of its own (`PressedElement()`). Web content WebKit draws in
+    another process (a Safari page, a Mail message) counts when its
+    parents lead into the window read. What the app can't say within a
+    reading's budget, or can't tie to that window, is unknown
+    (`UnknownElement()`). `RuleForPoint()` then applies the same rules as
+    a press: refused outside the window and in blocked or read-only apps;
+    a "yes" first for a risky element (by its name, or by its text for a
+    label: a Send button's text in Slack or Chrome is static text with no
+    name), for an unknown one ("Should I click there in Mail?"), or
+    anywhere in a window that can't be undone; a right click never asks.
+    After a "yes", the window is read again and the element under the
+    point found again: a moved window or anything else there (another
+    element, or a label with other text) clicks nothing. Then `ClickAt()`
+    clicks, but only if what the app has at the point is in the window
+    read and that window (or a sheet in it) is on top there, not another
+    window of the app. A click on a menu or pop-up button, or on an
+    unknown element (a web page's list box may be one), notes that a menu
+    may be open, as a right click does. A window that moved, or another
+    app in front, hides the grid.
   - **The floating caption** (`desktop/desktop_caption_ui.h`,
     `ui/views/molt_ai/desktop/desktop_caption_views.*`): voice mode's
     caption at the bottom of the screen of the app in front, while another
@@ -383,6 +435,21 @@ more.
     app's Space.
   - Copy and select all are refused in read-only apps (shells), where they
     would be safe.
+  - A label's text is judged at any length: a grid click on body text
+    that mentions sending or deleting asks first.
+  - A menu stays noted until Return, Space or Escape is sent, so after a
+    click that closed it the next Return or Space still asks once.
+  - With the browser in front at the "yes" to keys or a grid click,
+    nothing is pressed, but the answer is that the app's window can't be
+    read, not that another app came to the front.
+  - "Press option 2" with an app in front means a thing named Option 2,
+    never the character option 2 types: for that, "press alt 2". "Press
+    option a" (or "option one", "la opción o") is the keys: a quiz's
+    Option A is chosen by number ("show numbers").
+  - When the read stopped before the focus both at the question and at
+    the "yes", a move of the focus between them isn't seen: Return is
+    pressed after the "yes". Refusing it would leave no way to send a
+    chat's message in a window too big to read whole.
 - **Phase 3: looking.**
   - Calibration, look and say, magnet targets, nudges.
   - Optional double blink.

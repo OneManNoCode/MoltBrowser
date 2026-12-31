@@ -76,6 +76,16 @@ bool InRange(const DesktopRect& r) {
          InRange(r.bottom());
 }
 
+// |element|'s value is judged as its name is: static text (Chromium and
+// WebKit put a label's text in its value, with no name) and anything
+// unnamed. Not a field's value, which is what was typed in it, nor a
+// secure one's.
+bool JudgedByValue(const DesktopElement& element) {
+  return !element.value.empty() && !element.secure &&
+         !IsTextEntry(element.role) &&
+         (element.role == ElementRole::kStaticText || element.name.empty());
+}
+
 }  // namespace
 
 DesktopGrid::DesktopGrid(const DesktopRect& area) : areas_{Normalized(area)} {}
@@ -146,6 +156,76 @@ DesktopPoint DesktopGrid::Target() const {
   return DesktopPoint{a.x + a.width / 2, a.y + a.height / 2};
 }
 
+DesktopElement UnknownElement() {
+  DesktopElement element;
+  element.id = -1;
+  element.parent = -1;
+  element.depth = 0;
+  element.role = ElementRole::kOther;
+  return element;
+}
+
+bool IsUnknownElement(const DesktopElement& element) {
+  return element.role == ElementRole::kOther && element.name.empty() &&
+         element.value.empty() && element.bounds.empty();
+}
+
+bool IsControl(ElementRole role) {
+  switch (role) {
+    case ElementRole::kButton:
+    case ElementRole::kLink:
+    case ElementRole::kMenuItem:
+    case ElementRole::kCheckBox:
+    case ElementRole::kRadioButton:
+    case ElementRole::kTab:
+    case ElementRole::kPopUpButton:
+    case ElementRole::kMenuButton:
+      return true;
+    default:
+      return false;
+  }
+}
+
+DesktopElement PressedElement(const std::vector<DesktopElement>& chain) {
+  if (chain.empty()) {
+    return UnknownElement();
+  }
+  const size_t count = chain.size();
+  // The nearest control or element that can be pressed.
+  size_t chosen = count;
+  for (size_t i = 0; i < count; ++i) {
+    if (IsControl(chain[i].role) || chain[i].can_press) {
+      chosen = i;
+      break;
+    }
+  }
+  if (chosen == count) {
+    chosen = 0;
+  } else if (!IsControl(chain[chosen].role) && chain[chosen].name.empty()) {
+    // An unnamed part pressed for the control around it: that control.
+    for (size_t i = chosen + 1; i < count; ++i) {
+      if (IsControl(chain[i].role)) {
+        chosen = i;
+        break;
+      }
+    }
+  }
+  DesktopElement pressed = chain[chosen];
+  // The name the user sees: the nearest one below, else the hit's text.
+  for (size_t i = chosen; pressed.name.empty() && i > 0; --i) {
+    pressed.name = chain[i - 1].name;
+  }
+  const DesktopElement& hit = chain[0];
+  if (pressed.name.empty() && chosen > 0 && !hit.secure &&
+      !IsTextEntry(hit.role)) {
+    pressed.name = hit.value;
+  }
+  pressed.id = -1;
+  pressed.parent = -1;
+  pressed.depth = 0;
+  return pressed;
+}
+
 PointRule RuleForPoint(const DesktopPoint& point,
                        const std::optional<DesktopElement>& under,
                        const DesktopWindow& window,
@@ -176,12 +256,31 @@ PointRule RuleForPoint(const DesktopPoint& point,
   if (kind == ClickKind::kRightClick) {
     return PointRule::kAllowed;
   }
-  // With nothing found under the point (a canvas, or an app that didn't
-  // answer), the window still counts: in one that says what it does can't
-  // be undone, any click needs a "yes".
-  const bool risky = under ? NeedsConfirmation(*under, window)
-                           : NeedsConfirmation(DesktopElement(), window);
-  return risky ? PointRule::kConfirm : PointRule::kAllowed;
+  // What the app couldn't say may be anything: a "Send" or "Delete" in
+  // web content the app didn't answer for in time.
+  if (under && IsUnknownElement(*under)) {
+    return PointRule::kConfirm;
+  }
+  // With nothing found under the point (a canvas), the window still
+  // counts: in one that says what it does can't be undone, any click needs
+  // a "yes".
+  if (!under) {
+    return NeedsConfirmation(DesktopElement(), window) ? PointRule::kConfirm
+                                                       : PointRule::kAllowed;
+  }
+  if (NeedsConfirmation(*under, window)) {
+    return PointRule::kConfirm;
+  }
+  // A label's text is judged as a name would be: a stand-alone "Send" in
+  // a Chromium-based app is static text with that value and no name.
+  if (JudgedByValue(*under)) {
+    DesktopElement by_value = *under;
+    by_value.name = under->value;
+    if (NeedsConfirmation(by_value, window)) {
+      return PointRule::kConfirm;
+    }
+  }
+  return PointRule::kAllowed;
 }
 
 }  // namespace desktop

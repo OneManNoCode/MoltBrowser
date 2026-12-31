@@ -891,7 +891,9 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest, KeysOnThePage) {
   EXPECT_TRUE(base::test::RunUntil([&]() {
     return Js("document.activeElement.id").ExtractString() == "note";
   }));
-  Say("press end");
+  // "Press end" alone would be a thing named End; "backspace" is only a
+  // key.
+  Say("press the end key");
   Say("press backspace");
   EXPECT_TRUE(base::test::RunUntil([&]() {
     return Js("document.getElementById('note').value").ExtractString() ==

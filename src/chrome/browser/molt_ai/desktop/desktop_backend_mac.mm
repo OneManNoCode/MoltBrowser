@@ -12,8 +12,9 @@
 // The UI thread asks NSWorkspace which app is in front, does the app
 // switching (AppKit) and reads the keyboard layout. Everything that calls
 // into another app's process runs on |core_|'s own sequence (MayBlock):
-// each call waits at most kMessagingTimeoutSeconds, a whole reading at
-// most kReadBudget. The core keeps the elements of its last reading only;
+// each call waits at most kMessagingTimeoutSeconds, a whole reading (or
+// finding what a click at a point presses) at most kReadBudget. The core
+// keeps the elements of its last reading only;
 // an action names that reading's id and an element of it, and the app it
 // was read from must still be in front.
 //
@@ -51,6 +52,7 @@
 #include "base/threading/sequence_bound.h"
 #include "base/time/time.h"
 #include "chrome/browser/molt_ai/desktop/desktop_backend.h"
+#include "chrome/browser/molt_ai/desktop/desktop_grid.h"
 #include "chrome/browser/molt_ai/desktop/desktop_tree.h"
 
 namespace molt_ai {
@@ -63,7 +65,8 @@ using base::apple::ScopedCFTypeRef;
 
 // Each call into another app waits at most this (AX messaging timeout).
 constexpr float kMessagingTimeoutSeconds = 0.25f;
-// A whole reading of a window, at most.
+// A whole reading of a window, or of what is at a point (ElementAt()), at
+// most.
 constexpr base::TimeDelta kReadBudget = base::Seconds(2);
 // The installed apps listed, at most.
 constexpr size_t kMaxInstalledApps = 1000;
@@ -749,46 +752,47 @@ class Core {
     return ActionResult::kDone;
   }
 
-  // The element the app has at |point|, read as a reading's elements are;
-  // not kept.
+  // What a click at |point| presses (PressedElement()), read as a
+  // reading's elements are; not kept. UnknownElement() when that can't be
+  // told, so the click asks first; nullopt only when the app answers that
+  // nothing is there.
   std::optional<DesktopElement> ElementAt(uint64_t snapshot_id,
                                           DesktopPoint point) {
     if (snapshot_id != snapshot_id_ || pid_ == 0 || bounds_.empty() ||
         !Inside(bounds_[0], point)) {
-      return std::nullopt;
+      return UnknownElement();
     }
+    // All of it within a reading's budget: what a slow app has there is
+    // unknown.
+    const base::TimeTicks deadline = base::TimeTicks::Now() + kReadBudget;
     ScopedCFTypeRef<AXUIElementRef> application(
         AXUIElementCreateApplication(pid_));
     if (!application) {
-      return std::nullopt;
+      return UnknownElement();
     }
     AXUIElementSetMessagingTimeout(application.get(), kMessagingTimeoutSeconds);
     // Asked of the app, not of the whole system: only its windows are hit.
     ScopedCFTypeRef<AXUIElementRef> hit;
-    if (AXUIElementCopyElementAtPosition(
-            application.get(), static_cast<float>(point.x),
-            static_cast<float>(point.y),
-            hit.InitializeInto()) != kAXErrorSuccess ||
-        !hit) {
+    const AXError error = AXUIElementCopyElementAtPosition(
+        application.get(), static_cast<float>(point.x),
+        static_cast<float>(point.y), hit.InitializeInto());
+    if (error == kAXErrorNoValue) {
+      // The app answered: no element there.
       return std::nullopt;
     }
-    pid_t owner = 0;
-    if (AXUIElementGetPid(hit.get(), &owner) != kAXErrorSuccess ||
-        owner != pid_) {
-      return std::nullopt;
+    if (error != kAXErrorSuccess || !hit) {
+      return UnknownElement();
     }
     // Only the window read (a sheet in it included): another of the app's
-    // windows over the point is not what was read or shown.
-    if (!InWindowRead(hit.get())) {
-      return std::nullopt;
+    // windows over the point is not what was read or shown. The element
+    // may be another process's: WebKit draws a WKWebView's content in its
+    // own (Safari's pages, Mail's messages), and the app hosting it gives
+    // it parents that lead into the window. An element whose parents don't
+    // lead there by the deadline is unknown.
+    if (!InWindowRead(hit.get(), deadline)) {
+      return UnknownElement();
     }
-    std::optional<DesktopElement> element = TryReadElement(hit.get());
-    if (element) {
-      element->id = -1;
-      element->parent = -1;
-      element->depth = 0;
-    }
-    return element;
+    return PressedAt(hit.get(), deadline).value_or(UnknownElement());
   }
 
   ActionResult Click(uint64_t snapshot_id,
@@ -920,8 +924,8 @@ class Core {
   }
 
   // |element| is the window read or inside it: its parents lead to it
-  // within kMaxParentSteps.
-  bool InWindowRead(AXUIElementRef element) const {
+  // within kMaxParentSteps, by |deadline|.
+  bool InWindowRead(AXUIElementRef element, base::TimeTicks deadline) const {
     if (elements_.empty() || !element) {
       return false;
     }
@@ -930,6 +934,9 @@ class Core {
     for (int step = 0; step < kMaxParentSteps && at; ++step) {
       if (CFEqual(at.get(), window)) {
         return true;
+      }
+      if (base::TimeTicks::Now() > deadline) {
+        return false;
       }
       AXUIElementSetMessagingTimeout(at.get(), kMessagingTimeoutSeconds);
       ScopedCFTypeRef<CFTypeRef> parent =
@@ -961,7 +968,51 @@ class Core {
         !hit) {
       return true;
     }
-    return InWindowRead(hit.get());
+    // Not bounded by time, as before: ElementAt() walked the same way
+    // within its budget just before.
+    return InWindowRead(hit.get(), base::TimeTicks::Max());
+  }
+
+  // |hit| and its parents up to kMaxPressSteps above it, read until a
+  // control (IsControl()), the window read or a sheet or dialog in it, for
+  // PressedElement() to choose from. nullopt when the app didn't answer,
+  // or not by |deadline|.
+  std::optional<DesktopElement> PressedAt(AXUIElementRef hit,
+                                          base::TimeTicks deadline) {
+    if (elements_.empty() || !hit) {
+      return std::nullopt;
+    }
+    AXUIElementRef window = elements_[0].get();
+    std::vector<DesktopElement> chain;
+    ScopedCFTypeRef<AXUIElementRef> at(hit, base::scoped_policy::RETAIN);
+    for (int step = 0;; ++step) {
+      if (base::TimeTicks::Now() > deadline) {
+        return std::nullopt;
+      }
+      std::optional<DesktopElement> element = TryReadElement(at.get());
+      if (!element) {
+        return std::nullopt;
+      }
+      const bool last = step >= kMaxPressSteps || IsControl(element->role) ||
+                        element->role == ElementRole::kWindow ||
+                        element->role == ElementRole::kSheet ||
+                        element->role == ElementRole::kDialog ||
+                        CFEqual(at.get(), window);
+      chain.push_back(std::move(*element));
+      if (last) {
+        break;
+      }
+      ScopedCFTypeRef<CFTypeRef> parent =
+          Attribute(at.get(), kAXParentAttribute);
+      if (!parent || CFGetTypeID(parent.get()) != AXUIElementGetTypeID()) {
+        // InWindowRead() found the way up: the app stopped answering.
+        return std::nullopt;
+      }
+      at = ScopedCFTypeRef<AXUIElementRef>(
+          static_cast<AXUIElementRef>(const_cast<void*>(parent.get())),
+          base::scoped_policy::RETAIN);
+    }
+    return PressedElement(chain);
   }
 
   // The app's focused window (else its main one, as Read() takes it) is

@@ -102,10 +102,22 @@ std::optional<KeyPress> ParseKeyPress(std::string_view words,
 // "press down arrow 3 times"; not "press a", "press ok", "press send").
 // Nor alone the keys named as buttons and links often are: delete and
 // forward delete, home and end ("press delete", "pulsa borrar", "pulsa
-// inicio" press the thing so named). Said as a key ("press the a key",
-// "press letter a", "press the delete key", "pulsa la tecla a") or with a
-// count ("press a 3 times") it always means keys.
+// inicio" press the thing so named). Nor option alone, said "option" or
+// "opción", with a letter or a digit, when ParseChoiceRef() reads the
+// words as a thing: a quiz's "Option 2" ("press option 2", "pulsa la
+// opción 2"; "press alt 2" is keys, and so is "press option a", whose
+// "a" the choice grammar drops as an article). Said as a key ("press
+// the a key", "press letter a", "press the delete key", "press the option
+// 2 key", "pulsa la tecla a") or with a count ("press a 3 times") it
+// always means keys.
 bool LooksLikeKeys(std::string_view words, Language language);
+
+// Whether |words| (as ParseKeyPress() reads them) are a key's bare name,
+// which a thing on screen may have too: no modifier, once, and not said as
+// a key ("the up key", "letter a", "la tecla a") nor with "arrow" or "bar"
+// ("up arrow", "space bar", "flecha arriba"). "up", "space", "tab",
+// "escape", "enter", "page down"; "arriba", "espacio", "intro".
+bool KeyNameAlone(std::string_view words, Language language);
 
 // The chord as said back: "Command S", "Command Shift 4", "Escape", "Down
 // Arrow", "F5"; Spanish "Comando S", "Flecha abajo". With a count above 1,

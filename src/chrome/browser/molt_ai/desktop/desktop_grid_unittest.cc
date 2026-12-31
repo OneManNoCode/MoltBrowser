@@ -496,6 +496,244 @@ TEST(DesktopGridTest, AWindowThatCantBeUndone) {
                          ClickKind::kRightClick));
 }
 
+// In Chromium-based apps (Chrome, Slack, Teams, Discord) and WebKit a
+// label is static text with no name and its text as its value: the hit
+// test at a button's label finds that, not the button.
+TEST(DesktopGridTest, ALabelIsJudgedByItsText) {
+  const DesktopWindow window = MakeWindow({0, 0, 800, 600});
+  for (const char* text : {"Send", "Delete", "Eliminar", "Sign Out"}) {
+    DesktopElement label = Element(ElementRole::kStaticText, "");
+    label.value = text;
+    label.bounds = {380, 290, 40, 20};
+    EXPECT_EQ(PointRule::kConfirm,
+              RuleForPoint({400, 300}, label, window, AppAccess::kFull,
+                           ClickKind::kClick))
+        << text;
+    EXPECT_EQ(PointRule::kConfirm,
+              RuleForPoint({400, 300}, label, window, AppAccess::kFull,
+                           ClickKind::kDoubleClick))
+        << text;
+    EXPECT_EQ(PointRule::kAllowed,
+              RuleForPoint({400, 300}, label, window, AppAccess::kFull,
+                           ClickKind::kRightClick))
+        << text;
+    // Static text with a name is judged by its text as well.
+    label.name = "Toolbar";
+    EXPECT_EQ(PointRule::kConfirm,
+              RuleForPoint({400, 300}, label, window, AppAccess::kFull,
+                           ClickKind::kClick))
+        << text;
+    // So is anything unnamed.
+    DesktopElement other = Element(ElementRole::kOther, "");
+    other.value = text;
+    EXPECT_EQ(PointRule::kConfirm,
+              RuleForPoint({400, 300}, other, window, AppAccess::kFull,
+                           ClickKind::kClick))
+        << text;
+  }
+  // An ordinary label, or an ordinary button, is clicked at once.
+  DesktopElement reply_label = Element(ElementRole::kStaticText, "");
+  reply_label.value = "Reply";
+  EXPECT_EQ(PointRule::kAllowed,
+            RuleForPoint({400, 300}, reply_label, window, AppAccess::kFull,
+                         ClickKind::kClick));
+  EXPECT_EQ(PointRule::kAllowed,
+            RuleForPoint({400, 300}, Element(ElementRole::kButton, "Reply"),
+                         window, AppAccess::kFull, ClickKind::kClick));
+  // A field's value is what was typed in it, not what a click does.
+  for (ElementRole role : {ElementRole::kTextArea, ElementRole::kTextField,
+                           ElementRole::kComboBox}) {
+    DesktopElement body = Element(role, "");
+    body.value = "Please delete the old files and send me the rest";
+    EXPECT_EQ(PointRule::kAllowed,
+              RuleForPoint({400, 300}, body, window, AppAccess::kFull,
+                           ClickKind::kClick));
+  }
+  // A named element other than text goes by its name.
+  DesktopElement pop_up = Element(ElementRole::kPopUpButton, "Keep mail");
+  pop_up.value = "Delete after a week";
+  EXPECT_EQ(PointRule::kAllowed,
+            RuleForPoint({400, 300}, pop_up, window, AppAccess::kFull,
+                         ClickKind::kClick));
+}
+
+// ElementAt() gives UnknownElement() when the app couldn't say what is at
+// the point (it didn't answer in time, or web content it hosts couldn't be
+// tied to the window read): the click asks first.
+TEST(DesktopGridTest, WhatTheAppCouldntSayAsksFirst) {
+  const DesktopWindow window = MakeWindow({0, 0, 800, 600});
+  const DesktopElement unknown = UnknownElement();
+  EXPECT_TRUE(IsUnknownElement(unknown));
+  EXPECT_EQ(-1, unknown.id);
+  EXPECT_EQ(-1, unknown.parent);
+  EXPECT_EQ(PointRule::kConfirm,
+            RuleForPoint({400, 300}, unknown, window, AppAccess::kFull,
+                         ClickKind::kClick));
+  EXPECT_EQ(PointRule::kConfirm,
+            RuleForPoint({400, 300}, unknown, window, AppAccess::kFull,
+                         ClickKind::kDoubleClick));
+  // A right click only opens a menu.
+  EXPECT_EQ(PointRule::kAllowed,
+            RuleForPoint({400, 300}, unknown, window, AppAccess::kFull,
+                         ClickKind::kRightClick));
+  // Outside the window, or in a read-only app, it is refused all the same.
+  EXPECT_EQ(PointRule::kRefused,
+            RuleForPoint({900, 300}, unknown, window, AppAccess::kFull,
+                         ClickKind::kClick));
+  EXPECT_EQ(PointRule::kRefused,
+            RuleForPoint({400, 300}, unknown, window, AppAccess::kReadOnly,
+                         ClickKind::kClick));
+  // Nothing there (the app said so), as over a canvas: unchanged.
+  EXPECT_EQ(PointRule::kAllowed,
+            RuleForPoint({400, 300}, std::nullopt, window, AppAccess::kFull,
+                         ClickKind::kClick));
+  // An element that tells anything of itself is not unknown.
+  DesktopElement known = UnknownElement();
+  known.bounds = {380, 290, 40, 20};
+  EXPECT_FALSE(IsUnknownElement(known));
+  EXPECT_EQ(PointRule::kAllowed,
+            RuleForPoint({400, 300}, known, window, AppAccess::kFull,
+                         ClickKind::kClick));
+  EXPECT_FALSE(IsUnknownElement(Element(ElementRole::kImage, "")));
+  EXPECT_FALSE(IsUnknownElement(Element(ElementRole::kOther, "Map")));
+  known = UnknownElement();
+  known.value = "3";
+  EXPECT_FALSE(IsUnknownElement(known));
+  // Read twice, it is the same element (role, name and bounds), so a
+  // "yes" to it still holds when the app still can't say.
+  const DesktopElement again = UnknownElement();
+  EXPECT_EQ(unknown.role, again.role);
+  EXPECT_EQ(unknown.name, again.name);
+  EXPECT_EQ(unknown.bounds, again.bounds);
+}
+
+// ---------------------------------------------------------------------------
+// What a click presses
+// ---------------------------------------------------------------------------
+
+DesktopElement Part(ElementRole role,
+                    std::string name,
+                    std::string value,
+                    bool can_press,
+                    const DesktopRect& bounds) {
+  DesktopElement e;
+  e.id = 7;
+  e.parent = 6;
+  e.depth = 9;
+  e.role = role;
+  e.name = std::move(name);
+  e.value = std::move(value);
+  e.can_press = can_press;
+  e.bounds = bounds;
+  return e;
+}
+
+TEST(DesktopGridTest, PressedElementIsTheControlAroundTheHit) {
+  const DesktopRect label_bounds{390, 295, 30, 12};
+  const DesktopRect button_bounds{380, 290, 60, 24};
+  const DesktopRect group_bounds{0, 280, 800, 60};
+
+  // Chromium: the label is static text (no name, its text as its value,
+  // nothing to press); the button around it holds the name.
+  const std::vector<DesktopElement> chromium = {
+      Part(ElementRole::kStaticText, "", "Send", false, label_bounds),
+      Part(ElementRole::kButton, "Send", "", true, button_bounds)};
+  DesktopElement pressed = PressedElement(chromium);
+  EXPECT_EQ(ElementRole::kButton, pressed.role);
+  EXPECT_EQ("Send", pressed.name);
+  EXPECT_EQ(button_bounds, pressed.bounds);
+  EXPECT_EQ(-1, pressed.id);
+  EXPECT_EQ(-1, pressed.parent);
+  EXPECT_EQ(0, pressed.depth);
+
+  // A button with no name of its own takes its label's text.
+  std::vector<DesktopElement> unnamed = chromium;
+  unnamed[1].name.clear();
+  pressed = PressedElement(unnamed);
+  EXPECT_EQ(ElementRole::kButton, pressed.role);
+  EXPECT_EQ("Send", pressed.name);
+
+  // WebKit: the label can be pressed itself (for the button around it).
+  std::vector<DesktopElement> webkit = chromium;
+  webkit[0].can_press = true;
+  webkit.insert(webkit.begin() + 1,
+                Part(ElementRole::kGroup, "", "", false, button_bounds));
+  pressed = PressedElement(webkit);
+  EXPECT_EQ(ElementRole::kButton, pressed.role);
+  EXPECT_EQ("Send", pressed.name);
+
+  // An icon in a named button.
+  const std::vector<DesktopElement> icon = {
+      Part(ElementRole::kImage, "", "", true, label_bounds),
+      Part(ElementRole::kButton, "Delete", "", true, button_bounds),
+      Part(ElementRole::kToolbar, "", "", false, group_bounds)};
+  pressed = PressedElement(icon);
+  EXPECT_EQ(ElementRole::kButton, pressed.role);
+  EXPECT_EQ("Delete", pressed.name);
+
+  // A named part that is pressed itself is what is pressed, even inside
+  // a link (a "Remove" mark on a card).
+  const std::vector<DesktopElement> card = {
+      Part(ElementRole::kGroup, "Remove", "", true, label_bounds),
+      Part(ElementRole::kLink, "Open the order", "", true, group_bounds)};
+  pressed = PressedElement(card);
+  EXPECT_EQ(ElementRole::kGroup, pressed.role);
+  EXPECT_EQ("Remove", pressed.name);
+
+  // A pressable row with no name of its own takes the nearest name below.
+  const std::vector<DesktopElement> row = {
+      Part(ElementRole::kStaticText, "", "", false, label_bounds),
+      Part(ElementRole::kImage, "Trash", "", false, label_bounds),
+      Part(ElementRole::kRow, "", "", true, group_bounds)};
+  pressed = PressedElement(row);
+  EXPECT_EQ(ElementRole::kRow, pressed.role);
+  EXPECT_EQ("Trash", pressed.name);
+
+  // Nothing pressable: the hit itself, as it was read.
+  const std::vector<DesktopElement> canvas = {
+      Part(ElementRole::kImage, "", "", false, group_bounds),
+      Part(ElementRole::kScrollArea, "", "", false, group_bounds),
+      Part(ElementRole::kWindow, "Photo.png", "", false, group_bounds)};
+  pressed = PressedElement(canvas);
+  EXPECT_EQ(ElementRole::kImage, pressed.role);
+  EXPECT_EQ("", pressed.name);
+  EXPECT_EQ(group_bounds, pressed.bounds);
+
+  // A field's text isn't a control's name.
+  const std::vector<DesktopElement> field = {
+      Part(ElementRole::kTextField, "", "delete me", false, label_bounds),
+      Part(ElementRole::kButton, "", "", true, button_bounds)};
+  pressed = PressedElement(field);
+  EXPECT_EQ(ElementRole::kButton, pressed.role);
+  EXPECT_EQ("", pressed.name);
+
+  // Nothing read: unknown.
+  EXPECT_TRUE(IsUnknownElement(PressedElement({})));
+}
+
+TEST(DesktopGridTest, ALabelInAButtonAsksAsTheButtonDoes) {
+  const DesktopWindow window = MakeWindow({0, 0, 800, 600});
+  for (const char* text : {"Send", "Delete"}) {
+    // Chromium's label, then the button around it with no name of its own.
+    const std::vector<DesktopElement> chain = {
+        Part(ElementRole::kStaticText, "", text, false, {390, 295, 30, 12}),
+        Part(ElementRole::kButton, "", "", true, {380, 290, 60, 24})};
+    const DesktopElement pressed = PressedElement(chain);
+    EXPECT_EQ(PointRule::kConfirm,
+              RuleForPoint({400, 300}, pressed, window, AppAccess::kFull,
+                           ClickKind::kClick))
+        << text;
+    // Choosing it by name asks too.
+    EXPECT_TRUE(NeedsConfirmation(pressed, window)) << text;
+  }
+  const std::vector<DesktopElement> reply = {
+      Part(ElementRole::kStaticText, "", "Reply", false, {390, 295, 30, 12}),
+      Part(ElementRole::kButton, "Reply", "", true, {380, 290, 60, 24})};
+  EXPECT_EQ(PointRule::kAllowed,
+            RuleForPoint({400, 300}, PressedElement(reply), window,
+                         AppAccess::kFull, ClickKind::kClick));
+}
+
 TEST(DesktopGridTest, TheGridsTargetIsAlwaysInsideItsWindow) {
   for (const DesktopRect& bounds :
        {DesktopRect{0, 25, 1440, 875}, DesktopRect{-1920.3, -0.7, 1919.9, 1080},

@@ -74,13 +74,127 @@ bool IsDeleteKey(const voice::KeyPress& press) {
          press.chord.key == voice::KeyName::kForwardDelete;
 }
 
+// Return that sends from a field: a chat's message, a form (with shift or
+// control too; command return asks by RuleForKeys()). Option return is
+// the line break "new line" presses.
+bool SendsFromAField(const voice::KeyPress& press) {
+  return press.chord.key == voice::KeyName::kReturn && !press.chord.option;
+}
+
+// What the key does depends on what has the focus: in a field return,
+// the space bar, a delete key or a character edits the text; on a button,
+// a list or a menu they press it, choose, delete what is selected or are
+// shortcuts.
+bool DependsOnTheFocus(const voice::KeyPress& press) {
+  return PressesAButton(press) || IsDeleteKey(press) ||
+         press.chord.types_character();
+}
+
+// Return or space chooses an open menu's highlighted item; escape closes
+// it.
+bool ClosesAMenu(const std::vector<voice::KeyPress>& keys) {
+  for (const voice::KeyPress& press : keys) {
+    if (PressesAButton(press) || press.chord.key == voice::KeyName::kEscape) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Pressing it opens a menu, which the window read doesn't show.
+bool OpensAMenu(ElementRole role) {
+  return role == ElementRole::kMenuButton || role == ElementRole::kPopUpButton;
+}
+
+// A key that opens the menu of a focused menu or pop-up button (with Full
+// Keyboard Access on, or a web page's list box reached with tab): the
+// space bar, as it presses a button, or the up or down arrow.
+bool OpensTheFocusedMenu(const voice::KeyPress& press) {
+  const voice::KeyChord& chord = press.chord;
+  if (chord.key == voice::KeyName::kSpace) {
+    return !chord.command && !chord.control;
+  }
+  return (chord.key == voice::KeyName::kUp ||
+          chord.key == voice::KeyName::kDown) &&
+         !chord.has_modifier();
+}
+
+// The focused element, or null.
+const DesktopElement* FocusedElement(const DesktopWindow& window) {
+  if (window.focused < 0 ||
+      static_cast<size_t>(window.focused) >= window.elements.size()) {
+    return nullptr;
+  }
+  return &window.elements[static_cast<size_t>(window.focused)];
+}
+
+// The focused element, if it is a field the user types in.
+const DesktopElement* FocusedTextEntry(const DesktopWindow& window) {
+  const DesktopElement* focused = FocusedElement(window);
+  return focused && IsTextEntry(focused->role) ? focused : nullptr;
+}
+
+// The focused element of |window| is a menu or pop-up button: the space
+// bar or an arrow opens its menu.
+bool FocusOpensAMenu(const DesktopWindow& window) {
+  const DesktopElement* focused = FocusedElement(window);
+  return focused && OpensAMenu(focused->role);
+}
+
+// The app whose menu may be open (DesktopVoice::menu_pid_) once |keys| are
+// sent in |window|, |menu_pid| before: return, space or escape closed the
+// one open; the space bar or an arrow on a focused menu or pop-up button
+// opened its menu ("press space" twice opens it and chooses, but noting it
+// open only asks once more).
+int MenuAfterKeys(int menu_pid,
+                  const std::vector<voice::KeyPress>& keys,
+                  const DesktopWindow& window) {
+  if (ClosesAMenu(keys)) {
+    menu_pid = 0;
+  }
+  if (FocusOpensAMenu(window)) {
+    for (const voice::KeyPress& press : keys) {
+      if (OpensTheFocusedMenu(press)) {
+        return window.app.pid;
+      }
+    }
+  }
+  return menu_pid;
+}
+
+// The read stopped (DesktopWindow::truncated: too many elements, too deep,
+// or out of time) before it found the focus: it may be in a field the read
+// didn't reach, such as a chat's message field after a long list of
+// messages.
+bool FocusUnknown(const DesktopWindow& window) {
+  return window.truncated && !FocusedElement(window);
+}
+
+// |keys| would type into the password or code field focused in |window|,
+// or copy out of it.
+bool TouchesASensitiveField(const std::vector<voice::KeyPress>& keys,
+                            const DesktopWindow& window) {
+  const DesktopElement* focused = FocusedElement(window);
+  if (!focused || !IsSensitiveField(*focused)) {
+    return false;
+  }
+  for (const voice::KeyPress& press : keys) {
+    if (TouchesFieldText(press)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // A sheet or a dialog in |window| (or the window itself, an alert) holds
 // an enabled button NeedsConfirmation() names by its name. Return presses
 // such a dialog's default button, which the reading doesn't mark, so any
 // of them counts.
 bool RiskyButtonInADialog(const DesktopWindow& window) {
-  // Names only: the window's own text is checked once, by the caller.
-  static const DesktopWindow kNoWindow;
+  // Names only: the window's own text is checked once, by the caller. A
+  // local, not a static: a static window would need an exit-time
+  // destructor.
+  const DesktopWindow no_window;
   std::vector<bool> in_dialog(window.elements.size(), false);
   for (size_t i = 0; i < window.elements.size(); ++i) {
     const DesktopElement& element = window.elements[i];
@@ -90,7 +204,7 @@ bool RiskyButtonInADialog(const DesktopWindow& window) {
     in_dialog[i] = parent_in_dialog || element.role == ElementRole::kSheet ||
                    element.role == ElementRole::kDialog;
     if (parent_in_dialog && element.role == ElementRole::kButton &&
-        element.enabled && NeedsConfirmation(element, kNoWindow)) {
+        element.enabled && NeedsConfirmation(element, no_window)) {
       return true;
     }
   }
@@ -107,17 +221,13 @@ bool ButtonKeyNeedsConfirmation(const DesktopWindow& window) {
       RiskyButtonInADialog(window)) {
     return true;
   }
-  if (window.focused < 0 ||
-      static_cast<size_t>(window.focused) >= window.elements.size()) {
-    return false;
-  }
-  const DesktopElement& focused =
-      window.elements[static_cast<size_t>(window.focused)];
-  return !IsTextEntry(focused.role) && NeedsConfirmation(focused, window);
+  const DesktopElement* focused = FocusedElement(window);
+  return focused && !IsTextEntry(focused->role) &&
+         NeedsConfirmation(*focused, window);
 }
 
-// The same element found at a point twice: both times none, or the same
-// role, name and bounds.
+// The same element read twice (at a point, or focused): both times none,
+// or the same role, name and bounds.
 bool SameElement(const std::optional<DesktopElement>& a,
                  const std::optional<DesktopElement>& b) {
   if (!a || !b) {
@@ -126,15 +236,22 @@ bool SameElement(const std::optional<DesktopElement>& a,
   return a->role == b->role && a->name == b->name && a->bounds == b->bounds;
 }
 
-// The focused element, if it is a field the user types in.
-const DesktopElement* FocusedTextEntry(const DesktopWindow& window) {
-  if (window.focused < 0 ||
-      static_cast<size_t>(window.focused) >= window.elements.size()) {
-    return nullptr;
+// What a click was asked about, read again at the point: SameElement(),
+// and the same value unless it is a field (its value is what was typed).
+// A label's text is its value: what the question named and RuleForPoint()
+// judged ("Send" that became "Delete" in the same place isn't it).
+bool SameElementToClick(const std::optional<DesktopElement>& a,
+                        const std::optional<DesktopElement>& b) {
+  if (!SameElement(a, b)) {
+    return false;
   }
-  const DesktopElement& focused =
-      window.elements[static_cast<size_t>(window.focused)];
-  return IsTextEntry(focused.role) ? &focused : nullptr;
+  return !a || IsTextEntry(a->role) || a->value == b->value;
+}
+
+// The focused element of |window| as Pending::focused keeps it.
+std::optional<DesktopElement> FocusedCopy(const DesktopWindow& window) {
+  const DesktopElement* focused = FocusedElement(window);
+  return focused ? std::optional<DesktopElement>(*focused) : std::nullopt;
 }
 
 }  // namespace
@@ -256,18 +373,22 @@ DesktopVoice::Outcome DesktopVoice::Handle(const voice::VoiceCommand& command) {
         case Pending::Kind::kPress:
           busy_ = true;
           HideNumbers();
-          menu_pid_ = 0;
+          // As PressElement() notes it.
+          if (OpensAMenu(pending.role)) {
+            menu_pid_ = pending.pid;
+          }
           backend_->Press(pending.snapshot_id, pending.element,
                           base::BindOnce(&DesktopVoice::OnAction,
                                          weak_factory_.GetWeakPtr(),
                                          std::move(pending.done)));
           break;
         case Pending::Kind::kKeys:
-          HideNumbers();
-          // Return, space or escape closes a menu that may be open.
-          menu_pid_ = 0;
-          SendKeys(pending.snapshot_id, std::move(pending.keys), 0,
-                   std::move(pending.done));
+          // The user may have clicked elsewhere since the question (the
+          // message list, not the field "clear" was asked about): read
+          // again first.
+          WithWindow(base::BindOnce(&DesktopVoice::OnWindowForConfirmedKeys,
+                                    weak_factory_.GetWeakPtr(),
+                                    std::move(pending)));
           break;
         case Pending::Kind::kClick:
           // The app may have moved its window, or put another of its
@@ -581,7 +702,6 @@ void DesktopVoice::Choose(const voice::VoiceCommand& command,
       return;
     }
     busy_ = true;
-    menu_pid_ = 0;
     backend_->Focus(window.snapshot_id, id,
                     base::BindOnce(&DesktopVoice::OnFieldFocused,
                                    weak_factory_.GetWeakPtr(), window.app.pid,
@@ -595,7 +715,9 @@ void DesktopVoice::Choose(const voice::VoiceCommand& command,
     Pending press;
     press.kind = Pending::Kind::kPress;
     press.snapshot_id = window.snapshot_id;
+    press.pid = window.app.pid;
     press.element = id;
+    press.role = element.role;
     press.done =
         voice::Said(delegate_->DesktopLanguage(), "Pressed {0}.", {name});
     Ask(std::move(press),
@@ -618,16 +740,20 @@ void DesktopVoice::OnFieldFocused(int pid,
 
 void DesktopVoice::PressElement(const DesktopWindow& window, int element) {
   busy_ = true;
-  // The window changes under the numbers: they go. So does a menu.
+  // The window changes under the numbers: they go.
   HideNumbers();
-  menu_pid_ = 0;
+  const DesktopElement& pressed = window.elements[static_cast<size_t>(element)];
+  // A menu or pop-up button opens a menu (noted before the press, which
+  // may open it and still report a failure). A menu open before stays
+  // noted: pressing something by name needn't close it.
+  if (OpensAMenu(pressed.role)) {
+    menu_pid_ = window.app.pid;
+  }
   backend_->Press(
       window.snapshot_id, element,
-      base::BindOnce(
-          &DesktopVoice::OnAction, weak_factory_.GetWeakPtr(),
-          voice::Said(
-              delegate_->DesktopLanguage(), "Pressed {0}.",
-              {SpokenName(window.elements[static_cast<size_t>(element)])})));
+      base::BindOnce(&DesktopVoice::OnAction, weak_factory_.GetWeakPtr(),
+                     voice::Said(delegate_->DesktopLanguage(), "Pressed {0}.",
+                                 {SpokenName(pressed)})));
 }
 
 void DesktopVoice::OnAction(std::string done, ActionResult result) {
@@ -886,33 +1012,43 @@ void DesktopVoice::PressKeysChecked(std::vector<voice::KeyPress> keys,
     }
   }
   // Nothing typed into a password or code field, nor copied out of it.
-  if (window.focused >= 0 &&
-      static_cast<size_t>(window.focused) < window.elements.size() &&
-      IsSensitiveField(window.elements[static_cast<size_t>(window.focused)])) {
-    for (const voice::KeyPress& press : keys) {
-      if (TouchesFieldText(press)) {
-        Say("That's a password or code field. I don't type there; use the "
-            "keyboard.");
-        return;
-      }
-    }
+  if (TouchesASensitiveField(keys, window)) {
+    Say("That's a password or code field. I don't type there; use the "
+        "keyboard.");
+    return;
   }
   // Return or space presses a button, or chooses the item of a menu a
-  // right click opened: as risky as pressing it by name. A delete key
-  // outside a field deletes what is selected (command A, then delete, in
-  // a list of mail): as the Delete button would.
+  // right click, a menu button or the keyboard opened: as risky as
+  // pressing it by name. The space bar said more than once on a focused
+  // menu or pop-up button opens its menu, then chooses in it. Return in a
+  // field sends the message or the form, however it was said ("tap
+  // enter", "press return twice", "pulsa intro dos veces"): asked as
+  // "submit" asks; so is return where the read stopped before the focus,
+  // which may be such a field. A delete key outside a field deletes what
+  // is selected (command A, then delete, in a list of mail): as the Delete
+  // button would.
   const bool menu_open = menu_pid_ != 0 && menu_pid_ == window.app.pid;
   const bool in_field = FocusedTextEntry(window) != nullptr;
-  bool closes_menu = false;
+  const bool focus_unknown = FocusUnknown(window);
+  const bool focus_opens_menu = FocusOpensAMenu(window);
+  bool check_focus = false;
   for (const voice::KeyPress& press : keys) {
-    if (PressesAButton(press) || press.chord.key == voice::KeyName::kEscape) {
-      closes_menu = true;
+    if (DependsOnTheFocus(press)) {
+      check_focus = true;
     }
     if (confirm) {
       continue;
     }
     if (PressesAButton(press) &&
         (menu_open || ButtonKeyNeedsConfirmation(window))) {
+      confirm = true;
+    }
+    if (focus_opens_menu && press.chord.key == voice::KeyName::kSpace &&
+        OpensTheFocusedMenu(press) && press.count > 1) {
+      confirm = true;
+    }
+    if (SendsFromAField(press) && (in_field || focus_unknown) &&
+        access == AppAccess::kFull) {
       confirm = true;
     }
     if (IsDeleteKey(press) && !in_field && access == AppAccess::kFull) {
@@ -923,6 +1059,13 @@ void DesktopVoice::PressKeysChecked(std::vector<voice::KeyPress> keys,
     Pending pending;
     pending.kind = Pending::Kind::kKeys;
     pending.snapshot_id = window.snapshot_id;
+    pending.pid = window.app.pid;
+    pending.window_bounds = window.bounds;
+    // The question was about what has the focus now (the field "clear" or
+    // "submit" needs, the button return or space presses): the "yes" is
+    // for it only.
+    pending.check_focus = check_focus;
+    pending.focused = FocusedCopy(window);
     pending.keys = std::move(keys);
     pending.done = std::move(done);
     if (question.empty()) {
@@ -935,10 +1078,42 @@ void DesktopVoice::PressKeysChecked(std::vector<voice::KeyPress> keys,
   }
   // The window may change under the numbers or the grid: they go.
   HideNumbers();
-  if (closes_menu) {
-    menu_pid_ = 0;
-  }
+  menu_pid_ = MenuAfterKeys(menu_pid_, keys, window);
   SendKeys(window.snapshot_id, std::move(keys), 0, std::move(done));
+}
+
+void DesktopVoice::OnWindowForConfirmedKeys(Pending pending,
+                                            const DesktopWindow& window,
+                                            AppAccess /*access*/) {
+  if (window.app.pid != pending.pid) {
+    HideNumbers();
+    Say("Another app came to the front, so I stopped.");
+    return;
+  }
+  if (!(window.bounds == pending.window_bounds)) {
+    HideNumbers();
+    Say("The window changed. Say it again.");
+    return;
+  }
+  // No focus found, at the question and now, counts as the same, even when
+  // the read stopped before the focus (FocusUnknown()): refusing that would
+  // leave no way to send a chat's message in a window too big to read
+  // whole. A focus found then but not now, or now but not then, moved.
+  if (pending.check_focus &&
+      !SameElement(FocusedCopy(window), pending.focused)) {
+    Say("The focus moved. Say it again.");
+    return;
+  }
+  // A field that became a password field (its "show password" turned off).
+  if (TouchesASensitiveField(pending.keys, window)) {
+    Say("That's a password or code field. I don't type there; use the "
+        "keyboard.");
+    return;
+  }
+  HideNumbers();
+  menu_pid_ = MenuAfterKeys(menu_pid_, pending.keys, window);
+  SendKeys(window.snapshot_id, std::move(pending.keys), 0,
+           std::move(pending.done));
 }
 
 void DesktopVoice::SendKeys(uint64_t snapshot_id,
@@ -1081,7 +1256,7 @@ void DesktopVoice::OnElementAtGrid(DesktopWindow window,
       Say("I can't click there.");
       return;
     case PointRule::kAllowed:
-      Click(window.snapshot_id, window.app.pid, target, kind,
+      Click(window.snapshot_id, window.app.pid, target, kind, under,
             std::move(done));
       return;
     case PointRule::kConfirm:
@@ -1090,9 +1265,11 @@ void DesktopVoice::OnElementAtGrid(DesktopWindow window,
   const std::string app =
       voice::SpeechSafeText(window.app.name, kMaxSpokenNameChars);
   const bool twice = kind == ClickKind::kDoubleClick;
+  // What the app couldn't say (UnknownElement()), or an element with no
+  // name, text or role word, is "there".
+  const std::string name = under ? SpokenName(*under) : std::string();
   std::string question;
-  if (under) {
-    const std::string name = SpokenName(*under);
+  if (!name.empty()) {
     question =
         twice
             ? voice::Said(language,
@@ -1153,7 +1330,7 @@ void DesktopVoice::OnElementForConfirmedClick(
   busy_ = false;
   // The "yes" was for what was under the point then: anything else there
   // now (another window of the app, an alert, a moved item) isn't clicked.
-  if (!SameElement(under, pending.under)) {
+  if (!SameElementToClick(under, pending.under)) {
     HideNumbers();
     Say("The window changed. Say it again.");
     return;
@@ -1164,7 +1341,7 @@ void DesktopVoice::OnElementForConfirmedClick(
     Say("I can't click there.");
     return;
   }
-  Click(window.snapshot_id, window.app.pid, pending.point, pending.click,
+  Click(window.snapshot_id, window.app.pid, pending.point, pending.click, under,
         std::move(pending.done));
 }
 
@@ -1172,24 +1349,29 @@ void DesktopVoice::Click(uint64_t snapshot_id,
                          int pid,
                          const DesktopPoint& point,
                          ClickKind kind,
+                         const std::optional<DesktopElement>& under,
                          std::string done) {
   // The grid goes first: the window changes under it, and the click is
-  // for the app, not the grid's window. A menu open before is closed by
-  // the click.
+  // for the app, not the grid's window. A menu open before stays noted:
+  // a click on one of its items may open a submenu. What the app couldn't
+  // say (clicked after a "yes") may be a pop-up button too, such as a web
+  // page's list box in Safari: its menu is noted as well.
   HideNumbers();
-  menu_pid_ = 0;
   busy_ = true;
+  const bool opens_menu =
+      kind == ClickKind::kRightClick ||
+      (under && (OpensAMenu(under->role) || IsUnknownElement(*under)));
   backend_->ClickAt(
       snapshot_id, point, kind,
       base::BindOnce(&DesktopVoice::OnClicked, weak_factory_.GetWeakPtr(), pid,
-                     kind, std::move(done)));
+                     opens_menu, std::move(done)));
 }
 
 void DesktopVoice::OnClicked(int pid,
-                             ClickKind kind,
+                             bool opens_menu,
                              std::string done,
                              ActionResult result) {
-  if (result == ActionResult::kDone && kind == ClickKind::kRightClick) {
+  if (result == ActionResult::kDone && opens_menu) {
     menu_pid_ = pid;
   }
   OnAction(std::move(done), result);

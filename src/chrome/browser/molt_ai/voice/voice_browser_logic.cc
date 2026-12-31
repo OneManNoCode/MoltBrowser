@@ -843,6 +843,19 @@ void PageKeys(const VoiceCommand& command, TurnPlanner& p) {
   step.index = static_cast<int>(key);
   step.flag = press->chord.shift;
   step.count = press->count;
+  // The deletes outside a text field delete what the page has selected (a
+  // web mail's message, a drive's file), as desktop control's do in an app:
+  // asked first. In a text field they delete text, at once.
+  if (key == KeyName::kDelete || key == KeyName::kForwardDelete) {
+    const PageItem* item = FocusedItem(p);
+    if (!item || item->kind != ItemKind::kTextField) {
+      std::vector<VoiceStep> steps;
+      steps.push_back(std::move(step));
+      steps.push_back(SpeakStep(Tr(p, "Pressed {0}.", {said})));
+      p.AskToConfirm(std::move(steps), Tr(p, "press {0}", {said}));
+      return;
+    }
+  }
   // Space presses the focused button as a click does: what a click would
   // ask about first, this asks too.
   if (key == KeyName::kSpace) {

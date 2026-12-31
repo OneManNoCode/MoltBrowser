@@ -1619,6 +1619,7 @@ constexpr SpokenAnswer kAnswers[] = {
     {"That's a password or code field. I don't type there; use the "
      "keyboard.",
      "Es un campo de contraseña o código. Ahí no escribo; usa el teclado."},
+    {"The focus moved. Say it again.", "El foco se movió. Dilo otra vez."},
     {"The numbers changed. Say the number again.",
      "Los números cambiaron. Di el número otra vez."},
     {"The window changed. Say it again.", "La ventana cambió. Dilo otra vez."},

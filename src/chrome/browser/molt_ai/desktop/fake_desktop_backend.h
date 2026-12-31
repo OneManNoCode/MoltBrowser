@@ -30,8 +30,10 @@ class FakeDesktopBackend : public DesktopBackend {
   // nullopt: no window.
   std::optional<DesktopWindow> window;
   std::vector<DesktopAppEntry> apps;
-  // What ElementAt() finds at any point inside the window (nullopt: none,
-  // as over a canvas).
+  // What ElementAt() finds at any point inside the window: an element (a
+  // static text with its label as its value, as in a Chromium-based app;
+  // UnknownElement() when the app couldn't say), or nullopt when the app
+  // says nothing is there, as over a canvas.
   std::optional<DesktopElement> element_at;
   // What the next action answers.
   ActionResult result = ActionResult::kDone;
@@ -74,8 +76,9 @@ class FakeDesktopBackend : public DesktopBackend {
   void PressKeys(uint64_t snapshot_id,
                  const voice::KeyPress& press,
                  ActionCallback callback) override;
-  // |element_at|, or nullopt for another snapshot than the last or a
-  // point outside the window's bounds.
+  // |element_at|, or UnknownElement() for another snapshot than the last
+  // or a point outside the window's bounds (the backend can't tell what is
+  // there).
   void ElementAt(uint64_t snapshot_id,
                  const DesktopPoint& point,
                  ElementCallback callback) override;

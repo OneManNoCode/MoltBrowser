@@ -13,7 +13,10 @@
 // kMaxGridLevels, and the point a click goes to is inside the window.
 // RuleForPoint() refuses a blocked or read-only app and any point outside
 // the window or not finite, and never lets a click on a risky element
-// through without a "yes".
+// (by its name, or by its value when it is a label) or on one nothing is
+// known of through without a "yes". What PressedElement() makes of an
+// element and its parents is one of them, a control or something that can
+// be pressed when there is one.
 //
 // Input: a few bytes of header, then elements of 12 bytes each followed by
 // their name (NUL-terminated), then what was said (NUL-terminated), then
@@ -29,6 +32,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "chrome/browser/molt_ai/desktop/desktop_grid.h"
 #include "chrome/browser/molt_ai/desktop/desktop_logic.h"
 #include "chrome/browser/molt_ai/desktop/desktop_tree.h"
@@ -47,16 +51,23 @@ using molt_ai::desktop::DesktopPoint;
 using molt_ai::desktop::DesktopRect;
 using molt_ai::desktop::DesktopWindow;
 using molt_ai::desktop::ElementRole;
+using molt_ai::desktop::IsControl;
+using molt_ai::desktop::IsTextEntry;
+using molt_ai::desktop::IsUnknownElement;
 using molt_ai::desktop::IsWellFormed;
 using molt_ai::desktop::kGridSide;
 using molt_ai::desktop::kLastElementRole;
 using molt_ai::desktop::kMaxDesktopElements;
+using molt_ai::desktop::kMaxElementTextBytes;
 using molt_ai::desktop::kMaxGridLevels;
 using molt_ai::desktop::kMaxNumberedElements;
+using molt_ai::desktop::kMaxPressSteps;
 using molt_ai::desktop::kMinGridCell;
 using molt_ai::desktop::NeedsConfirmation;
 using molt_ai::desktop::PointRule;
+using molt_ai::desktop::PressedElement;
 using molt_ai::desktop::RuleForPoint;
+using molt_ai::desktop::UnknownElement;
 using molt_ai::voice::Language;
 
 class Reader {
@@ -128,16 +139,81 @@ void CheckRule(const DesktopPoint& point,
   if (kind == ClickKind::kRightClick) {
     CHECK(rule != PointRule::kConfirm);
   }
-  // A "yes" only for what NeedsConfirmation() names (or a window it names
-  // whatever is pressed in it), and never a click on such a thing without
-  // one.
-  const bool risky = under ? NeedsConfirmation(*under, window)
-                           : NeedsConfirmation(DesktopElement(), window);
+  // A "yes" only for what NeedsConfirmation() names by the element's name
+  // or its value (or a window it names whatever is pressed in it), or for
+  // an element nothing is known of; and never a click on such a thing
+  // without one. The value counts for static text and anything unnamed,
+  // never for a field's (what was typed in it).
+  const DesktopElement element = under ? *under : DesktopElement();
+  DesktopElement by_value = element;
+  by_value.name = element.value;
+  const bool unknown = under && IsUnknownElement(*under);
+  const bool risky_name = NeedsConfirmation(element, window);
+  const bool risky_value = NeedsConfirmation(by_value, window);
   if (rule == PointRule::kConfirm) {
-    CHECK(risky);
+    CHECK(unknown || risky_name || risky_value);
   }
-  if (risky && kind != ClickKind::kRightClick) {
+  const bool label =
+      under && !under->secure && !IsTextEntry(under->role) &&
+      (under->role == ElementRole::kStaticText || under->name.empty());
+  if ((unknown || risky_name || (label && risky_value)) &&
+      kind != ClickKind::kRightClick) {
     CHECK(rule != PointRule::kAllowed);
+  }
+}
+
+// |window|'s element |index| and its parents, nearest first, as far as a
+// backend reads them to find what a click there presses (it stops at the
+// first control too; here the chain may go on past one).
+std::vector<DesktopElement> ChainFrom(const DesktopWindow& window,
+                                      size_t index) {
+  std::vector<DesktopElement> chain;
+  int at = static_cast<int>(index);
+  while (at >= 0 && static_cast<size_t>(at) < window.elements.size() &&
+         chain.size() <= static_cast<size_t>(kMaxPressSteps)) {
+    chain.push_back(window.elements[static_cast<size_t>(at)]);
+    // IsWellFormed(): a parent comes before its child, so this ends.
+    at = window.elements[static_cast<size_t>(at)].parent;
+  }
+  return chain;
+}
+
+// What PressedElement() makes of |chain|: one of its elements, named by
+// its own name or (without one) a name below it or the hit's value; a
+// control or something that can be pressed when the chain has one; an
+// element of no reading.
+void CheckPressed(const std::vector<DesktopElement>& chain,
+                  const DesktopElement& pressed) {
+  CHECK_EQ(pressed.id, -1);
+  CHECK_EQ(pressed.parent, -1);
+  CHECK_EQ(pressed.depth, 0);
+  if (chain.empty()) {
+    CHECK(IsUnknownElement(pressed));
+    return;
+  }
+  CHECK_LE(pressed.name.size(), kMaxElementTextBytes);
+  bool any_pressable = false;
+  bool found = false;
+  for (size_t i = 0; i < chain.size(); ++i) {
+    const DesktopElement& e = chain[i];
+    any_pressable |= IsControl(e.role) || e.can_press;
+    if (e.role != pressed.role || e.value != pressed.value ||
+        !(e.bounds == pressed.bounds) || e.can_press != pressed.can_press ||
+        e.enabled != pressed.enabled || e.secure != pressed.secure) {
+      continue;
+    }
+    bool named = pressed.name == e.name;
+    if (e.name.empty()) {
+      for (size_t below = 0; below < i; ++below) {
+        named |= pressed.name == chain[below].name;
+      }
+      named |= pressed.name == chain[0].value;
+    }
+    found |= named;
+  }
+  CHECK(found);
+  if (any_pressable) {
+    CHECK(IsControl(pressed.role) || pressed.can_press);
   }
 }
 
@@ -162,6 +238,8 @@ void CheckGrid(const DesktopGrid& grid,
     CHECK_EQ(grid.level(), 0);
     CHECK(!grid.CanZoom());
     CHECK(RuleForPoint(target, std::nullopt, bare, AppAccess::kFull,
+                       ClickKind::kClick) == PointRule::kRefused);
+    CHECK(RuleForPoint(target, UnknownElement(), bare, AppAccess::kFull,
                        ClickKind::kClick) == PointRule::kRefused);
     return;
   }
@@ -202,6 +280,9 @@ void CheckGrid(const DesktopGrid& grid,
   CHECK(Inside(target, window_bounds));
   CHECK(RuleForPoint(target, std::nullopt, bare, AppAccess::kFull,
                      ClickKind::kClick) == PointRule::kAllowed);
+  // What the app couldn't say asks first.
+  CHECK(RuleForPoint(target, UnknownElement(), bare, AppAccess::kFull,
+                     ClickKind::kClick) == PointRule::kConfirm);
 }
 
 // The grid's steps, after what was said: a byte of setup (bit 0: the grid
@@ -219,6 +300,9 @@ void FuzzGrid(Reader& in, DesktopWindow& window) {
   constexpr AppAccess kAccesses[] = {AppAccess::kFull, AppAccess::kReadOnly,
                                      AppAccess::kBlocked, AppAccess::kFull};
   const AppAccess access = kAccesses[(setup >> 2) & 3];
+
+  // Nothing read at a point is unknown.
+  CheckPressed({}, PressedElement({}));
 
   DesktopGrid grid(window.bounds);
   std::vector<DesktopRect> areas = {grid.area()};
@@ -268,11 +352,22 @@ void FuzzGrid(Reader& in, DesktopWindow& window) {
         if (clicks_left-- <= 0) {
           break;
         }
-        // Under the point: one of the window's elements, or nothing.
+        // Under the point: one of the window's elements as hit (or, with
+        // bit 7, what PressedElement() makes of it and its parents),
+        // UnknownElement(), or nothing.
         std::optional<DesktopElement> under;
         const uint8_t pick = in.Byte();
         if (pick < 0xf0 && !window.elements.empty()) {
-          under = window.elements[pick % window.elements.size()];
+          const size_t index = pick % window.elements.size();
+          if (pick & 0x80) {
+            const std::vector<DesktopElement> chain = ChainFrom(window, index);
+            under = PressedElement(chain);
+            CheckPressed(chain, *under);
+          } else {
+            under = window.elements[index];
+          }
+        } else if (pick >= 0xf0 && pick < 0xf8) {
+          under = UnknownElement();
         }
         DesktopPoint point = grid.Target();
         if ((op & 7) == 6) {

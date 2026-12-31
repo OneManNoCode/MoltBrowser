@@ -1207,7 +1207,7 @@ said.
 
 ## Keys and editing
 
-**Press keys: a key, with command, control, option or shift, and how many times. In other apps (Control other apps on, Mac) the keys that are safe there; on a web page Escape, Tab, Enter, the arrows, Page Up and Page Down, Home, End, Space and Delete. Say Delete, Home and End as keys (press the delete key): alone, they press the button or link so named.** For example: "press escape".
+**Press keys: a key, with command, control, option or shift, and how many times. In other apps (Control other apps on, Mac) the keys that are safe there; on a web page Escape, Tab, Enter, the arrows, Page Up and Page Down, Home, End, Space and Delete. Say Delete, Home and End as keys (press the delete key): alone, they press the button or link so named, as option with a number or a letter does (press option 2; press alt 2 is the key).** For example: "press escape".
 
 - `(press | hit | push | tap) [the] {text} (key | keys)`
 - `(press | use) [the] [keyboard] (shortcut | key combination) {text}`

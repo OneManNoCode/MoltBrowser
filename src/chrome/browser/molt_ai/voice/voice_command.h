@@ -469,7 +469,9 @@ struct VoiceCommand {
   // without it.
   bool wake_said = false;
   // kChoose (and kCloseTab, kSwitchTab, kOpenDownload; kClickHere said with
-  // words after the verb).
+  // words after the verb; kPressKeys said with the verb and the keys alone,
+  // "press up": kClick, for a key's bare name that names a thing on the
+  // page too).
   ChoiceVerb verb = ChoiceVerb::kDefault;
   ChoiceRef choice;
   // kSkipForward, kSkipBack: seconds, 0 for the default step.

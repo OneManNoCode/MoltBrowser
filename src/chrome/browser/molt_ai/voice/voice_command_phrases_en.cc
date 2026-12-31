@@ -932,8 +932,10 @@ constexpr CommandPattern kPatterns[] = {
      C::kAlways, V::kVerbOpen},
     // Keys: "press escape", "press command S", "press down arrow 3 times";
     // only when the words are keys (KeyWords() in voice_command.cc), so
-    // "press OK" and "press send" are clicks, as before.
-    {K::kPressKeys, "(press|hit|push|tap) {text}"},
+    // "press OK" and "press send" are clicks, as before. Said so, with the
+    // click's verb (VoiceCommand::verb): a key's bare name is a thing on
+    // the page named so, when there is one ("press up": the Up button).
+    {K::kPressKeys, "(press|hit|push|tap) {text}", C::kAlways, V::kVerbClick},
     {K::kChoose,
      "(click|click on|press|tap|tap on|push|hit|activate|check|uncheck|"
      "tick|untick|toggle) {choice}",
@@ -1312,7 +1314,8 @@ constexpr CommandInfo kInfos[] = {
      "are safe there; on a web page Escape, Tab, Enter, the arrows, Page Up "
      "and Page Down, Home, End, Space and Delete. Say Delete, Home and End "
      "as keys (press the delete key): alone, they press the button or link "
-     "so named.",
+     "so named, as option with a number or a letter does (press option 2; "
+     "press alt 2 is the key).",
      "press escape"},
     {K::kSelectAll, "Keys and editing",
      "Select all: the text you're typing in, or the page or app in front.",
