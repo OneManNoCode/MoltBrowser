@@ -76,7 +76,12 @@ class DesktopVoiceTest : public testing::Test {
     backend_->window = w;
   }
 
-  ~DesktopVoiceTest() override { DesktopNumbersUi::Install(nullptr); }
+  ~DesktopVoiceTest() override {
+    // |voice_| owns the backend |backend_| points to.
+    backend_ = nullptr;
+    voice_.reset();
+    DesktopNumbersUi::Install(nullptr);
+  }
 
   static DesktopElement& Add(DesktopWindow& w,
                              ElementRole role,
