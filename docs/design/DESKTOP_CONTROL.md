@@ -312,11 +312,13 @@ more.
     - never the system's own chords (Force Quit, lock the screen, log out);
     - in a read-only app only the arrows, Page Up/Down, Home and End;
     - nothing in a blocked app;
-    - a spoken "yes" first for quit, close, delete and send chords.
+    - a spoken "yes" first for quit, close, delete and send chords, and
+      for command D ("Don't Save" in a save sheet on older macOS).
   - **Editing in the app in front:** select all, copy, cut, paste, undo,
     delete the last word, clear, new line and submit press macOS keys
     (`KeysForEditCommand()`). "Undo" is command Z there, never the
-    browser's undo. With another app in front, the dictation words
+    browser's undo. "New line" is option return, a line break where plain
+    return would send a message (Messages, Mail) or submit a form. With another app in front, the dictation words
     ("send", "done", "clear", a misheard "type") are the app's only while
     its last reading found a text field focused, and neither numbers nor
     the grid show; each is checked again in the window read when it runs.
@@ -374,8 +376,9 @@ more.
   - The helper process that would hold the permission (§9, decision 2).
 
   Known limits:
-  - "New line" presses Return, which sends in Messages and in some chat
-    apps.
+  - "New line" is option return. Web and Electron chat apps (Slack,
+    Discord) take shift return for a line break; there option return may
+    do nothing.
   - Neither the grid nor the floating caption shows over a full-screen
     app's Space.
   - Copy and select all are refused in read-only apps (shells), where they

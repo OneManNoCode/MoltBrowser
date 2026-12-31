@@ -1148,8 +1148,8 @@ IN_PROC_BROWSER_TEST_F(VoiceBrowserActionsBrowserTest,
   Say("undo");
   EXPECT_EQ(fake->log,
             (std::vector<std::string>{"keys command+a", "keys command+c",
-                                      "keys option+delete", "keys return",
-                                      "keys command+z"}));
+                                      "keys option+delete",
+                                      "keys option+return", "keys command+z"}));
   EXPECT_EQ(tts_.TakeSpoken(),
             "Selected all.|Copied.|Deleted the last word.|New line.|Undone.");
   // The page behind is untouched.

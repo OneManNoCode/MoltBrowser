@@ -25,9 +25,10 @@ enum class KeyRule : uint8_t {
   // Pressed only after a spoken "yes": quitting an app (command Q, command
   // option Q), moving to or emptying the trash or deleting at once
   // (command delete or forward delete, with any of shift and option; in a
-  // save sheet, "Don't Save"), sending (command return with any other
-  // modifiers, command shift D), closing a window or all of them (command
-  // W, with any other modifiers). One "yes" covers the count ("command W
+  // save sheet, "Don't Save"), command D with any other modifiers ("Don't
+  // Save" in a save sheet on older macOS; command shift D sends in Mail),
+  // sending (command return with any other modifiers), closing a window or
+  // all of them (command W, with any other modifiers). One "yes" covers the count ("command W
   // 3 times").
   kConfirm,
   // Never: the system's own (force quit: command option escape, with
@@ -48,7 +49,8 @@ KeyRule RuleForKeys(const voice::KeyPress& press, AppAccess access);
 // The keys an edit command presses in another app on macOS, in order:
 // kSelectAll command A, kCopy command C, kCut command X, kPaste command V,
 // kUndo command Z, kDeleteLastWord option delete, kClearField command A
-// then delete, kNewLine and kSubmit return. Empty for any other kind.
+// then delete, kNewLine option return (a line break, where return would
+// send), kSubmit return. Empty for any other kind.
 std::vector<voice::KeyPress> KeysForEditCommand(voice::VoiceCommandKind kind);
 
 }  // namespace desktop

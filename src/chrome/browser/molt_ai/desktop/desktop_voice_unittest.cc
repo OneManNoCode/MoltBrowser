@@ -597,7 +597,7 @@ TEST_F(DesktopVoiceTest, DictationCommandsInAField) {
   Say("yes");
   EXPECT_EQ("Pressed Return.", LastSaid());
   EXPECT_EQ((std::vector<std::string>{"keys option+delete", "keys command+a",
-                                      "keys delete", "keys return",
+                                      "keys delete", "keys option+return",
                                       "keys return"}),
             backend_->log);
 }

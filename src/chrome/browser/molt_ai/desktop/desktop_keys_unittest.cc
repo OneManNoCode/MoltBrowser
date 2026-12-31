@@ -58,8 +58,7 @@ TEST(DesktopKeysTest, OrdinaryKeysAreAllowed) {
                                  "a",
                                  "the a key 5 times",
                                  "page down",
-                                 "command tab",
-                                 "command option d"}) {
+                                 "command tab"}) {
     EXPECT_EQ(Rule(words), KeyRule::kAllowed) << words;
   }
 }
@@ -97,14 +96,17 @@ TEST(DesktopKeysTest, RiskyChordsNeedAYes) {
         // Send.
         "command return", "command enter", "command shift return",
         "command shift d",
+        // "Don't Save" in a save sheet.
+        "command d", "command option d",
         // Repeated, still one "yes" for all of them.
         "command w 3 times"}) {
     EXPECT_EQ(Rule(words), KeyRule::kConfirm) << words;
   }
-  // The same letters without command, or D without shift, are not.
+  // The same letters without command are not.
   EXPECT_EQ(Rule("q"), KeyRule::kAllowed);
   EXPECT_EQ(Rule("shift w"), KeyRule::kAllowed);
-  EXPECT_EQ(Rule("command d"), KeyRule::kAllowed);
+  EXPECT_EQ(Rule("d"), KeyRule::kAllowed);
+  EXPECT_EQ(Rule("control d"), KeyRule::kAllowed);
   EXPECT_EQ(Rule("control delete"), KeyRule::kAllowed);
   EXPECT_EQ(Rule("option return"), KeyRule::kAllowed);
 }
@@ -183,7 +185,7 @@ TEST(DesktopKeysTest, EditCommands) {
   expect(VoiceCommandKind::kUndo, {"command z"});
   expect(VoiceCommandKind::kDeleteLastWord, {"option delete"});
   expect(VoiceCommandKind::kClearField, {"command a", "delete"});
-  expect(VoiceCommandKind::kNewLine, {"return"});
+  expect(VoiceCommandKind::kNewLine, {"option return"});
   expect(VoiceCommandKind::kSubmit, {"return"});
 }
 

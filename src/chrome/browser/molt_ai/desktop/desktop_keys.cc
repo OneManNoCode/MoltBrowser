@@ -63,7 +63,9 @@ bool IsSystemChord(const KeyChord& chord) {
 // quit (command Q; with option, closing every window), close a window
 // (command W; with option, all of them), move to the trash, empty it or
 // delete at once (command delete, with shift and option; in a save sheet,
-// "Don't Save"), and send (command return; command shift D in Mail).
+// "Don't Save"), command D ("Don't Save" in a save sheet on older macOS;
+// elsewhere duplicate or bookmark, which a "yes" costs little), and send
+// (command return; command shift D in Mail).
 bool IsRiskyChord(const KeyChord& chord) {
   if (!chord.command) {
     return false;
@@ -71,7 +73,7 @@ bool IsRiskyChord(const KeyChord& chord) {
   switch (chord.key) {
     case KeyName::kLetter:
       return chord.character == 'q' || chord.character == 'w' ||
-             (chord.character == 'd' && chord.shift);
+             chord.character == 'd';
     case KeyName::kDelete:
     case KeyName::kForwardDelete:
     case KeyName::kReturn:
@@ -146,7 +148,13 @@ std::vector<KeyPress> KeysForEditCommand(VoiceCommandKind kind) {
     }
     case VoiceCommandKind::kClearField:
       return {Command('a'), Chord(KeyName::kDelete)};
-    case VoiceCommandKind::kNewLine:
+    case VoiceCommandKind::kNewLine: {
+      // Option return: a line break in a macOS text field, in Messages and
+      // in Mail, where plain return would send the message or the form.
+      KeyPress press = Chord(KeyName::kReturn);
+      press.chord.option = true;
+      return {press};
+    }
     case VoiceCommandKind::kSubmit:
       return {Chord(KeyName::kReturn)};
     default:

@@ -4589,6 +4589,9 @@ same setting on:
   - "press down arrow 3 times" moves the cursor three lines;
   - "press command Q" asks "Should I press Command Q in TextEdit?": "no"
     keeps it open, "yes" quits it;
+  - with the save sheet of an edited document open, "press command D"
+    asks "Should I press Command D in TextEdit?" and "no" keeps the
+    sheet and the document;
   - "press command option escape" is refused, and Force Quit doesn't
     open;
   - with an AZERTY keyboard added in System Settings and chosen, "select
@@ -4596,6 +4599,8 @@ same setting on:
 - [ ] Editing, in Notes:
   - after "type milk and eggs": "select all", "copy", "new line", "paste"
     pastes it, and "undo" undoes the paste in Notes, not in the browser;
+  - in Messages, after "type see you", "new line" starts a second line of
+    the message and sends nothing;
   - "delete the last word" and "clear" work in the note;
   - in Mail's message list (no field focused), "clear" says "That works
     in a text field" and deletes nothing; "select all" then "press the
